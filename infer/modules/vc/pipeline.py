@@ -84,6 +84,7 @@ class Pipeline(object):
         # Blackwhale: called before each inference segment; it may raise to stop a long file.
         # Only the file converter sets it (realtime conversion uses infer/lib/rtrvc.py).
         self.segment_hook = None
+        self.progress_hook = None
 
     def get_f0(
         self,
@@ -354,6 +355,9 @@ class Pipeline(object):
             except:
                 traceback.print_exc()
         sid = torch.tensor(sid, device=self.device).unsqueeze(0).long()
+        progress = getattr(self, 'progress_hook', None)
+        if progress:
+            progress(0.05)
         pitch, pitchf = None, None
         if if_f0 == 1:
             pitch, pitchf = self.get_f0(
@@ -373,6 +377,8 @@ class Pipeline(object):
             pitchf = torch.tensor(pitchf, device=self.device).unsqueeze(0).float()
         t2 = ttime()
         times[1] += t2 - t1
+        if progress:
+            progress(0.20)
         for t in opt_ts:
             if self.segment_hook is not None:
                 self.segment_hook()
@@ -412,6 +418,8 @@ class Pipeline(object):
                     )[self.t_pad_tgt : -self.t_pad_tgt]
                 )
             s = t
+            if progress:
+                progress(0.20 + 0.75 * s / max(1, len(audio)))
         if self.segment_hook is not None:
             self.segment_hook()
         if if_f0 == 1:
@@ -448,6 +456,8 @@ class Pipeline(object):
                     protect,
                 )[self.t_pad_tgt : -self.t_pad_tgt]
             )
+        if progress:
+            progress(0.95)
         audio_opt = np.concatenate(audio_opt)
         if rms_mix_rate != 1:
             audio_opt = change_rms(audio, 16000, audio_opt, tgt_sr, rms_mix_rate)

@@ -38,20 +38,27 @@ class FileUiPolishTests(unittest.TestCase):
             self.assertEqual(b.height(),self.window.import_model_button.height())
         self.assertIn('QPushButton[menuAction="true"]',self.window.styleSheet())
 
-    def test_progress_does_not_invent_partial_file_percentages(self):
+    def test_progress_tracks_partial_work_without_busy_animation(self):
         w=self.window
         w._file_results=dict(done=1,failed=1,total=4)
         w._file_current=3
         with patch.object(type(w.file_conversion),'is_running',new_callable=PropertyMock,return_value=True):
             w._render_file_status()
-            self.assertEqual((w.file_progress_bar.maximum(),w.file_progress_bar.value()),(4,2))
+            self.assertEqual((w.file_progress_bar.maximum(),w.file_progress_bar.value()),(100,50))
+            w._on_conversion_progress(63)
+            self.assertEqual(w.file_progress_bar.value(),63)
+            self.assertIn("63%",w.file_progress_label.text())
+            w._conversion_percent=0
+            w._file_current=1
             w._file_results=dict(done=0,failed=0,total=1)
             w._render_file_status()
-            self.assertEqual((w.file_progress_bar.minimum(),w.file_progress_bar.maximum()),(0,0))
+            self.assertEqual((w.file_progress_bar.minimum(),w.file_progress_bar.maximum()),(0,100))
+            w._on_conversion_progress(21)
+            self.assertEqual(w.file_progress_bar.value(),21)
         w._file_results=dict(done=1,failed=0,total=1)
         w._file_last='finished'
         w._render_file_status()
-        self.assertEqual((w.file_progress_bar.maximum(),w.file_progress_bar.value()),(1,1))
+        self.assertEqual((w.file_progress_bar.maximum(),w.file_progress_bar.value()),(100,100))
         self.assertIn('14px',w.file_progress_label.styleSheet())
         self.assertLess(w.file_progress_label.geometry().bottom(),w.file_progress_bar.y())
         w.leave_file_mode()

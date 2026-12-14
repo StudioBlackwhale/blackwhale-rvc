@@ -10,8 +10,8 @@ from pathlib import Path
 import math
 from configs import compute_backend
 
-from PySide6.QtCore import Qt, Signal, QSignalBlocker, QSize, QEvent, QObject
-from PySide6.QtGui import QColor, QIcon, QPainter
+from PySide6.QtCore import Qt, Signal, QSignalBlocker, QSize, QEvent, QObject, QUrl
+from PySide6.QtGui import QColor, QIcon, QPainter, QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QDialog, QFileDialog, QGridLayout, QHBoxLayout,
                                QListWidget, QListWidgetItem, QProgressBar, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -64,6 +64,63 @@ def _translated_combo(sources, width, popup_width=None):
                 combo.setItemText(index, tr(source))
     combo.retranslate = retranslate
     return combo
+
+
+class ExportFolderRow(QWidget):
+    """File and text jobs have independent destinations with identical controls."""
+    def __init__(self):
+        super().__init__()
+        self.folder = ''
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        row.addWidget(label('書き出し先', 'SubText'))
+        self.field = card('Field')
+        self.field.setFixedHeight(34)
+        self.field.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        field_layout = QHBoxLayout(self.field)
+        field_layout.setContentsMargins(12, 0, 12, 0)
+        self.path_label = label('', 'FieldText')
+        self.path_label.setProperty('literalText', True)
+        self.path_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        field_layout.addWidget(self.path_label)
+        row.addWidget(self.field, 1)
+        self.browse = button('参照', 'Outlined', fixed_height=32)
+        self.browse.setToolTip('保存先フォルダーを選択します。')
+        self.open_button = button('フォルダーを開く', 'Outlined', fixed_height=32)
+        self.open_button.setToolTip('保存先を開く')
+        self.open_button.clicked.connect(self.open_folder)
+        for control in (self.browse, self.open_button):
+            control.setProperty('menuAction', True)
+            control.setMinimumWidth(64)
+            control.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
+            row.addWidget(control)
+        self.setFixedHeight(34)
+        self.path_label.installEventFilter(self)
+        self.set_folder('')
+
+    def eventFilter(self, watched, event):
+        if watched is self.path_label and event.type() in (QEvent.Resize, QEvent.Show, QEvent.FontChange):
+            self.retranslate()
+        return super().eventFilter(watched, event)
+
+    def retranslate(self):
+        text = self.path_label
+        width = max(1, text.contentsRect().width() - 2)
+        text.setText(text.fontMetrics().elidedText(self.folder, Qt.ElideMiddle, width)
+                     if self.folder else tr('未選択'))
+
+    def set_folder(self, folder):
+        self.folder = str(folder or '')
+        self.path_label.setToolTip(self.folder)
+        self.open_button.setEnabled(bool(self.folder))
+        self.retranslate()
+
+    def open_folder(self):
+        if not self.folder:
+            return
+        if not Path(self.folder).is_dir() or not QDesktopServices.openUrl(QUrl.fromLocalFile(self.folder)):
+            AppMessageDialog(tr('書き出し先'), tr('保存先フォルダーを開けませんでした。'), self.window()).exec()
 
 
 class _BaselineAligner(QObject):
@@ -255,18 +312,34 @@ class FileModeActions:
         return (self.file_video_combo.currentData() or '') if self._has_file_video() else ''
 
     def _file_settings_snapshot(self):
-        return {'version': 1, 'values': {
-            'parameters': {row.title: row.value_box.value() for row in self._file_rows()},
-            'algorithm': self._file_algorithm(),
-            **{key: control.isChecked() for key, control in self.file_noise_checks.items()},
-        }}
+        values = {'parameters': {row.title: row.value_box.value() for row in self._file_rows()},
+                  'algorithm': self._file_algorithm()}
+        if not getattr(self, '_text_mode', False):
+            values.update({key: control.isChecked() for key, control in self.file_noise_checks.items()})
+        return {'version': 1, 'values': values}
 
     def _saved_file_settings(self):
-        saved = (self._selected_preset() or {}).get('file_settings')
-        if (isinstance(saved, dict) and type(saved.get('version')) is int
-                and saved['version'] == 1 and isinstance(saved.get('values'), dict)):
-            return saved['values']
-        return {}
+        # Resolve this model only. Do not seed one mode from unsaved edits in another.
+        preset = self._selected_preset() or {}
+        keys = ('file_settings', 'text_settings') if getattr(self, '_text_mode', False) else ('file_settings',)
+        settings = {}
+        for key in keys:
+            saved = preset.get(key)
+            if not (isinstance(saved, dict) and type(saved.get('version')) is int
+                    and saved['version'] == 1 and isinstance(saved.get('values'), dict)):
+                continue
+            values = saved['values']
+            params = values.get('parameters')
+            if isinstance(params, dict):
+                settings.setdefault('parameters', {}).update(params)
+            if values.get('algorithm') in FILE_ALGORITHMS:
+                settings['algorithm'] = values['algorithm']
+            if key == 'file_settings':
+                settings.update({name: values[name] for name in self.file_noise_checks if name in values})
+        return settings
+
+    def _has_saved_offline_settings(self):
+        return bool(self._saved_file_settings() or (self._selected_preset() or {}).get('settings'))
 
     def _store_file_state(self, *args):
         del args
@@ -319,7 +392,7 @@ class FileModeActions:
         self._restoring_file_state = True
         try:
             for title, kind, minimum, maximum, step, default, suffix, decimals in FILE_GENERAL_ROWS + FILE_PERFORMANCE_ROWS:
-                fallback = (realtime_state['parameters'].get(title, default) if not saved and title in SHARED_PARAMETERS
+                fallback = (realtime_state['parameters'].get(title, default) if title in SHARED_PARAMETERS
                             else self._file_parameter_defaults.get(title, default))
                 _set_exact(self._file_row(title), _clamp(parameters.get(title, fallback), minimum, maximum, fallback, kind))
             algorithm = file_algorithm(saved.get('algorithm', 'rmvpe'))
@@ -384,6 +457,8 @@ class FileModeActions:
         self.file_preflight.inspected.connect(self._on_file_inspected)
         self.file_preflight.settled.connect(self._file_preflight_settled)
         self.file_conversion = FileConversionController(self)
+        self._conversion_percent = 0
+        self.file_conversion.progress.connect(self._on_conversion_progress)
         self.file_conversion.started_file.connect(self._on_file_started)
         self.file_conversion.file_finished.connect(self._on_file_finished)
         self.file_conversion.failed.connect(self._on_file_conversion_failed)
@@ -484,31 +559,13 @@ class FileModeActions:
         destination.setHorizontalSpacing(16)
         destination.setVerticalSpacing(8)
         destination.setRowMinimumHeight(0, 20)
-        destination.setColumnMinimumWidth(0, EXPORT_LABEL_W)
-        destination.setColumnStretch(1, 1)
-        destination.addWidget(label("書き出し先", "SubText"), 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
-        export_row = QHBoxLayout()
-        export_row.setContentsMargins(0, 0, 0, 0)
-        export_row.setSpacing(8)
-        self.file_export_field = card("Field")
-        self.file_export_field.setFixedHeight(34)
-        self.file_export_field.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-        field_layout = QHBoxLayout(self.file_export_field)
-        field_layout.setContentsMargins(12, 0, 12, 0)
-        self.file_export_label = label("", "FieldText")
-        self.file_export_label.setProperty("literalText", True)
-        self.file_export_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        self.file_export_label.retranslate = lambda: self._set_file_export_dir(self._file_export_dir)
-        field_layout.addWidget(self.file_export_label)
-        export_row.addWidget(self.file_export_field, 1)
-        self.file_export_button = button("参照", "Outlined", fixed_height=32)
-        self.file_export_button.setToolTip('保存先フォルダーを選択します。')
-        self.file_export_button.setProperty("menuAction", True)
-        self.file_export_button.setMinimumWidth(64)  # grows with longer translations ("찾아보기", "Browse")
-        self.file_export_button.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
+        self.file_destination = ExportFolderRow()
+        self.file_export_field = self.file_destination.field
+        self.file_export_label = self.file_destination.path_label
+        self.file_export_button = self.file_destination.browse
+        self.file_open_button = self.file_destination.open_button
         self.file_export_button.clicked.connect(self.on_choose_export_dir_clicked)
-        export_row.addWidget(self.file_export_button)
-        destination.addLayout(export_row, 1, 1)
+        destination.addWidget(self.file_destination, 1, 0, 1, 2)
         destination.addWidget(self.file_inspection_label, 0, 0, 1, 2)
         self.file_inspection_label.hide()
         grid.addWidget(label("オーディオフォーマット", "SubText"), 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
@@ -645,7 +702,7 @@ class FileModeActions:
         self.file_progress_bar = QProgressBar(footer)
         self.file_progress_bar.setObjectName("file_progress_bar")
         self.file_progress_bar.setTextVisible(False)
-        self.file_progress_bar.setRange(0, 1)
+        self.file_progress_bar.setRange(0, 100)
         self.file_progress_bar.setValue(0)
         self.file_progress_bar.setStyleSheet(
             f"QProgressBar {{ background: {FIELD}; border: 1px solid {BORDER}; border-radius: 4px; }}"
@@ -929,10 +986,7 @@ class FileModeActions:
 
     def _set_file_export_dir(self, path):
         self._file_export_dir = str(path or "")
-        width = self.file_export_field.width() - 24 if self.file_export_field.isVisible() else 150
-        text = self.file_export_label.fontMetrics().elidedText(self._file_export_dir, Qt.ElideMiddle, max(60, width))
-        self.file_export_label.setText(text or tr("未選択"))
-        self.file_export_label.setToolTip(self._file_export_dir)
+        self.file_destination.set_folder(self._file_export_dir)
         self._sync_file_controls()
 
     def on_choose_export_dir_clicked(self):
@@ -962,7 +1016,7 @@ class FileModeActions:
             output_noise_cancel=self.file_noise_checks['output_noise_cancel'].isChecked(),
         )
 
-    def _file_problem(self):
+    def _file_model_problem(self):
         if os.environ.get(compute_backend.ENV_BLOCKED):
             return compute_backend.UNAVAILABLE
         if self._file_algorithm() == 'crepe' and compute_backend.feature_hidden('crepe'):
@@ -972,6 +1026,12 @@ class FileModeActions:
             return "モデルを選択してください。"
         if not Path(str(preset.get("model_path") or "")).is_file():
             return "モデルファイルが見つかりません。"
+        return ""
+
+    def _file_problem(self):
+        problem = self._file_model_problem()
+        if problem:
+            return problem
         if not self.file_list.count():
             return "変換するファイルを追加してください。"
         if not self._file_export_dir:
@@ -1019,6 +1079,7 @@ class FileModeActions:
         self._file_current = 0
         self._file_cancelling = False
         self._file_failure = ""
+        self._conversion_percent = 0
         if not self.file_conversion.start([FileJob(s, t, 'all') for s, t in zip(sources, targets)], settings):
             return
         self._refresh_file_items()
@@ -1071,6 +1132,25 @@ class FileModeActions:
             self.statusBar().showMessage(
                 tr("{done} 件のファイルを書き出しました").format(done=results["done"]), 6000)
 
+    def _on_conversion_progress(self, percent):
+        if not self.file_conversion.is_running or getattr(self, '_file_shutting_down', False):
+            return
+        self._conversion_percent = min(100, max(self._conversion_percent, percent))
+        self._show_conversion_progress()
+
+    def _show_conversion_progress(self):
+        percent = self._conversion_percent
+        if getattr(self, '_text_mode', False):
+            stage = 'TTS   1 / 2' if self._text_status == '音声合成中…' else 'RVC   2 / 2'
+        else:
+            results = self._file_results
+            total = max(1, results['total'])
+            done = results['done'] + results['failed']
+            percent = max(percent, 100 * done // total)
+            stage = f'{max(1, self._file_current)} / {total}'
+        self.file_progress_label.setText(f'{stage}    ·    {percent}%')
+        self.file_progress_bar.setValue(percent)
+
     def _render_file_status(self):
         if not self._file_mode_active():
             return
@@ -1078,8 +1158,7 @@ class FileModeActions:
         results = getattr(self, "_file_results", None)
         if running:
             name = "キャンセル中…" if getattr(self, "_file_cancelling", False) else "ファイル変換中"
-            self.file_progress_label.set_formatted_text(
-                "進捗\n{current} / {total}", current=self._file_current, total=results["total"])
+            self._show_conversion_progress()
         else:
             name = {"finished": "変換完了", "cancelled": "キャンセルしました",
                     "failed": "エラー"}.get(getattr(self, "_file_last", ""), "待機中")
@@ -1096,15 +1175,8 @@ class FileModeActions:
         if successful:
             self.footer_status_label.set_formatted_text('{check} {status}', check='\u2713', status=tr(name))
         self.file_progress_bar.setVisible(running)
-        completed = (results["done"] + results["failed"]) if results else 0
-        total = results["total"] if results else 0
-        # Whole-file inference has no trustworthy sample-level progress callback.
-        # One file: busy indicator while processing. Batches: completed file count.
-        if running and total == 1 and completed == 0:
-            self.file_progress_bar.setRange(0, 0)
-        else:
-            self.file_progress_bar.setRange(0, max(1, total))
-            self.file_progress_bar.setValue(completed)
+        if successful:
+            self.file_progress_bar.setValue(100)
         self._sync_file_controls()
 
     def _sync_file_controls(self, *args):

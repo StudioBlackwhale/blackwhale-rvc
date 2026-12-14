@@ -222,6 +222,17 @@ class FileConversionEngine:
         self.if_f0 = 1
         self.version = "v2"
         self._run = 0
+        self.progress_callback = None
+        self._track_index = 0
+        self._track_count = 1
+
+    def _progress(self, portion):
+        if self.progress_callback:
+            self.progress_callback(portion)
+
+    def _track_progress(self, portion):
+        # Decode occupies 10%, conversion 80%, final encoding and commit 10%.
+        self._progress(.10 + .80 * (self._track_index + portion) / self._track_count)
 
     def _ensure_runtime(self):
         if self.config is not None:
@@ -308,7 +319,10 @@ class FileConversionEngine:
 
     def convert(self, job, settings):
         try:
-            return self._convert(job, settings)
+            self._track_index, self._track_count = 0, 1
+            result = self._convert(job, settings)
+            self._progress(1.0)
+            return result
         except MediaCancelled as exc:  # only the quit signal is passed to file_media
             raise FileConversionAborted() from exc
 
@@ -321,6 +335,7 @@ class FileConversionEngine:
                                settings.video_format, job.audio_track, cancel=cancel)
         if inspection.error:
             raise FileConversionError(inspection.error)
+        self._progress(.03)
         # Decode the ENTIRE selected audio before loading HuBERT/the voice model.
         # Keep the established soundfile downmix/resampler for ordinary audio files.
         decode_rate = 48000 if settings.dpdfnet_enabled else 16000
@@ -336,8 +351,10 @@ class FileConversionEngine:
         if settings.video_format:
             reserve += inspection.info.stamp[0]
         validate_destination(job.target, reserve)
+        self._progress(.10)
         audio = self._prepare_input_audio(audio, decode_rate, settings)
         converted, output_sr = self._infer_audio(audio, job.source, settings)
+        self._progress(.90)
         self._abort_point()  # quit during the last segment: drop the result instead of saving it
         if settings.video_format:
             count = round(duration * output_sr)
@@ -363,7 +380,9 @@ class FileConversionEngine:
     def _infer_audio(self, audio, source, settings):
         import numpy as np
         try:
+            self._track_progress(.06)
             self.prepare(settings)
+            self._track_progress(.16)
         except Exception as exc:
             raise ModelPreparationError(str(exc)) from exc
         if self.abort_check is not None:
@@ -376,6 +395,7 @@ class FileConversionEngine:
         # Harvest results are cached by this key; a unique key per run keeps an edited file fresh.
         cache_key = "%s#%d" % (source, self._run)
         index_path = settings.index_path if settings.index_path and Path(settings.index_path).is_file() else ""
+        self.pipeline.progress_hook = lambda value: self._track_progress(.16 + .74 * value)
         self.pipeline.segment_hook = self.abort_check  # checked between inference segments
         try:
             converted = self.pipeline.pipeline(
@@ -386,10 +406,12 @@ class FileConversionEngine:
                 self.version, float(settings.protect), None, float_output=True)
         finally:
             self.pipeline.segment_hook = None
+            self.pipeline.progress_hook = None
             pipeline_module.input_audio_path2wav.pop(cache_key, None)
             pipeline_module.cache_harvest_f0.cache_clear()
         resample_sr = int(settings.resample_sr)
         output_sr = resample_sr if self.target_sr != resample_sr >= 16000 else self.target_sr
+        self._track_progress(.90)
         if settings.output_noise_cancel:
             from file_denoise import denoise_output, OUTPUT_ERROR
             try:
@@ -413,6 +435,8 @@ class FileConversionEngine:
         if inspection.error:
             raise FileConversionError(inspection.error)
         info = inspection.info
+        self._track_count = max(1, len(info.tracks))
+        self._progress(.03)
         video = settings.video_format if info.video_codecs else ''
         targets = [job.target] if video else plan_track_targets(job.target, len(info.tracks))
         reserve = int(max(info.duration, 1) * 48000 * 12 * len(info.tracks))
@@ -422,15 +446,17 @@ class FileConversionEngine:
         with tempfile.TemporaryDirectory(prefix='.rvc-tracks-', dir=Path(job.target).parent) as folder:
             # Decode every track before loading models, including late decode failures.
             decode_rate = 48000 if settings.dpdfnet_enabled else 16000
-            for track in info.tracks:
+            for i, track in enumerate(info.tracks):
                 data = (decode_audio(job.source, decode_rate, cancel=cancel) if not info.video_codecs and track.ordinal == 0
                         else decode(job.source, track.ordinal, rate=decode_rate, cancel=cancel))
                 np.save(Path(folder) / f'input-{track.ordinal}.npy', data)
                 del data
+                self._progress(.03 + .07 * (i + 1) / self._track_count)
                 self._abort_point()
             written = []
             try:
-                for track in info.tracks:
+                for i, track in enumerate(info.tracks):
+                    self._track_index = i
                     if fingerprint(job.source) != info.stamp:
                         raise FileConversionError('検査中に入力ファイルが変更されました。再検査してください。')
                     data = np.load(Path(folder) / f'input-{track.ordinal}.npy')
@@ -446,6 +472,7 @@ class FileConversionEngine:
                     np.save(path, converted)
                     del converted
                     results[track.ordinal] = np.load(path, mmap_mode='r')
+                    self._track_progress(1.0)
                 if fingerprint(job.source) != info.stamp:
                     raise FileConversionError('検査中に入力ファイルが変更されました。再検査してください。')
                 if video:
@@ -456,6 +483,7 @@ class FileConversionEngine:
                         self._abort_point()
                         write_result(target, data, output_sr, settings.output_format, cancel=cancel)
                         written.append(target)
+                        self._progress(.90 + .09 * len(written) / len(targets))
                 return '\n'.join(targets)
             except (FileConversionAborted, MediaCancelled):
                 # Quitting: no recovery files, and tracks already saved from this file are removed,
@@ -495,6 +523,7 @@ class FileConversionEngine:
 
 
 class FileConversionWorker(QThread):
+    progress = Signal(int)
     started_file = Signal(int, int, str)   # index, total, source
     file_finished = Signal(int, str, str)  # index, target ("" on failure), error ("" on success)
     failed = Signal(str)                   # the model or runtime could not be loaded
@@ -507,6 +536,14 @@ class FileConversionWorker(QThread):
         self.settings = settings
         self.cancel_event = cancel_event
         self.abort_event = abort_event if abort_event is not None else threading.Event()
+
+        self._start_percent = 0
+        self._last_percent = -1
+
+    def _emit_progress(self, percent):
+        if percent > self._last_percent:
+            self._last_percent = percent
+            self.progress.emit(percent)
 
     def _abort_check(self):
         if self.abort_event.is_set():
@@ -522,6 +559,13 @@ class FileConversionWorker(QThread):
                 if self.cancel_event.is_set():
                     break
                 self.started_file.emit(index, total, job.source)
+                # Each file has equal weight in a batch. Reserve 100% until the
+                # destination is committed, including the last track in a video.
+                def report(portion, current=index):
+                    fraction = (current + max(0.0, min(1.0, portion))) / total
+                    self._emit_progress(int(self._start_percent + (100 - self._start_percent) * fraction))
+                self.engine.progress_callback = report
+                report(0)
                 try:
                     target = self.engine.convert(job, self.settings)
                 except FileConversionAborted:
@@ -535,10 +579,13 @@ class FileConversionWorker(QThread):
                 except Exception as exc:
                     compute_backend.record_device_failure(exc)
                     logger.exception("file conversion failed: %s", job.source)
+                    report(1)
                     self.file_finished.emit(index, "", describe_error(exc))
                 else:
+                    report(1)
                     self.file_finished.emit(index, target or job.target, "")
         finally:
+            self.engine.progress_callback = None
             self.engine.abort_check = None
             self.engine.abort_event = None
             self.completed.emit(self.cancel_event.is_set())
@@ -546,6 +593,7 @@ class FileConversionWorker(QThread):
 
 class FileConversionController(QObject):
     """Owns one worker thread at a time; the engine (and its loaded models) is kept between runs."""
+    progress = Signal(int)
     started_file = Signal(int, int, str)
     file_finished = Signal(int, str, str)
     failed = Signal(str)
@@ -563,12 +611,13 @@ class FileConversionController(QObject):
     def is_running(self):
         return self._thread is not None
 
-    def start(self, jobs, settings):
+    def start(self, jobs, settings, *, worker_type=None):
         if self._thread is not None:
             return False
         self._cancel = threading.Event()
         self._abort = threading.Event()
-        worker = FileConversionWorker(self.engine, jobs, settings, self._cancel, self._abort)
+        worker = (worker_type or FileConversionWorker)(self.engine, jobs, settings, self._cancel, self._abort)
+        worker.progress.connect(self.progress)
         worker.started_file.connect(self.started_file)
         worker.file_finished.connect(self.file_finished)
         worker.failed.connect(self.failed)

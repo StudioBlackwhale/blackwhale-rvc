@@ -1670,7 +1670,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
 
     def on_restore_settings_clicked(self):
         if self._file_mode_active():
-            if self._saved_file_settings():
+            if self._has_saved_offline_settings():
                 self.save_settings_button.reset_feedback()
                 self._sync_file_settings_from_model()
             return
@@ -1685,7 +1685,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         if not enabled:
             self.save_settings_button.reset_feedback()
         self.save_settings_button.setEnabled(enabled)
-        saved = bool(enabled and (self._saved_file_settings() if self._file_mode_active()
+        saved = bool(enabled and (self._has_saved_offline_settings() if self._file_mode_active()
                                  else (self._selected_preset() or {}).get("settings")))
         self.restore_settings_button.setEnabled(saved)
         self.restore_settings_button.setToolTip("このモデルの保存済み設定を復元" if saved else "保存済み設定がありません")
@@ -1926,6 +1926,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         return column
 
     def update_current_model(self):
+        if getattr(self, '_text_mode', False):
+            self._sync_text_button()
         preset = self._selected_preset()
         if not preset:
             self.is_editing_preset = False
@@ -2810,7 +2812,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         updated = deepcopy(self.presets)
         selected = next(item for item in updated if item.get("id") == self.selected_preset_id)
         if self._file_mode_active():
-            selected['file_settings'] = self._file_settings_snapshot()
+            key = 'text_settings' if getattr(self, '_text_mode', False) else 'file_settings'
+            selected[key] = self._file_settings_snapshot()
         else:
             selected["settings"] = encode_settings(self._collect_runtime_state())
         selected["updated_at"] = self._timestamp()
@@ -3132,6 +3135,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             self.file_general_frame.setFixedSize(left_w, MAIN_CARD_H - 24)
             if hasattr(self, 'text_card_frame'):
                 self.text_card_frame.setFixedSize(self.file_card_frame.size())
+                self.text_card_frame.align_editor(self.preset_footer_buttons.geometry().bottom() + 1,
+                                                  PRESET_COLUMN_H + MAIN_GRID_GAP)
             for row in self.file_general_frame.findChildren(LinkedSliderRow):
                 row.set_available_width(max(320, min(500, left_w - 52)), 126)
             header = self.file_general_frame.layout().itemAt(0).layout()

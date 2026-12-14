@@ -30,6 +30,48 @@ A Windows desktop client for real-time voice conversion and batch conversion of 
 }
 ```
 
+### Text to RVC in development builds
+
+The development client can synthesize text locally and convert the speech with the selected RVC model. The published 3.1.3 installer does not include this mode. Choose **Text to RVC** in the mode menu, select a model and a TTS engine, enter text, and select an output folder. The client saves the converted WAV there. To listen, select a monitor device separate from the main output in real-time mode first.
+
+- **MeloTTS** supports Korean, English, Japanese and Chinese. Choose English manually to select one of five speakers.
+- **Qwen3-TTS CustomVoice** supports speaker selection. The 1.7B variant also accepts delivery instructions.
+- **Chatterbox Multilingual** supports expression strength, imported audio and recordings up to 10 seconds. Named presets live in `voice_presets` under `data_root`. Temporary references are cleared on replacement or normal exit.
+
+Language detection runs per sentence. Override it for ambiguous text. Each RVC model uses its saved text conversion settings, then file conversion settings, then real-time settings in order of availability.
+
+#### Local engine setup
+
+Prepare the engines you plan to use separately. The client launches a local Python process for each synthesis job. The repository omits engine environments, dictionaries, model weights and caches. Add a `tts_runtime` object alongside `data_root` and `cache_root` in your local `rvc-build.json`. Replace these example paths with absolute paths to the runtime root and unpacked model directories.
+
+```json
+{
+  "tts_runtime": {
+    "root": "D:/RVC-Dev/tts",
+    "models": {
+      "melo": "D:/RVC-Dev/models/MeloTTS-Korean",
+      "melo_en": "D:/RVC-Dev/models/MeloTTS-English",
+      "melo_ja": "D:/RVC-Dev/models/MeloTTS-Japanese",
+      "melo_zh": "D:/RVC-Dev/models/MeloTTS-Chinese",
+      "qwen": "D:/RVC-Dev/models/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+      "qwen17": "D:/RVC-Dev/models/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+      "chatterbox": "D:/RVC-Dev/models/chatterbox"
+    }
+  }
+}
+```
+
+The tested Windows setup uses Python 3.11 for the TTS environments. Under `tts_runtime.root`, each environment must provide `Scripts/python.exe`. Both Qwen variants share the same environment.
+
+| Folder | Local requirements |
+| --- | --- |
+| `melo/` | MeloTTS 0.1.2, g2pkk, language dictionaries and tokenizer assets. Supply `config.json` and `checkpoint.pth` in each model directory. |
+| `melo-korean-backend/` | Install `python-mecab-ko==1.3.7` with its dictionary in this separate target directory to avoid colliding with Japanese MeCab on Windows. |
+| `qwen/` | `qwen-tts==0.1.1` and the selected CustomVoice checkpoint. |
+| `chatterbox/` | Chatterbox Multilingual with support for `from_local(..., t3_model="v3")`, the v3 weights and the Chinese lookup dictionary for Chinese speech. |
+
+Populate the offline caches under `tts_runtime.root/cache` before generating speech. See [the bridge](rvc_ui_layout_prototype/tts_bridge.py) for the cache locations and [the runner](rvc_ui_layout_prototype/tts_runner.py) for the model APIs. Check each engine and model's terms before use or redistribution.
+
 ### Testing and packaging
 
 With the client dependencies installed, run a focused UI test in PowerShell from the repository root.
@@ -45,6 +87,8 @@ The source snapshot omits Windows runtime bundles, model weights, sample artwork
 Studio Blackwhale's original code is available under the [MIT License](LICENSE). Preserve the copyright and permission notices when redistributing it. Upstream RVC code, fonts, libraries and other components retain their respective licenses. The MIT grant does not cover the Studio Blackwhale logo, character artwork or voice model files. Read [COPYRIGHT-NOTICE.txt](COPYRIGHT-NOTICE.txt) for credits and component terms.
 
 ## 한국어 안내
+
+개발판의 **Text to RVC**는 MeloTTS, Qwen3-TTS, Chatterbox로 음성을 합성한 뒤 선택한 RVC 모델로 변환합니다. Chatterbox에서는 참조 음성을 녹음하거나 파일로 불러와 프리셋으로 저장할 수 있습니다. [엔진별 설정 방법](#local-engine-setup)을 참고하세요. 이 기능은 3.1.3 설치판에 포함되지 않습니다.
 
 [Windows용 3.1.3 설치 파일](https://huggingface.co/StudioBlackwhale/Blackwhale_RVCv2_Client/resolve/main/Blackwhale-RVCv2-Client-3.1.3-Setup.exe?download=true)에는 CUDA와 DirectML(베타) 실행 환경이 함께 들어 있습니다. 실시간 음성 변환과 여러 오디오 파일의 일괄 변환을 지원합니다.
 
