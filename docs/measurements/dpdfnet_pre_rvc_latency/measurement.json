@@ -1,0 +1,63 @@
+{
+  "settings": {
+    "sample_rate": 48000,
+    "sampling_length_seconds": 0.8,
+    "rvc_block_samples": 38400
+  },
+  "measured_pre_rvc_offsets": {
+    "disabled": {
+      "input_peak_sample": 48048,
+      "output_peak_sample": 48048,
+      "peak_offset_samples": 0,
+      "correlation_offset_samples": 0
+    },
+    "enabled_before_fix": {
+      "input_peak_sample": 48048,
+      "output_peak_sample": 127727,
+      "peak_offset_samples": 79679,
+      "correlation_offset_samples": 79679
+    },
+    "enabled_after_fix": {
+      "input_peak_sample": 48048,
+      "output_peak_sample": 50927,
+      "peak_offset_samples": 2879,
+      "correlation_offset_samples": 2879
+    }
+  },
+  "dpdfnet_delay_breakdown": {
+    "algorithm_signal_delay_samples": 1920,
+    "stream_delivery_buffer_samples": 959,
+    "measured_total_samples": 2879,
+    "measured_total_ms": 59.979166666666664,
+    "whole_rvc_block_queue_samples_after_fix": 0
+  },
+  "total_latency_ms": {
+    "rvc_existing_measured_baseline": 1730.0,
+    "enabled_before_fix_measured": 3390.0,
+    "enabled_after_fix_estimate": 1789.9791666666667
+  },
+  "sixty_second_stability": {
+    "blocks": 75,
+    "input_total_samples": 2880000,
+    "output_total_samples": 2880000,
+    "input_fifo_min_max": [
+      0,
+      0
+    ],
+    "output_fifo_min_max": [
+      479,
+      479
+    ],
+    "dry_delay_fifo_min_max": [
+      2879,
+      2879
+    ],
+    "source_pending_min_max": [
+      2400,
+      2400
+    ],
+    "average_processing_ms": 115.34572399999998,
+    "p95_processing_ms": 132.72210999999947,
+    "max_processing_ms": 146.10530000000034
+  }
+}

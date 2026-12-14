@@ -1,0 +1,92 @@
+"""Stable general-tab row centres across languages, themes and window sizes."""
+import unittest
+
+from PySide6.QtCore import QPoint, QRect
+from PySide6.QtWidgets import QFormLayout
+
+import test_model_settings as fixtures
+from program_settings import ProgramSettingsDialog
+from theme_manager import set_dark
+from ui_i18n import set_language
+
+
+class GeneralSettingsSpacingTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = fixtures.ModelSettingsUiTests()
+        self.fixture.setUpClass()
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
+        self.addCleanup(set_dark, False)
+        self.addCleanup(set_language, 'ja_JP')
+        self.app = self.fixture.app
+        self.dialog = ProgramSettingsDialog(self.fixture.window)
+        self.addCleanup(self.dialog.deleteLater)
+        self.dialog.tabs.setCurrentIndex(0)
+        self.dialog.show()
+
+    def rect(self, widget):
+        page = self.dialog.tabs.widget(0)
+        return QRect(widget.mapTo(page, QPoint()), widget.size())
+
+    def test_equal_centres_and_alignment_in_twenty_layouts(self):
+        dialog = self.dialog
+        controls = (
+            ('language_icon', 'language_combo'),
+            ('light_radio', 'dark_radio'),
+            ('close_exit_radio', 'close_tray_radio'),
+            ('startup_realtime_radio', 'startup_file_radio'),
+            ('last_check',), ('auto_check',), ('preload_check',), ('tooltips_check',),
+            ('compute_summary', 'compute_button'),
+        )
+        for language_index in range(dialog.language_combo.count()):
+            dialog.language_combo.setCurrentIndex(language_index)
+            for dark in (False, True):
+                set_dark(dark)
+                for width, height in ((720, 695), (680, 655)):
+                    with self.subTest(language=language_index, dark=dark, width=width):
+                        dialog.resize(width, height)
+                        for _ in range(3):
+                            self.app.processEvents()
+                        page = dialog.tabs.widget(0)
+                        form = page.layout().itemAt(0).layout()
+                        self.assertEqual(form.rowCount(), 9)
+                        centres, labels_x, fields_x = [], [], []
+                        for n, names in enumerate(controls):
+                            label = form.itemAt(n, QFormLayout.LabelRole).widget()
+                            field = form.itemAt(n, QFormLayout.FieldRole).widget()
+                            label_rect, field_rect = self.rect(label), self.rect(field)
+                            self.assertEqual(label_rect.height(), 40)
+                            self.assertEqual(field_rect.height(), 40)
+                            self.assertEqual(label_rect.center().y(), field_rect.center().y())
+                            self.assertGreaterEqual(label.width(), label.fontMetrics().horizontalAdvance(label.text()))
+                            self.assertTrue(page.rect().contains(label_rect))
+                            self.assertTrue(page.rect().contains(field_rect))
+                            centres.append(field_rect.center().y())
+                            labels_x.append(label_rect.x())
+                            fields_x.append(field_rect.x())
+                            for name in names:
+                                widget = getattr(dialog, name)
+                                rect = self.rect(widget)
+                                self.assertLessEqual(abs(rect.center().y() - centres[-1]), 1, name)
+                                self.assertTrue(field_rect.contains(rect), name)
+                        self.assertEqual([b-a for a,b in zip(centres, centres[1:])], [50]*8)
+                        self.assertEqual(len(set(labels_x)), 1)
+                        self.assertEqual(len(set(fields_x)), 1)
+                        self.assertEqual(len({self.rect(getattr(dialog, name)).x() for name in
+                            ('dark_radio', 'close_tray_radio', 'startup_file_radio')}), 1)
+
+    def test_existing_control_sizes_and_preferences_are_preserved(self):
+        dialog = self.dialog
+        before = dialog._values()
+        self.app.processEvents()
+        for name in ('last_check', 'auto_check', 'preload_check', 'tooltips_check'):
+            self.assertEqual((getattr(dialog, name).width(), getattr(dialog, name).height()), (24,28))
+        self.assertEqual(dialog.language_combo.height(), 36)
+        self.assertEqual(dialog.compute_button.height(), 40)
+        dialog.resize(680, 655)
+        self.app.processEvents()
+        self.assertEqual(dialog._values(), before)
+
+
+if __name__ == '__main__':
+    unittest.main()

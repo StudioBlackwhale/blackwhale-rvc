@@ -1,0 +1,616 @@
+"""Offline conversion of recorded audio files with the original RVC file pipeline.
+
+The realtime engine is not used here: a whole file goes through
+infer.modules.vc.pipeline.Pipeline (the RVC WebUI "single inference" path).
+Heavy imports (torch, fairseq, the pipeline) happen on the worker thread the
+first time a conversion runs, so opening the file mode stays instant.
+"""
+from dataclasses import dataclass
+from math import gcd
+import logging
+import os
+from pathlib import Path
+import re
+import threading
+import tempfile
+
+from PySide6.QtCore import QObject, QThread, Signal
+
+from configs import compute_backend
+
+from file_media import (MediaCancelled, audio_formats, check_cancel, decode, fingerprint, input_suffixes,
+                        output_suffix, preflight, validate_destination, write_result)
+
+logger = logging.getLogger(__name__)
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+HUBERT_PATH = "assets/hubert/hubert_base.pt"  # relative to PROJECT_ROOT, like the realtime engine
+RMVPE_ROOT = "assets/rmvpe"
+
+# The file pipeline implements these four; fcpe exists only in the realtime engine.
+FILE_ALGORITHMS = ("rmvpe", "pm", "harvest", "crepe")
+OUTPUT_FORMATS = tuple(spec.key for spec in audio_formats())
+# 0 keeps the model's own rate (Pipeline only resamples when the rate differs and is >= 16000).
+OUTPUT_SAMPLE_RATES = (0, 16000, 22050, 24000, 32000, 40000, 44100, 48000, 88200, 96000)
+INPUT_SUFFIXES = input_suffixes()
+
+# Slider rows for the file mode, same tuple layout as model_settings:
+# (title, kind, minimum, maximum, step, default, suffix, decimals).
+FILE_GENERAL_ROWS = (
+    ("ピッチ", "int", -24, 24, 1, 0, "", 0),
+    ("Index使用率", "float", 0.0, 1.0, 0.01, 0.3, "", 2),
+    ("音量バランス", "float", 0.0, 1.0, 0.01, 1.0, "", 2),
+)
+# 子音・息の保護 is the last slider row, the same place as in the realtime general card.
+FILE_PERFORMANCE_ROWS = (
+    ("音高の平滑化", "int", 0, 3, 1, 0, "", 0),
+    ("子音・息の保護", "int", 0, 100, 1, 0, "", 0),
+)
+FILTER_SIZES = (0, 3, 5, 7)
+
+
+def protect_to_strength(value):
+    """UI increases to the right; saved/engine values retain their old meaning."""
+    return int(round((0.5 - max(0.0, min(0.5, float(value)))) * 200))
+
+
+def strength_to_protect(value):
+    return round(0.5 - max(0, min(100, int(value))) / 200.0, 3)
+# Realtime model parameters that mean the same thing in the file pipeline.
+SHARED_PARAMETERS = ("ピッチ", "Index使用率", "音量バランス")
+
+
+class FileConversionError(Exception):
+    pass
+
+
+class ModelPreparationError(FileConversionError):
+    pass
+
+
+@dataclass(frozen=True)
+class FileSettings:
+    model_path: str
+    index_path: str = ""
+    pitch: int = 0
+    f0method: str = "rmvpe"
+    index_rate: float = 0.3
+    rms_mix_rate: float = 1.0
+    protect: float = 0.5
+    filter_radius: int = 0
+    resample_sr: int = 0
+    output_format: str = "wav"
+    video_format: str = ""
+    dpdfnet_enabled: bool = False
+    output_noise_cancel: bool = False
+
+
+@dataclass(frozen=True)
+class FileJob:
+    source: str
+    target: str
+    audio_track: object = None
+
+
+def file_algorithm(name):
+    """The realtime algorithm to use for files; fcpe (and anything unknown) becomes rmvpe."""
+    return name if name in FILE_ALGORITHMS else "rmvpe"
+
+
+_INVALID_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def safe_name_part(text):
+    cleaned = _INVALID_NAME.sub("_", str(text or "")).strip(" .")
+    return cleaned[:60] or "converted"
+
+
+def plan_targets(sources, export_dir, model_name, output_format, video_format="", video_sources=None):
+    """One output path per source, never overwriting an existing file or each other."""
+    export_dir = Path(export_dir)
+    suffix = "_" + safe_name_part(model_name)
+    taken = set()
+    targets = []
+    for source in sources:
+        video = video_format if video_sources is None or source in video_sources else ''
+        extension = output_suffix(source, output_format, video)
+        stem = safe_name_part(Path(source).stem) + suffix
+        candidate = export_dir / f"{stem}.{extension}"
+        number = 2
+        while candidate.exists() or os.path.normcase(str(candidate)) in taken:
+            candidate = export_dir / f"{stem} ({number}).{extension}"
+            number += 1
+        taken.add(os.path.normcase(str(candidate)))
+        targets.append(str(candidate))
+    return targets
+
+
+def plan_track_targets(target, count):
+    if count == 1:
+        return [str(target)]
+    target = Path(target)
+    return [_unused_track_path(target, i + 1) for i in range(count)]
+
+
+def _unused_track_path(target, ordinal):
+    stem = target.stem + '_track' + str(ordinal)
+    candidate = target.with_name(stem + target.suffix)
+    number = 2
+    while candidate.exists():
+        candidate = target.with_name(f'{stem} ({number}){target.suffix}')
+        number += 1
+    return str(candidate)
+
+
+def _resample(audio, source_sr, target_sr):
+    import numpy as np
+    if source_sr == target_sr:
+        return np.asarray(audio, dtype=np.float32)
+    from scipy.signal import resample_poly
+    divisor = gcd(int(source_sr), int(target_sr))
+    return resample_poly(audio, target_sr // divisor, source_sr // divisor).astype(np.float32)
+
+
+def _decode_with_av(path, sr, cancel=None):
+    return decode(path, rate=sr, cancel=cancel)
+
+
+def _read_soundfile(path, cancel=None, seconds=10):
+    """soundfile in ~10 s pieces so the quit signal is seen during a long read."""
+    import numpy as np
+    import soundfile as sf
+    parts = []
+    with sf.SoundFile(path) as source:
+        source_sr = source.samplerate
+        while True:
+            check_cancel(cancel)
+            block = source.read(int(source_sr * seconds), dtype="float32", always_2d=True)
+            if not len(block):
+                break
+            parts.append(block.mean(axis=1))
+    mono = np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
+    return mono, source_sr
+
+
+def decode_audio(path, sr=16000, cancel=None):
+    """Mono float32 audio at `sr`. soundfile first (WAV/FLAC/OGG...), then PyAV (MP3/M4A...).
+
+    `cancel` is the quit signal only (MediaCancelled); plain 停止 still finishes the file.
+    """
+    import numpy as np
+    try:
+        mono, source_sr = _read_soundfile(path, cancel)
+        audio = _resample(mono, source_sr, sr)
+    except MediaCancelled:
+        raise
+    except Exception as first_error:
+        try:
+            audio = _decode_with_av(path, sr, cancel)
+        except (FileConversionError, MediaCancelled):
+            raise
+        except Exception as second_error:
+            raise FileConversionError(
+                "音声ファイルを読み込めません: %s / %s" % (first_error, second_error)) from second_error
+    if audio.size == 0 or not np.isfinite(audio).all():
+        raise FileConversionError("音声データが空か、壊れています。")
+    return audio
+
+
+def write_audio(target, audio, sr, output_format):
+    """Encode only to a new file; never overwrite a source or existing output."""
+    write_result(target, audio, sr, output_format)
+
+
+class FileConversionAborted(Exception):
+    """The app is closing: the file being converted is dropped (nothing is written)."""
+
+
+class FileConversionEngine:
+    """Loads HuBERT, the voice model and the pipeline once and reuses them across files."""
+
+    def __init__(self):
+        # Set by the worker while it runs. abort_event is set when the app quits; abort_check raises
+        # FileConversionAborted then. Plain 停止 never sets them, so the current file is still saved.
+        self.abort_check = None
+        self.abort_event = None
+        self.config = None
+        self.hubert = None
+        self.model_key = None
+        self.net_g = None
+        self.pipeline = None
+        self.target_sr = None
+        self.if_f0 = 1
+        self.version = "v2"
+        self._run = 0
+
+    def _ensure_runtime(self):
+        if self.config is not None:
+            return
+        os.chdir(PROJECT_ROOT)
+        os.environ.setdefault("rmvpe_root", RMVPE_ROOT)
+        from configs.config import Config
+        self.config = Config()
+
+    def _ensure_hubert(self):
+        if self.hubert is not None:
+            return
+        from fairseq import checkpoint_utils
+        models, _, _ = checkpoint_utils.load_model_ensemble_and_task([HUBERT_PATH], suffix="")
+        model = models[0].to(self.config.device)
+        self.hubert = (model.half() if self.config.is_half else model.float()).eval()
+
+    def _ensure_model(self, model_path):
+        path = Path(model_path)
+        if not path.is_file():
+            raise FileConversionError("モデルファイルが見つかりません。")
+        stat = path.stat()
+        key = (os.path.normcase(str(path.resolve())), stat.st_mtime_ns, stat.st_size)
+        if key == self.model_key:
+            return
+        import torch
+        from infer.lib.infer_pack.models import (
+            SynthesizerTrnMs256NSFsid, SynthesizerTrnMs256NSFsid_nono,
+            SynthesizerTrnMs768NSFsid, SynthesizerTrnMs768NSFsid_nono)
+        from infer.lib.path_compat import torch_load
+        from infer.modules.vc.pipeline import Pipeline
+        # The previous model is dropped first (VRAM); forget its key too, so a failed load
+        # never leaves "already loaded" pointing at a model that is gone.
+        self.net_g = None
+        self.model_key = None
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        checkpoint = torch_load(str(path), map_location="cpu")
+        self.target_sr = checkpoint["config"][-1]
+        checkpoint["config"][-3] = checkpoint["weight"]["emb_g.weight"].shape[0]
+        self.if_f0 = checkpoint.get("f0", 1)
+        self.version = checkpoint.get("version", "v1")
+        synthesizer = {
+            ("v1", 1): SynthesizerTrnMs256NSFsid, ("v1", 0): SynthesizerTrnMs256NSFsid_nono,
+            ("v2", 1): SynthesizerTrnMs768NSFsid, ("v2", 0): SynthesizerTrnMs768NSFsid_nono,
+        }.get((self.version, self.if_f0), SynthesizerTrnMs256NSFsid)
+        net_g = synthesizer(*checkpoint["config"], is_half=self.config.is_half)
+        del net_g.enc_q
+        net_g.load_state_dict(checkpoint["weight"], strict=False)
+        net_g.eval().to(self.config.device)
+        self.net_g = net_g.half() if self.config.is_half else net_g.float()
+        previous = self.pipeline
+        self.pipeline = Pipeline(self.target_sr, self.config)
+        if previous is not None and hasattr(previous, "model_rmvpe"):
+            self.pipeline.model_rmvpe = previous.model_rmvpe  # same pitch model for every voice model
+        self.model_key = key
+
+    def prepare(self, settings):
+        compute_backend.require_algorithm(settings.f0method)
+        self._ensure_runtime()
+        self._ensure_hubert()
+        self._ensure_model(settings.model_path)
+
+    def _abort_point(self):
+        if self.abort_check is not None:
+            self.abort_check()
+
+    def _prepare_input_audio(self, audio, rate, settings):
+        if not settings.dpdfnet_enabled:
+            return audio
+        from file_denoise import denoise_input, INPUT_ERROR
+        try:
+            enhanced = denoise_input(audio, rate,
+                PROJECT_ROOT / 'assets' / 'dpdfnet' / 'dpdfnet2_48khz_hr.onnx', self._abort_point)
+        except (FileConversionAborted, MediaCancelled):
+            raise
+        except Exception as exc:
+            raise FileConversionError(INPUT_ERROR.format(error=str(exc))) from exc
+        from scipy.signal import resample_poly
+        import numpy as np
+        self._abort_point()
+        divisor = gcd(int(rate), 16000)
+        return np.asarray(resample_poly(enhanced, 16000 // divisor, int(rate) // divisor), dtype=np.float32)
+
+    def convert(self, job, settings):
+        try:
+            return self._convert(job, settings)
+        except MediaCancelled as exc:  # only the quit signal is passed to file_media
+            raise FileConversionAborted() from exc
+
+    def _convert(self, job, settings):
+        import numpy as np
+        if job.audio_track == 'all':
+            return self._convert_all(job, settings)
+        cancel = self.abort_event
+        inspection = preflight(job.source, settings.output_format, settings.resample_sr,
+                               settings.video_format, job.audio_track, cancel=cancel)
+        if inspection.error:
+            raise FileConversionError(inspection.error)
+        # Decode the ENTIRE selected audio before loading HuBERT/the voice model.
+        # Keep the established soundfile downmix/resampler for ordinary audio files.
+        decode_rate = 48000 if settings.dpdfnet_enabled else 16000
+        if not inspection.info.video_codecs and inspection.track == 0:
+            audio = decode_audio(job.source, decode_rate, cancel=cancel)
+        else:
+            audio = decode(job.source, inspection.track, rate=decode_rate, cancel=cancel)
+        self._abort_point()
+        if fingerprint(job.source) != inspection.info.stamp:
+            raise FileConversionError("検査中に入力ファイルが変更されました。再検査してください。")
+        duration = len(audio) / decode_rate
+        reserve = int(duration * 48000 * 8)
+        if settings.video_format:
+            reserve += inspection.info.stamp[0]
+        validate_destination(job.target, reserve)
+        audio = self._prepare_input_audio(audio, decode_rate, settings)
+        converted, output_sr = self._infer_audio(audio, job.source, settings)
+        self._abort_point()  # quit during the last segment: drop the result instead of saving it
+        if settings.video_format:
+            count = round(duration * output_sr)
+            converted = np.pad(converted[:count], (0, max(0, count - len(converted))))
+        try:
+            if fingerprint(job.source) != inspection.info.stamp:
+                raise FileConversionError("検査中に入力ファイルが変更されました。再検査してください。")
+            write_result(job.target, converted, output_sr, settings.output_format,
+                         job.source, inspection.track, settings.video_format, cancel=cancel)
+        except (FileConversionAborted, MediaCancelled):
+            raise  # quitting: no recovery file
+        except Exception as exc:
+            recovery = plan_targets([job.target], Path(job.target).parent, "recovered", "wav")[0]
+            try:
+                write_audio(recovery, converted, output_sr, "wav")
+            except Exception as recovery_error:
+                raise FileConversionError("保存に失敗しました。復旧用音声も保存できません: "
+                                          + str(exc) + " / " + str(recovery_error)) from exc
+            raise FileConversionError("保存に失敗しました。変換済み音声を保存しました: "
+                                      + recovery + "\n" + str(exc)) from exc
+        return job.target
+
+    def _infer_audio(self, audio, source, settings):
+        import numpy as np
+        try:
+            self.prepare(settings)
+        except Exception as exc:
+            raise ModelPreparationError(str(exc)) from exc
+        if self.abort_check is not None:
+            self.abort_check()
+        from infer.modules.vc import pipeline as pipeline_module
+        peak = np.abs(audio).max() / 0.95
+        if peak > 1:
+            audio = audio / peak
+        self._run += 1
+        # Harvest results are cached by this key; a unique key per run keeps an edited file fresh.
+        cache_key = "%s#%d" % (source, self._run)
+        index_path = settings.index_path if settings.index_path and Path(settings.index_path).is_file() else ""
+        self.pipeline.segment_hook = self.abort_check  # checked between inference segments
+        try:
+            converted = self.pipeline.pipeline(
+                self.hubert, self.net_g, 0, audio, cache_key, [0, 0, 0],
+                int(settings.pitch), file_algorithm(settings.f0method), index_path,
+                float(settings.index_rate), self.if_f0, int(settings.filter_radius),
+                self.target_sr, int(settings.resample_sr), float(settings.rms_mix_rate),
+                self.version, float(settings.protect), None, float_output=True)
+        finally:
+            self.pipeline.segment_hook = None
+            pipeline_module.input_audio_path2wav.pop(cache_key, None)
+            pipeline_module.cache_harvest_f0.cache_clear()
+        resample_sr = int(settings.resample_sr)
+        output_sr = resample_sr if self.target_sr != resample_sr >= 16000 else self.target_sr
+        if settings.output_noise_cancel:
+            from file_denoise import denoise_output, OUTPUT_ERROR
+            try:
+                converted = denoise_output(converted, output_sr, self.config.device, self._abort_point)
+            except (FileConversionAborted, MediaCancelled):
+                raise
+            except Exception as exc:
+                raise FileConversionError(OUTPUT_ERROR.format(error=str(exc))) from exc
+            # Keep the file pipeline's existing 0.99 peak ceiling after filtering.
+            peak = float(np.max(np.abs(converted)))
+            if peak > 0.99:
+                converted *= 0.99 / peak
+        return converted, output_sr
+
+    def _convert_all(self, job, settings):
+        """One inference per track, one shared model; disk-backed results limit RAM."""
+        import numpy as np
+        cancel = self.abort_event
+        inspection = preflight(job.source, settings.output_format, settings.resample_sr,
+                               settings.video_format, 'all', cancel=cancel)
+        if inspection.error:
+            raise FileConversionError(inspection.error)
+        info = inspection.info
+        video = settings.video_format if info.video_codecs else ''
+        targets = [job.target] if video else plan_track_targets(job.target, len(info.tracks))
+        reserve = int(max(info.duration, 1) * 48000 * 12 * len(info.tracks))
+        for target in targets:
+            validate_destination(target, reserve + (info.stamp[0] if video else 0))
+        results = {}
+        with tempfile.TemporaryDirectory(prefix='.rvc-tracks-', dir=Path(job.target).parent) as folder:
+            # Decode every track before loading models, including late decode failures.
+            decode_rate = 48000 if settings.dpdfnet_enabled else 16000
+            for track in info.tracks:
+                data = (decode_audio(job.source, decode_rate, cancel=cancel) if not info.video_codecs and track.ordinal == 0
+                        else decode(job.source, track.ordinal, rate=decode_rate, cancel=cancel))
+                np.save(Path(folder) / f'input-{track.ordinal}.npy', data)
+                del data
+                self._abort_point()
+            written = []
+            try:
+                for track in info.tracks:
+                    if fingerprint(job.source) != info.stamp:
+                        raise FileConversionError('検査中に入力ファイルが変更されました。再検査してください。')
+                    data = np.load(Path(folder) / f'input-{track.ordinal}.npy')
+                    count = len(data)
+                    data = self._prepare_input_audio(data, decode_rate, settings)
+                    converted, output_sr = self._infer_audio(data, job.source, settings)
+                    del data
+                    self._abort_point()
+                    if video:
+                        count = round(count / decode_rate * output_sr)
+                        converted = np.pad(converted[:count], (0, max(0, count - len(converted))))
+                    path = Path(folder) / f'output-{track.ordinal}.npy'
+                    np.save(path, converted)
+                    del converted
+                    results[track.ordinal] = np.load(path, mmap_mode='r')
+                if fingerprint(job.source) != info.stamp:
+                    raise FileConversionError('検査中に入力ファイルが変更されました。再検査してください。')
+                if video:
+                    write_result(job.target, results, output_sr, settings.output_format,
+                                 job.source, 'all', video, cancel=cancel)
+                else:
+                    for target, data in zip(targets, results.values()):
+                        self._abort_point()
+                        write_result(target, data, output_sr, settings.output_format, cancel=cancel)
+                        written.append(target)
+                return '\n'.join(targets)
+            except (FileConversionAborted, MediaCancelled):
+                # Quitting: no recovery files, and tracks already saved from this file are removed,
+                # so the file is either complete or absent. The temporary folder is removed below.
+                for target in written:
+                    try:
+                        os.unlink(target)
+                    except OSError:
+                        logger.exception('could not remove a partly saved track: %s', target)
+                raise
+            except Exception as exc:
+                recovered = []
+                for ordinal, data in results.items():
+                    path = plan_targets([job.target], Path(job.target).parent,
+                                        f'recovered_track{ordinal + 1}', 'wav')[0]
+                    try:
+                        write_audio(path, data, output_sr, 'wav')
+                        recovered.append(path)
+                    except Exception:
+                        logger.exception('could not save recovered track')
+                if recovered:
+                    raise FileConversionError(str(exc) + '\n' + '\n'.join(recovered)) from exc
+                raise
+            finally:
+                for data in results.values():
+                    data._mmap.close()
+
+    def release(self):
+        self.hubert = self.net_g = self.pipeline = None
+        self.model_key = None
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+
+
+class FileConversionWorker(QThread):
+    started_file = Signal(int, int, str)   # index, total, source
+    file_finished = Signal(int, str, str)  # index, target ("" on failure), error ("" on success)
+    failed = Signal(str)                   # the model or runtime could not be loaded
+    completed = Signal(bool)               # cancelled, before native thread.finished
+
+    def __init__(self, engine, jobs, settings, cancel_event, abort_event=None):
+        super().__init__()
+        self.engine = engine
+        self.jobs = list(jobs)
+        self.settings = settings
+        self.cancel_event = cancel_event
+        self.abort_event = abort_event if abort_event is not None else threading.Event()
+
+    def _abort_check(self):
+        if self.abort_event.is_set():
+            raise FileConversionAborted()
+
+    def run(self):
+        from error_text import describe_error
+        self.engine.abort_check = self._abort_check
+        self.engine.abort_event = self.abort_event
+        try:
+            total = len(self.jobs)
+            for index, job in enumerate(self.jobs):
+                if self.cancel_event.is_set():
+                    break
+                self.started_file.emit(index, total, job.source)
+                try:
+                    target = self.engine.convert(job, self.settings)
+                except FileConversionAborted:
+                    logger.info("file conversion: aborted while closing: %s", job.source)
+                    break
+                except ModelPreparationError as exc:
+                    compute_backend.record_device_failure(exc.__cause__ or exc)
+                    logger.exception("file conversion: model load failed")
+                    self.failed.emit(describe_error(exc))
+                    break
+                except Exception as exc:
+                    compute_backend.record_device_failure(exc)
+                    logger.exception("file conversion failed: %s", job.source)
+                    self.file_finished.emit(index, "", describe_error(exc))
+                else:
+                    self.file_finished.emit(index, target or job.target, "")
+        finally:
+            self.engine.abort_check = None
+            self.engine.abort_event = None
+            self.completed.emit(self.cancel_event.is_set())
+
+
+class FileConversionController(QObject):
+    """Owns one worker thread at a time; the engine (and its loaded models) is kept between runs."""
+    started_file = Signal(int, int, str)
+    file_finished = Signal(int, str, str)
+    failed = Signal(str)
+    finished = Signal(bool)
+
+    def __init__(self, parent=None, engine=None):
+        super().__init__(parent)
+        self.engine = engine if engine is not None else FileConversionEngine()
+        self._thread = None
+        self._worker = None
+        self._cancel = threading.Event()
+        self._abort = threading.Event()
+
+    @property
+    def is_running(self):
+        return self._thread is not None
+
+    def start(self, jobs, settings):
+        if self._thread is not None:
+            return False
+        self._cancel = threading.Event()
+        self._abort = threading.Event()
+        worker = FileConversionWorker(self.engine, jobs, settings, self._cancel, self._abort)
+        worker.started_file.connect(self.started_file)
+        worker.file_finished.connect(self.file_finished)
+        worker.failed.connect(self.failed)
+        self._last_cancelled = False
+        worker.completed.connect(self._remember_cancelled)
+        # The native thread ends when run() returns; no queued quit or deletion of
+        # a moved QObject is needed while the GUI may be waiting during shutdown.
+        worker.finished.connect(self._on_thread_finished)
+        self._thread = self._worker = worker
+        worker.start()
+        return True
+
+    def _remember_cancelled(self, cancelled):
+        self._last_cancelled = bool(cancelled)
+
+    def _on_thread_finished(self):
+        thread = self._thread
+        self._thread = self._worker = None
+        if thread is not None:
+            # QThread.finished is emitted just before the native thread exits, and this worker has
+            # no Qt parent: dropping the last Python reference deletes the C++ QThread at once.
+            # Wait for the thread to end so it is never destroyed while still running.
+            thread.wait()
+            thread.deleteLater()
+        self.finished.emit(self._last_cancelled)
+
+    def cancel(self):
+        """停止 button: stops after the file being converted (that file is still saved)."""
+        self._cancel.set()
+
+    def abort(self):
+        """Closing the app: also drops the file being converted at the next inference segment."""
+        self._cancel.set()
+        self._abort.set()
+
+    def wait(self, milliseconds=None):
+        thread = self._thread
+        if thread is None:
+            return True
+        return thread.wait() if milliseconds is None else thread.wait(milliseconds)
+
+    def shutdown(self):
+        self.abort()
+        self.wait()
+        self.engine.release()

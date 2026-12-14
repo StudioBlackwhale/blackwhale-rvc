@@ -1,0 +1,41 @@
+﻿Blackwhale RVCv2 Client
+
+This package contains the existing customized NewRVCv2 realtime engine and its
+bundled Python/CUDA dependencies. NVIDIA driver installation is not included.
+The licensed Tsukuyomi-chan sample model is included. Personal voice models are
+not included; add other models you have permission to use.
+
+Existing model settings and device choices are retained in:
+%LOCALAPPDATA%\NewRVCv2 Realtime Client
+Close existing RVC clients from the tray before installing or configuring audio.
+
+Optional virtual audio component: VB-CABLE by VB-Audio Software
+Official origin: https://www.vb-cable.com
+VB-CABLE is donationware. Contributions and license purchases are welcome:
+https://vb-audio.com/Services/licensing.htm
+Its original installer, driver, provider, files and license remain unchanged.
+Only Windows endpoint display names use the Blackwhale client name.
+VB-CABLE is installed only if it is not already present. Administrator approval
+and a Windows restart are needed for a new driver installation.
+The driver is shared with other audio applications and is NOT removed when
+this client is uninstalled. Other applications may display the new names.
+
+RELEASE CANDIDATE
+The current VB-Audio web policy permits conditional installer bundling, but
+the package readme requests author agreement for installation integration.
+Confirm the intended distribution context with VB-Audio before public release.
+This build has no Blackwhale code-signing certificate; do not disable Windows
+security protections to install it. Clean-machine installation/reboot and live
+audio routing still require integration validation.
+
+Studio Blackwhale's original code is licensed under the MIT License.
+See COPYRIGHT-NOTICE.txt for the full text and third-party notices.
+Brand assets, artwork and models have separate terms.
+All upstream and third-party licenses remain in the installed package.
+
+RC2 UPDATE
+Run this full installer over the existing installation; uninstalling first is unnecessary.
+Endpoint naming requests administrator approval separately from user-settings migration.
+Failed legacy naming journals no longer block repair merely because unrelated settings changed.
+Clean uninstall is offered with a checked option; uncheck to retain settings.
+Models, recordings, external links, and VB-CABLE remain separate from app-state cleanup.

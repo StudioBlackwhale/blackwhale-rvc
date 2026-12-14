@@ -1,0 +1,15 @@
+* text=auto
+*.py text eol=lf
+*.json text eol=lf
+*.txt text eol=lf
+*.png binary
+*.ico binary
+*.otf binary
+*.ttf binary
+
+
+# Preserve original runtime license notices byte-for-byte, including whitespace.
+licenses/directml-runtime/** -text -whitespace
+
+# Preserve the original measurement bytes, including the pinned DPDFNet digest.
+docs/measurements/** -text whitespace=cr-at-eol

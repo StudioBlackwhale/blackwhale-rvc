@@ -1,0 +1,50 @@
+[
+  {
+    "package": "torch",
+    "version": "2.4.1",
+    "path": "licenses/directml-runtime/torch/torch-2.4.1.dist-info/LICENSE",
+    "sha256": "3495e973ebd5ede690a09f8b2b63905f2533059aa09f5b12e9b5f7cd56b0e2d1"
+  },
+  {
+    "package": "torch",
+    "version": "2.4.1",
+    "path": "licenses/directml-runtime/torch/torch-2.4.1.dist-info/NOTICE",
+    "sha256": "1c3dec6c0342c7ed9e12af59b296c7bb1d394af5cf881db74191cc8299efce5c"
+  },
+  {
+    "package": "torchaudio",
+    "version": "2.4.1",
+    "path": "licenses/directml-runtime/torchaudio/torchaudio-2.4.1.dist-info/LICENSE",
+    "sha256": "32638e179931bfe551eabf67b0e67a13b483e166b58dd7263634ab7f89f396f5"
+  },
+  {
+    "package": "torchvision",
+    "version": "0.19.1",
+    "path": "licenses/directml-runtime/torchvision/torchvision-0.19.1.dist-info/LICENSE",
+    "sha256": "c06363f9d33627dc5173b13522444cc85fbb4739f63e16d4587d5c0a165b5b1e"
+  },
+  {
+    "package": "torch-directml",
+    "version": "0.2.5.dev240914",
+    "path": "licenses/directml-runtime/torch-directml/torch_directml-0.2.5.dev240914.dist-info/LICENSE",
+    "sha256": "dea9265341829002e2c23a7372393eb2ed6e26085fb623f38a4ba0af833f30a6"
+  },
+  {
+    "package": "torch-directml",
+    "version": "0.2.5.dev240914",
+    "path": "licenses/directml-runtime/torch-directml/torch_directml-0.2.5.dev240914.dist-info/NOTICE",
+    "sha256": "e2e3baeb940d24c4eb16eecbe332fa94cbc542d00c4c36d2f4660e6a5d45de66"
+  },
+  {
+    "package": "onnxruntime-directml",
+    "version": "1.19.2",
+    "path": "licenses/directml-runtime/onnxruntime-directml/onnxruntime/LICENSE",
+    "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+  },
+  {
+    "package": "onnxruntime-directml",
+    "version": "1.19.2",
+    "path": "licenses/directml-runtime/onnxruntime-directml/onnxruntime/ThirdPartyNotices.txt",
+    "sha256": "fac5bb85f568b38fd8f3a6aea32737985841f23a1a43e9ce952f79474f883aa9"
+  }
+]
