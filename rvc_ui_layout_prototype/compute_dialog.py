@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QFormLayout, QHBoxLayout, Q
 from configs import compute_backend
 from design_tokens import SETTINGS_ROW_SPACING
 from error_text import describe_error
+from onnx_cache_ui import OnnxCachePanel
 from ui_i18n import LocalLabel as QLabel, retranslate_tree, tr
 from widgets import AppMessageDialog, ModelPresetDialog, button, checkbox, combo_box, settings_detail_hint
 
@@ -168,6 +169,8 @@ class ComputeDialog(QDialog):
         self.hint.setObjectName('SettingsHint')
         self.hint.setWordWrap(True)
         layout.addWidget(self.hint)
+        self.cache_panel = OnnxCachePanel(getattr(parent, 'window', None), self)
+        layout.addWidget(self.cache_panel)
         self.error_label = QLabel('')
         self.error_label.setTextFormat(Qt.PlainText)
         self.error_label.setWordWrap(True)
@@ -182,6 +185,8 @@ class ComputeDialog(QDialog):
         cancel.setToolTip('この編集を破棄して閉じます。')
         cancel.clicked.connect(self.reject)
         actions.addWidget(cancel)
+        self.cache_panel.clearing_changed.connect(self.save_button.setDisabled)
+        self.cache_panel.clearing_changed.connect(cancel.setDisabled)
         layout.addLayout(actions)
         retranslate_tree(self)
         self.mode_combo.currentIndexChanged.connect(self._mode_changed)
@@ -304,6 +309,10 @@ class ComputeDialog(QDialog):
         gpu = self.gpu_combo.currentData() if self._mode() != compute_backend.CPU else None
         return compute_backend.Preference(self._mode(), gpu, self.fp32_check.isChecked(),
                                           self.dpdfnet_cuda_check.isChecked())
+
+    def reject(self):
+        if not self.cache_panel.clearing:
+            super().reject()
 
     def accept(self):
         if not self.save_button.isEnabled():

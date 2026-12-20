@@ -74,6 +74,14 @@ AMD GPU에는 MIGraphX를, Intel GPU에는 OpenVINO를 사용합니다.
 ONNX Runtime의 라이선스와 제3자 고지는 아래 파일에 있습니다.
 runtime/Lib/site-packages/onnxruntime/LICENSE
 runtime/Lib/site-packages/onnxruntime/ThirdPartyNotices.txt
+
+AMD GPU용 플러그인과 MIGraphX의 라이선스, 제3자 고지 및 소스 정보는 다음 폴더에 있습니다.
+runtime/vendor-ep/amd/notices/
+
+Intel GPU용 OpenVINO 플러그인의 라이선스와 제3자 고지는 다음 파일에 있습니다.
+runtime/vendor-ep/intel/LICENSE
+runtime/vendor-ep/intel/third-party-programs.txt
+
 각 구성요소에는 해당 권리자가 정한 조건이 적용됩니다.
 
 つくよみちゃん — RVC 모델

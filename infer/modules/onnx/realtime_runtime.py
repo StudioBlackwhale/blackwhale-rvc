@@ -19,6 +19,7 @@ from torch import nn
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
+from infer.modules.onnx import graph_cache_guard
 from infer.modules.onnx import artifact_cache, graph_verification, winml_voice
 from infer.modules.onnx.winml_voice import load_source as _source, read_checkpoint as _checkpoint
 
@@ -205,6 +206,7 @@ class RealtimeSynth:
             if self._session is not None:
                 self._session.close()
                 self._session = None
+                graph_cache_guard.release(self)
 
     @torch.no_grad()
     def infer(self, phone, lengths, pitch, pitchf, sid, skip_head, return_length, return_length2):
@@ -266,22 +268,23 @@ def prepare_realtime(model_path, cache_root, *, frames, skip_head, return_length
         if _identity(model, window, device_id) != key:
             raise ValueError("Realtime model or exporter changed")
 
-    folder, hit = artifact_cache.prepare(Path(cache_root).resolve(), graph_verification.cache_key(key),
-                                         build, verify, cancel=cancel, refresh=refresh)
-    if hit and _identity(model, window, device_id) != key:
-        raise ValueError("Realtime model or exporter changed")
-    progress("reused" if hit else "created")
-    artifact_cache._check(cancel)
-    session = open_session(folder / artifact_cache.FILES[0], device_id)
-    try:
+    with graph_cache_guard.session_access(cache_root, cancel) as retain:
+        folder, hit = artifact_cache.prepare(Path(cache_root).resolve(), graph_verification.cache_key(key),
+                                             build, verify, cancel=cancel, refresh=refresh)
+        if hit and _identity(model, window, device_id) != key:
+            raise ValueError("Realtime model or exporter changed")
+        progress("reused" if hit else "created")
         artifact_cache._check(cancel)
-        graph_verification.check_device(session, key["device"])
-        if {i.name for i in session.get_inputs()} != set(_INPUTS):
-            raise ValueError("Realtime graph input names changed")
-        return RealtimeSynth(session, source, rate, channels, window, hit, verification)
-    except BaseException:
-        session.close()
-        raise
+        session = open_session(folder / artifact_cache.FILES[0], device_id)
+        try:
+            artifact_cache._check(cancel)
+            graph_verification.check_device(session, key["device"])
+            if {i.name for i in session.get_inputs()} != set(_INPUTS):
+                raise ValueError("Realtime graph input names changed")
+            return retain(RealtimeSynth(session, source, rate, channels, window, hit, verification))
+        except BaseException:
+            session.close()
+            raise
 
 
 if __name__ == "__main__":

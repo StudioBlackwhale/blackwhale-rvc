@@ -381,7 +381,7 @@ class DialogTests(unittest.TestCase):
         self.choose(dialog, cb.WINDOWS_ML)
         self.assertEqual(dialog.value().gpu, {"name": RADEON.name, "ordinal": 0})
 
-    def test_amd_selection_has_only_save_and_cancel_actions(self):
+    def test_amd_selection_has_no_download_or_install_action(self):
         with patch.object(compute_dialog, "AppMessageDialog") as prompt:
             dialog = self.dialog([INTEL, RADEON])
             for mode in (cb.AUTO, cb.WINDOWS_ML):
@@ -392,7 +392,8 @@ class DialogTests(unittest.TestCase):
                     self.assertIn("AMD MIGraphX", dialog.hint.text())
                     self.assertTrue(dialog.save_button.isEnabled())
                     actions = [w.text() for w in dialog.findChildren(QPushButton) if w.isVisible()]
-                    self.assertCountEqual(actions, [ui_i18n.tr("保存"), ui_i18n.tr("キャンセル")])
+                    self.assertCountEqual(actions, [ui_i18n.tr("保存"), ui_i18n.tr("キャンセル"),
+                                                    dialog.cache_panel.action.text()])
             prompt.assert_not_called()
         dialog.reject()
         self.assertFalse((self.data / cb.PREFERENCE_FILE).exists())

@@ -42,7 +42,6 @@ Copy-Item -LiteralPath $readme -Destination "$stage\docs\UPSTREAM-README.md" -Fo
 Copy-Item -LiteralPath "$root\packaging\install-notice.txt" -Destination "$stage\docs\INSTALL-NOTICE.txt" -Force
 Copy-Item -LiteralPath "$root\packaging\README-KO.txt" -Destination "$stage\README-KO.txt" -Force
 Copy-Item -LiteralPath "$root\packaging\COPYRIGHT-NOTICE.txt" -Destination "$stage\COPYRIGHT-NOTICE.txt" -Force
-Copy-Item -LiteralPath "$root\release\업데이트 안내.txt" -Destination "$stage\docs\UPDATE-2.0.0.txt" -Force
 & robocopy "$Scratch\vbcable" "$stage\vendor\VB-CABLE" /E /R:1 /W:1 /NJH /NJS /NFL /NDL /NP
 if ($LASTEXITCODE -gt 7) { throw 'VB-CABLE copy failed' }
 Copy-Item -LiteralPath "$root\vendor\VB-Audio-licensing.html","$root\vendor\VB-Audio-terms.html" -Destination "$stage\vendor\VB-CABLE" -Force

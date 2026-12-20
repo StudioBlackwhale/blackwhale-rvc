@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from configs.compute_backend import ComputeUnavailableError
+from . import graph_cache_guard
 from .winml_session import device_info, open_session
 
 
@@ -110,22 +111,23 @@ class WindowsML:
         model_hash = digest(path)
         voice = FileSynth(path)
         _check(cancel)
-        graph, reused = prepare_synth(path, self.cache_root, self.device_id,
-                                      cancel=cancel or (lambda: False),
-                                      progress=_progress(progress, "synth"))
-        if digest(path) != model_hash:
-            raise RuntimeError("Voice model changed while preparing the graph")
-        _check(cancel)
-        session = open_session(graph, self.device_id)
-        try:
+        with graph_cache_guard.session_access(self.cache_root, cancel) as retain:
+            graph, reused = prepare_synth(path, self.cache_root, self.device_id,
+                                          cancel=cancel or (lambda: False),
+                                          progress=_progress(progress, "synth"))
+            if digest(path) != model_hash:
+                raise RuntimeError("Voice model changed while preparing the graph")
             _check(cancel)
-            if before and any(before[k] != session.device[k] for k in ("LUID", "provider", "version")):
-                raise ComputeUnavailableError("Adapter changed while loading the voice model")
-            voice.bind(session, reused)
-            return voice
-        except BaseException:
-            session.close()
-            raise
+            session = open_session(graph, self.device_id)
+            try:
+                _check(cancel)
+                if before and any(before[k] != session.device[k] for k in ("LUID", "provider", "version")):
+                    raise ComputeUnavailableError("Adapter changed while loading the voice model")
+                voice.bind(session, reused)
+                return retain(voice)
+            except BaseException:
+                session.close()
+                raise
 
     @staticmethod
     def file_config():
@@ -169,3 +171,4 @@ class FileSynth:
     def close(self):
         if self.session is not None:
             self.session.close()
+            graph_cache_guard.release(self)

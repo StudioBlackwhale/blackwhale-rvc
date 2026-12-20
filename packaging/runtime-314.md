@@ -6,7 +6,7 @@
 
 - NVIDIA GPU는 PyTorch CUDA, AMD와 Intel GPU는 각각 MIGraphX 또는 OpenVINO를 사용한다. AMD·Intel 경로는 베타이며 RVC v2 음높이 모델과 RMVPE 조합을 지원한다. 이 모드에서 Chatterbox 합성은 CPU를 쓴다.
 - 입력 잡음 제거는 같은 DPDFNet ONNX 파일을 사용한다. 기본 CPU 처리는 공식 dpdfnet과 ONNX Runtime에 맡긴다. CUDA를 선택한 사용자가 잡음 제거 가속을 켜면 기존 PyTorch가 해당 GPU에서 처리한다. 별도 CUDA용 ONNX Runtime 휠이나 모델 파일을 설치하지 않는다.
-- Intel은 `runtime/vendor-ep/intel`의 OpenVINO 1.9.0 GPU 플러그인을 사용한다. 선택한 GPU에 FP32를 요청한다. AUTO·CPU·NPU 장치에 위임하지 않는다.
+- Intel은 `runtime/vendor-ep/intel`의 OpenVINO 1.9.0 GPU 플러그인을 사용한다. 선택한 GPU에 FP32를 요청한다. AUTO·CPU·NPU 장치에 위임하지 않는다. 라이선스와 제3자 고지는 `runtime/vendor-ep/intel/LICENSE`와 `runtime/vendor-ep/intel/third-party-programs.txt`에 있다.
 - AMD는 `runtime/vendor-ep/amd`의 `amdgpu-ep.dll`과 `migraphx-backend.dll`을 사용한다. [AMDGPU 플러그인](https://github.com/onnxruntime/onnxruntime-ep-amdgpu/tree/b2782b98472dc1c01a68eefd4b61832146239eeb)을 빌드할 때 `USE_AMDGPU`와 `USE_MIGRAPHX`를 켜고 `USE_DML`과 `USE_HIP`를 끈다. MIGraphX가 쓰는 HIP 런타임과 HIP 추론 백엔드는 구분한다.
 - AMD용 MIGraphX 2.18.0 코어는 7bb0654e 소스에서 MLSS를 끄고 빌드했다. 같은 버전의 rocMLIR·Triton 모듈과 HIPRTC·COMGR를 동봉한다. HIPRTC는 프로세스 내부에서 실행하며 별도 컴파일 실행 파일을 사용하지 않는다. amdhip64_7.dll은 Windows 시스템 폴더에 있는 AMD 그래픽 드라이버의 파일을 사용한다. 장치 식별자(LUID)와 HIP 번호를 대조하고 컴파일된 GPU 아키텍처만 허용한다. AMD 관련 고지와 소스 경로는 runtime/vendor-ep/amd/notices에 있다.
 - AMD와 Intel 플러그인은 앱 폴더에서 직접 등록한다. AMD에는 `profile=migraphx`를 지정한다. 호환 GPU와 드라이버가 필요하다. AMD 외장 그래픽의 시험 대상은 Radeon RX 7000·9000 시리즈 일부이며 이번 MIGraphX 빌드에는 RX 6000 이하를 위한 GPU 코드가 없다.
@@ -66,8 +66,16 @@ if ($LASTEXITCODE) { throw 'Layout check failed' }
 
 - 어댑터 번호를 생략하면 CPU에서만 검증한다. 번호를 주면 해당 어댑터에서도 실행해 복사 외의 GPU 노드가 실제로 있었는지 프로파일을 확인한다. 두 경우 모두 내보내기 후 별도 프로세스에서 16·48·96프레임의 기준 출력과 대조한다. 예시의 0은 시험용 어댑터 번호다.
 - 원본 SHA-256, 내보내기 코드, opset, 정밀도, 패키지 배포명·버전과 장치 번호로 캐시를 구분한다. 런타임이 변경되면 새 캐시를 준비한다. 재사용할 때마다 그래프 본체와 외부 가중치의 해시를 검사한다. 이 검사는 우발적인 손상을 감지한다. 신뢰하지 않는 캐시를 인증하는 수단으로 쓰지 않는다.
-- 같은 키의 준비 요청은 직렬화한다. 검증을 마친 새 폴더를 가리키도록 current.json을 교체한다. 기존 세션이 읽고 있는 폴더는 지우지 않는다. --refresh 옵션으로 정상 캐시를 유지한 채 재생성을 시도할 수 있다. 강제 종료로 남은 임시 폴더와 이전 세대의 자동 정리는 미구현이다.
+- 같은 키의 준비 요청은 직렬화한다. 검증을 마친 새 폴더를 가리키도록 current.json을 교체한다. 기존 세션이 읽고 있는 폴더는 지우지 않는다. --refresh 옵션으로 정상 캐시를 유지한 채 재생성을 시도할 수 있다. 이전 세대는 검증용 목록을 함께 보관한다.
+
 - 이 명령은 파일용 합성기만 준비한다. 공통 인코더와 실시간 합성기 준비는 아래 엔진이 담당한다.
+
+### ONNX 변환 캐시 관리
+
+- AMD·Intel 변환 세션을 닫으면 사용량을 확인한다. 5 GiB를 넘으면 이전 세대를 먼저 정리하고, 이후 마지막 사용 시각이 오래된 그래프부터 정리한다. 하드링크로 공유하는 가중치는 한 번만 계산한다. CUDA와 CPU 변환은 이 캐시를 사용하지 않는다.
+- 처리 장치 설정에서 현재 용량을 확인하거나 직접 정리할 수 있다. 직접 정리하면 용량과 관계없이 삭제 가능한 그래프를 정리한다. 두 방식 모두 최근에 사용한 공용 HuBERT 캐시 한 개를 유지한다. 다음 변환에서 필요한 그래프를 다시 만들 때 준비 시간이 늘어날 수 있다.
+- 다른 프로세스를 포함해 그래프를 준비하거나 사용하는 동안 정리하지 않는다. 음성 모델 및 사용자 설정, 소유권과 무결성을 확인하지 못한 파일, 이전 버전에서 목록 없이 남긴 폴더와 중단된 작업의 임시 파일은 정리 대상에서 제외한다. 따라서 디스크상 전체 폴더 크기는 표시된 사용량보다 클 수 있다.
+
 
 ## AMD·Intel GPU 파일 변환과 모의 실시간 처리
 

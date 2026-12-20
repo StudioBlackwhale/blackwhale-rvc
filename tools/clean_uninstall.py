@@ -1,6 +1,7 @@
 """Remove app-owned state on explicit clean uninstall; preserve models/media/links."""
 import argparse
 from collections import Counter
+from contextlib import ExitStack
 import hashlib
 import json
 import importlib.util
@@ -63,22 +64,26 @@ def remove_owned_tree(path, owns_file, owns_directory=None):
         path.rmdir()
 
 
-def verified_graph(bucket):
-    """Only current, published Blackwhale graphs have a trustworthy inventory."""
-    if not re.fullmatch(r'[0-9a-f]{64}', bucket.name) or linked(bucket) or not bucket.is_dir():
-        return None
-    marker = bucket / 'current.json'
-    lock = bucket / 'prepare.lock'
+def _unique_keys(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError('Duplicate graph metadata')
+    return result
+
+
+def verified_graph(bucket, marker, digests):
+    """Return files only for a published generation with an intact inventory."""
     if (linked(marker) or not marker.is_file() or marker.stat().st_size > 65536
-            or linked(lock) or not lock.is_file() or lock.stat().st_size):
+            or marker.stat().st_nlink != 1):
         return None
-    metadata = [(marker, marker.stat()), (lock, lock.stat())]
-    record = json.loads(marker.read_text(encoding='utf-8'))
+    metadata = [(marker, marker.stat())]
+    record = json.loads(marker.read_text(encoding='utf-8'), object_pairs_hook=_unique_keys)
     if (not isinstance(record, dict) or set(record) - {'generation', 'sha256', 'identity', 'weight_layout'}
-            or record.get('weight_layout', 1) != 1):
+            or type(record.get('weight_layout', 1)) is not int or record.get('weight_layout', 1) != 1):
         return None
     generation, identity = record.get('generation'), record.get('identity')
     if (not isinstance(generation, str) or not re.fullmatch(r'[0-9a-f]{32}', generation)
+            or marker.name not in ('current.json', generation + '.json')
             or not isinstance(identity, dict) or identity.get('schema') != 2):
         return None
     # Keep this script standalone: the uninstaller may not have an importable app.
@@ -103,44 +108,110 @@ def verified_graph(bucket):
         path = folder / name
         if linked(path) or not path.is_file() or not path.stat().st_size:
             return None
-        graphs.append((path, path.stat()))
-        with path.open('rb') as stream:
-            if hashlib.file_digest(stream, 'sha256').hexdigest() != hashes[path.name]:
-                return None
+        info = path.lstat()
+        if not info.st_ino or (name == files[0] and info.st_nlink != 1):
+            return None
+        graphs.append((path, info))
+        fingerprint = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+        if fingerprint not in digests:
+            with path.open('rb') as stream:
+                if not os.path.samestat(info, os.fstat(stream.fileno())):
+                    return None
+                digests[fingerprint] = hashlib.file_digest(stream, 'sha256').hexdigest()
+        if digests[fingerprint] != hashes[name]:
+            return None
     return graphs + metadata
 
 
-def unchanged(path, before):
+def unchanged(path, before, links=1):
     current = path.lstat()
-    return (not linked(path) and os.path.samestat(before, current)
+    return (not linked(path) and os.path.samestat(before, current) and current.st_nlink == links
             and before.st_size == current.st_size and before.st_mtime_ns == current.st_mtime_ns)
 
 
-def remove_graph_cache(root):
-    # Exported weights can be hard-linked across verified cache buckets. Never
-    # remove a set with links outside that inventory or traverse a reparse point.
-    groups = []
+def remove_verified_graphs(root):
+    # One folder may have both markers after publication was interrupted.
+    # Count the physical links once per path, including across cache buckets.
+    groups = {}
+    locks = {}
+    digests = {}
     for bucket in root.iterdir():
-        try:
-            group = verified_graph(bucket)
-        except (FileNotFoundError, ValueError, RecursionError):
-            continue  # Missing or unreadable manifest does not establish ownership.
-        if group:
-            groups.append(group)
-    counts = Counter((st.st_dev, st.st_ino) for group in groups for _, st in group)
-    for group in groups:
-        if any(st.st_nlink != counts[st.st_dev, st.st_ino] for _, st in group):
+        if not re.fullmatch(r'[0-9a-f]{64}', bucket.name) or linked(bucket) or not bucket.is_dir():
             continue
-        generation = group[0][0].parent
+        lock = bucket / 'prepare.lock'
+        if (not lock.is_file() or linked(lock) or lock.stat().st_size
+                or lock.stat().st_nlink != 1):
+            continue
+        lock_stat = lock.stat()
+        for marker in bucket.iterdir():
+            if marker.name != 'current.json' and not re.fullmatch(r'[0-9a-f]{32}\.json', marker.name):
+                continue
+            try:
+                group = verified_graph(bucket, marker, digests)
+            except (OSError, ValueError, RecursionError):
+                continue  # A missing or unreadable record never establishes ownership.
+            if group:
+                generation = group[0][0].parent
+                groups.setdefault(generation, {}).update(group)
+                locks[lock] = lock_stat
+    counts = Counter((st.st_dev, st.st_ino) for group in groups.values() for st in group.values())
+    remaining = counts.copy()
+    for generation, group in groups.items():
+        if any(st.st_nlink != counts[st.st_dev, st.st_ino] for st in group.values()):
+            continue
         if any(linked(folder) for folder in (root, generation.parent, generation)):
             continue
-        if not all(unchanged(path, st) for path, st in group):
+        lock = generation.parent / 'prepare.lock'
+        if not unchanged(lock, locks[lock]) or not all(
+                unchanged(p, st, remaining[st.st_dev, st.st_ino]) for p, st in group.items()):
             continue
-        for path, _ in group:
+        for path, st in group.items():
             path.unlink()
-        for folder in (generation, generation.parent):
-            if not linked(folder) and not any(folder.iterdir()):
-                folder.rmdir()
+            remaining[st.st_dev, st.st_ino] -= 1
+        if not linked(generation) and not any(generation.iterdir()):
+            generation.rmdir()
+    for lock, before in locks.items():
+        bucket = lock.parent
+        if (not linked(bucket) and unchanged(lock, before)
+                and all(p == lock for p in bucket.iterdir())):
+            lock.unlink()
+            bucket.rmdir()
+
+
+def remove_graph_cache(root):
+    """Skip a busy cache. The lock covers verification and retirement together."""
+    if not root.is_dir() or linked(root):
+        return
+    path = root / '.cache-use.lock'
+    with ExitStack() as stack:
+        try:
+            # Create the lock for older caches too. Never follow an existing link.
+            try:
+                stream = stack.enter_context(path.open('x+b'))
+            except FileExistsError:
+                if linked(path) or not path.is_file():
+                    return
+                stream = stack.enter_context(path.open('r+b'))
+            before = os.fstat(stream.fileno())
+            if before.st_size or before.st_nlink != 1 or not unchanged(path, before):
+                return
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
+        remove_verified_graphs(root)
+    # Windows allows deleting the lock only after closing the handle. Leave
+    # it in place if any data remains or a concurrent user has reopened it.
+    try:
+        if not linked(root) and unchanged(path, before) and all(p == path for p in root.iterdir()):
+            path.unlink()
+            root.rmdir()
+    except (FileNotFoundError, PermissionError):
+        pass
 
 
 def remove_user_state(data):
@@ -158,7 +229,7 @@ def remove_user_state(data):
     def owns_directory(path):
         if path.parent == data:
             return path in (cache, logs, backups) or RECOVERY_DIR.fullmatch(path.name)
-        return (path == graphs or path in tts_dirs or path == backups / 'deleted'
+        return (path in tts_dirs or path == backups / 'deleted'
                 or path.is_relative_to(numba) or path.is_relative_to(tts_numba))
 
     def owns_file(path):

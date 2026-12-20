@@ -58,7 +58,7 @@ class CleanPolicyTests(unittest.TestCase):
         self.assertEqual([], [str(p) for p in unknown + [backup] if not p.exists()])
         self.assertEqual([], [str(p) for p in owned if p.exists()])
 
-    def graph(self, graph='synth-v2-f0-file', revision=1):
+    def graph(self, graph='synth-v2-f0-file', revision=1, *, refresh=False):
         from infer.modules.onnx import artifact_cache
         files = (('encoder.onnx', 'encoder.onnx.data') if graph == 'hubert-v1-v2'
                  else artifact_cache.FILES)
@@ -69,7 +69,7 @@ class CleanPolicyTests(unittest.TestCase):
 
         identity = {'schema': 2, 'graph': graph, 'revision': revision}
         folder, _ = artifact_cache.prepare(self.data / 'cache' / 'winml', identity,
-                                           build, lambda *_: None, files=files)
+                                           build, lambda *_: None, files=files, refresh=refresh)
         return folder
 
     def test_explicit_cleanup_removes_verified_graphs_and_tts_numba_cache(self):
@@ -135,6 +135,122 @@ class CleanPolicyTests(unittest.TestCase):
         cleanup.clean(self.root, self.data)
         self.assertTrue(external.samefile(folder / 'synth.onnx.data'))
         self.assertTrue((folder.parent / 'current.json').is_file())
+
+    def historical_graph(self, current, *, share=False):
+        # Construct a separate published generation from synthetic bytes.
+        import json
+        old = current.parent / ('a' * 32)
+        old.mkdir()
+        pointer = current.parent / 'current.json'
+        record = json.loads(pointer.read_bytes())
+        for name in record['sha256']:
+            src, dst = current / name, old / name
+            if share and name.endswith('.data'):
+                try:
+                    os.link(src, dst)
+                except OSError as error:
+                    self.skipTest(f'Hard links unavailable: {error}')
+            else:
+                dst.write_bytes(src.read_bytes())
+        marker = current.parent / (old.name + '.json')
+        self.put(marker, json.dumps({**record, 'generation': old.name}))
+        return old, marker
+
+    def test_remove_verified_history_and_shared_weights_across_buckets(self):
+        self.historical_graph(self.graph(), share=True)
+        other = self.graph('synth-v2-f0-realtime')
+        self.historical_graph(other, share=True)
+        self.historical_graph(self.graph('hubert-v1-v2'))
+        (other.parent.parent / '.cache-use.lock').touch()
+        cleanup.clean(self.root, self.data)
+        self.assertFalse(self.data.exists())
+
+    def test_same_generation_in_both_pointers_counts_each_path_once(self):
+        current = self.graph()
+        self.put(current.parent / (current.name + '.json'),
+                 (current.parent / 'current.json').read_text(encoding='utf-8'))
+        cleanup.clean(self.root, self.data)
+        self.assertFalse(self.data.exists())
+
+    def test_preserve_renamed_history_corrupt_weights_and_foreign_links(self):
+        misplaced, marker = self.historical_graph(self.graph())
+        renamed = marker.rename(marker.with_name('b' * 32 + '.json'))
+        altered, record = self.historical_graph(self.graph(revision=2))
+        self.put(altered / 'synth.onnx.data', 'private data')
+        linked, history = self.historical_graph(self.graph(revision=3))
+        external = self.base / 'copy'
+        try:
+            os.link(linked / 'synth.onnx.data', external)
+        except OSError as error:
+            self.skipTest(f'Hard links unavailable: {error}')
+        cleanup.clean(self.root, self.data)
+        for old, metadata in ((misplaced, renamed), (altered, record), (linked, history)):
+            self.assertTrue(metadata.is_file())
+            self.assertTrue((old / 'synth.onnx.data').is_file())
+            self.assertFalse((old.parent / 'current.json').exists())
+        self.assertTrue(external.samefile(linked / 'synth.onnx.data'))
+
+    def test_unsafe_cache_lock_or_history_marker_never_followed(self):
+        current = self.graph()
+        old, marker = self.historical_graph(current)
+        lock = self.put(current.parent.parent / '.cache-use.lock', 'unexpected')
+        cleanup.clean(self.root, self.data)
+        self.assertEqual(lock.read_bytes(), b'unexpected')
+        self.assertTrue(current.exists())
+        lock.write_bytes(b'')
+        linked = cleanup.linked
+        for protected in (lock, marker):
+            with patch.object(cleanup, 'linked', side_effect=lambda p: p == protected or linked(p)):
+                cleanup.clean(self.root, self.data)
+                self.assertTrue(marker.exists())
+                self.assertTrue(old.exists())
+                self.assertEqual(current.exists(), protected == lock)
+
+    def test_busy_cache_skips_deletion_until_released(self):
+        current = self.graph()
+        old, marker = self.historical_graph(current)
+        root = current.parent.parent
+        lock = root / '.cache-use.lock'
+        with lock.open('a+b') as handle:
+            handle.seek(0)
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            cleanup.clean(self.root, self.data)
+            self.assertTrue(lock.is_file())
+            self.assertTrue(current.is_dir())
+            self.assertTrue(old.is_dir())
+            self.assertTrue(marker.is_file())
+        cleanup.clean(self.root, self.data)
+        self.assertFalse(root.exists())
+
+    def test_published_history_remains_until_all_readers_release(self):
+        from infer.modules.onnx import graph_cache_guard as guard
+        old = self.graph()
+        root = old.parent.parent
+        new = self.graph(refresh=True)
+        archive = old.with_suffix('.json')
+        self.assertTrue(archive.is_file())
+        with guard.access(root):
+            with guard.access(root):
+                cleanup.remove_graph_cache(root)
+                self.assertTrue(archive.exists())
+            cleanup.remove_graph_cache(root)
+            self.assertTrue(old.exists())
+            self.assertTrue(new.exists())
+        cleanup.remove_graph_cache(root)
+        self.assertFalse(root.exists())
+
+    def test_ambiguous_history_record_is_not_an_inventory(self):
+        old, marker = self.historical_graph(self.graph())
+        text = marker.read_text(encoding='utf-8')
+        self.put(marker, '{"generation":"unknown",' + text[1:])
+        cleanup.clean(self.root, self.data)
+        self.assertTrue(old.exists())
+        self.assertTrue(marker.exists())
 
     def test_invoking_profile_must_match_installation_and_user(self):
         marker = self.root / 'user-data-location.txt'

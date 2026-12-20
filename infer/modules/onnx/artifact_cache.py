@@ -16,6 +16,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
+from infer.modules.onnx.graph_cache_guard import access
+
 FILES = ("synth.onnx", "synth.onnx.data")
 
 
@@ -145,6 +147,19 @@ def _share_weights(work, payload, files, hashes, cancel):
         pass
 
 
+def _remember_previous(bucket, record):
+    """Retain provenance so a retired generation can be safely identified later."""
+    if not record:
+        return
+    try:
+        name = record["generation"]
+        # Exclusive creation. Never overwrite unknown files or follow a link.
+        with (bucket / (name + ".json")).open("x", encoding="utf-8") as stream:
+            json.dump(record, stream, allow_nan=False)
+    except (OSError, ValueError, RecursionError):
+        pass  # Missing provenance leaves a generation protected.
+
+
 def prepare(root, identity, build, verify, *, cancel=lambda: False, refresh=False, files=FILES):
     """Return (folder, reused). Build and verify receive separate scratch and payload paths.
 
@@ -157,6 +172,11 @@ def prepare(root, identity, build, verify, *, cancel=lambda: False, refresh=Fals
             or any(not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name)
                    for name in files)):
         raise ValueError("Invalid graph file names")
+    with access(root, cancel=cancel):
+        return _prepare(root, identity, build, verify, cancel, refresh, files)
+
+
+def _prepare(root, identity, build, verify, cancel, refresh, files):
     key = _key(identity)
     bucket = Path(root) / key
     bucket.mkdir(parents=True, exist_ok=True)
@@ -167,6 +187,16 @@ def prepare(root, identity, build, verify, *, cancel=lambda: False, refresh=Fals
             folder = _read(bucket, identity, files)
             _check(cancel)
             if folder:
+                pointer = bucket / "current.json"
+                try:
+                    if _plain(pointer) and pointer.lstat().st_nlink == 1:
+                        # Windows Python has no follow_symlinks=False for utime.
+                        if os.utime in os.supports_follow_symlinks:
+                            os.utime(pointer, follow_symlinks=False)
+                        else:
+                            os.utime(pointer)
+                except (OSError, NotImplementedError):
+                    pass  # Recency metadata must never prevent reuse.
                 return folder, True
         with tempfile.TemporaryDirectory(dir=bucket, prefix=".pending-") as scratch:
             work = Path(scratch)
@@ -191,6 +221,10 @@ def prepare(root, identity, build, verify, *, cancel=lambda: False, refresh=Fals
                 os.fsync(f.fileno())
             _check(cancel)
             folder = bucket / generation
+            try:
+                previous = _current(bucket)
+            except (OSError, ValueError, KeyError, RecursionError):
+                previous = None
             payload.rename(folder)
             try:
                 os.replace(marker, bucket / "current.json")
@@ -200,4 +234,5 @@ def prepare(root, identity, build, verify, *, cancel=lambda: False, refresh=Fals
                 if marker.is_file():
                     folder.rename(payload)
                 raise
+            _remember_previous(bucket, previous)
             return folder, False

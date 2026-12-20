@@ -18,6 +18,7 @@ if __name__ == "__main__":
 
 from configs.compute_backend import ComputeUnavailableError
 from infer.lib import hubert
+from infer.modules.onnx import graph_cache_guard
 from infer.modules.onnx import artifact_cache, export_compat, graph_verification, vendor_ep, winml_session
 
 _FILES = ("encoder.onnx", "encoder.onnx.data")
@@ -81,6 +82,7 @@ class HubertEncoder:
 
     def close(self):
         self.session.close()
+        graph_cache_guard.release(self)
 
 
 def _identity(source, device_id):
@@ -156,19 +158,20 @@ def prepare_hubert(source_dir, cache_root, *, device_id=None, cancel=None, progr
         if identity != _identity(source, device_id):
             raise ValueError("HuBERT source or exporter changed during preparation")
 
-    folder, reused = artifact_cache.prepare(Path(cache_root).resolve(), graph_verification.cache_key(identity),
-                                             build, verify, cancel=cancel, files=_FILES)
-    progress("reused" if reused else "created")
-    _check_cancel(cancel)
-    path = folder / _FILES[0]
-    session = _open_session(path, device_id)
-    try:
+    with graph_cache_guard.session_access(cache_root, cancel) as retain:
+        folder, reused = artifact_cache.prepare(Path(cache_root).resolve(), graph_verification.cache_key(identity),
+                                                 build, verify, cancel=cancel, files=_FILES)
+        progress("reused" if reused else "created")
         _check_cancel(cancel)
-        graph_verification.check_device(session, identity["device"])
-        return HubertEncoder(session, path, reused)
-    except BaseException:
-        session.close()
-        raise
+        path = folder / _FILES[0]
+        session = _open_session(path, device_id)
+        try:
+            _check_cancel(cancel)
+            graph_verification.check_device(session, identity["device"])
+            return retain(HubertEncoder(session, path, reused))
+        except BaseException:
+            session.close()
+            raise
 
 
 def _export(source, payload):

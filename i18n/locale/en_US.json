@@ -923,6 +923,19 @@
     "リアルタイム変換を停止して、Text to RVCに切り替えます。": "Stop realtime conversion and switch to Text to RVC.",
     "AI入力ノイズ除去にCUDAを使用": "Use CUDA for AI input denoising",
     "リアルタイム変換とファイル変換に適用されます。CUDAが使えない場合はCPUを使用します。": "Applies to real-time and file conversion. Uses the CPU if CUDA is unavailable.",
-    "CUDAでAI入力ノイズ除去を実行できないため、CPUに切り替えました。": "AI input denoising switched to the CPU because CUDA was unavailable."
+    "CUDAでAI入力ノイズ除去を実行できないため、CPUに切り替えました。": "AI input denoising switched to the CPU because CUDA was unavailable.",
+    "AMD・Intel ONNXキャッシュ": "AMD / Intel ONNX cache",
+    "キャッシュが{limit}を超えると古い順に自動で整理します。最近使った共有HuBERTキャッシュを1つ残します。": "Above {limit}, the oldest entries are removed automatically. The most recently used shared HuBERT cache is kept.",
+    "容量を確認中…": "Checking size…",
+    "キャッシュを整理": "Clean up",
+    "ONNXキャッシュを整理しますか？": "Clean up the ONNX cache?",
+    "現在の使用量は{size}です。音声モデル、設定、共有HuBERTキャッシュ1つは残ります。整理したキャッシュは次回の変換時に再作成します。": "The cache uses {size}. Your voice models, settings and one shared HuBERT cache will be kept. The next conversion will rebuild the removed entries.",
+    "整理中…": "Cleaning up…",
+    "{size}を解放しました。": "Freed {size}.",
+    "キャッシュを使用中です。変換やモデルの準備が終わってから、もう一度お試しください。": "The cache is in use. Try again after conversion or model preparation finishes.",
+    "キャッシュの使用量を確認できませんでした。": "Could not check the cache size.",
+    "キャッシュを整理できませんでした。フォルダーの権限を確認してください。": "Could not clean up the cache. Check the folder permissions.",
+    "再確認": "Recheck",
+    "解放できる容量はありませんでした。": "No space could be freed."
   }
 }
