@@ -551,6 +551,27 @@ class RealtimeEnhancerConfigurationTests(unittest.TestCase):
                 )
             )
 
+    def test_dpdfnet_uses_selected_cuda_device_only_when_requested(self):
+        cb = realtime_backend.compute_backend
+        with TemporaryDirectory() as directory:
+            self._set_up_model_asset(directory)
+            model_path = pathlib.Path(directory) / "voice.pth"
+            model_path.write_bytes(b"test")
+            settings = realtime_backend.RealtimeSettings.from_state(
+                self._state(model_path, dpdfnet_enabled=True))
+            engine = realtime_backend.HeadlessRealtimeEngine()
+            engine.config = SimpleNamespace(device="cuda:2")
+            engine.samplerate = 48000
+            engine.block_frame = 4800
+            with patch.object(realtime_backend, "create_dpdfnet_input_enhancer",
+                              return_value=SimpleNamespace(is_ready=True)) as factory:
+                for mode, enabled, expected in [(cb.CUDA, "1", "cuda:2"), (cb.CUDA, "0", None),
+                                                (cb.CPU, "1", None), (cb.WINDOWS_ML, "1", None)]:
+                    env = {cb.ENV_BACKEND: mode, cb.ENV_DPDFNET_CUDA: enabled, cb.ENV_BLOCKED: ""}
+                    with patch.dict(os.environ, env):
+                        engine._initialize_input_enhancer(settings)
+                    self.assertEqual(factory.call_args.kwargs["cuda_device"], expected)
+
     def test_disabled_backend_does_not_construct_dpdfnet(self):
         with TemporaryDirectory() as directory:
             model_path = pathlib.Path(directory) / "voice.pth"

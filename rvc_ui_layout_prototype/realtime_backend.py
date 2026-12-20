@@ -61,6 +61,7 @@ create_dpdfnet_input_enhancer = None
 DPDFNET_MODEL_SHA256 = None
 run_cuda_graph = None
 get_cuda_graph_stats = None
+_VoiceIndexError = ()  # Lazy import with the rest of the inference modules.
 _runtime_loaded = False
 _runtime_lock = threading.Lock()
 REALTIME_DEBUG = os.environ.get("RVC_REALTIME_DEBUG") == "1"
@@ -149,7 +150,7 @@ def _load_runtime_modules() -> None:
     global np, torch, F, tat, sd, rvc_for_realtime, Config
     global create_realtime_denoiser, create_dpdfnet_input_enhancer
     global DPDFNET_MODEL_SHA256, run_cuda_graph, get_cuda_graph_stats
-    global _runtime_loaded
+    global _runtime_loaded, _VoiceIndexError
     if _runtime_loaded:
         return
     with _runtime_lock:
@@ -164,6 +165,7 @@ def _load_runtime_modules() -> None:
 
         from configs.config import Config as _Config
         from infer.lib import rtrvc as _rvc_for_realtime
+        from infer.lib.index_blend import VoiceIndexError as _VoiceIndexError
         from tools.dpdfnet_stream import (
             DPDFNET_MODEL_SHA256 as _DPDFNET_MODEL_SHA256,
             create_dpdfnet_input_enhancer as _create_input_enhancer,
@@ -265,11 +267,18 @@ def phase_vocoder(a, b, fade_out, fade_in):
     deltaphase = deltaphase - 2 * np.pi * torch.floor(deltaphase / 2 / np.pi + 0.5)
     w = 2 * np.pi * torch.arange(n // 2 + 1).to(a) + deltaphase
     t = torch.arange(n).unsqueeze(-1).to(a) / n
-    return (
-        a * (fade_out**2)
-        + b * (fade_in**2)
-        + torch.sum(absab * torch.cos(w * t + phia), -1) * window / n
-    )
+    # Partition time, never frequency, to preserve each original reduction.
+    # At 192 kHz / 150 ms a full cosine matrix alone would exceed 1.5 GiB.
+    row_bytes = w.numel() * w.element_size()
+    rows = max(1, (32 * 1024**2) // row_bytes)
+    parts = []
+    for block in t.split(rows):
+        phase = w * block
+        phase.add_(phia).cos_().mul_(absab)
+        parts.append(phase.sum(-1))
+        del phase
+    mixed = parts[0] if len(parts) == 1 else torch.cat(parts)
+    return a * (fade_out**2) + b * (fade_in**2) + mixed * window / n
 
 
 def fast_to_mono(indata):
@@ -512,6 +521,7 @@ class RealtimeSettings:
     auto_device_sample_rate: bool = True
     # 子音・息の保護 in file-pipeline units: 0.5 = off, lower = stronger.
     protect: float = 0.5
+    preset_id: Optional[str] = None
 
     @staticmethod
     def from_state(state: dict) -> "RealtimeSettings":
@@ -527,9 +537,11 @@ class RealtimeSettings:
             raise BackendError(f"モデルファイルが見つかりません: {model_path}")
         if not model_path.lower().endswith(".pth"):
             raise BackendError("モデルファイルは .pth を選択してください。")
-        # Indexless models are valid, including presets whose index was removed.
-        # Enforce this here as well as in the UI for saved/externally supplied state.
+        # A model without an Index is valid. A requested but missing
+        # Index must not silently change the selected voice.
         if not index_path or not Path(index_path).is_file():
+            if index_path and index_rate > 0:
+                raise BackendError("Indexファイルが見つかりません。ファイルを選び直すか、Index使用率を0にしてください。")
             index_path = ""
             index_rate = 0.0
 
@@ -552,7 +564,6 @@ class RealtimeSettings:
         if f0method not in {"pm", "harvest", "crepe", "rmvpe", "fcpe"}:
             f0method = "rmvpe"
         # Do not replace a persisted algorithm with a different algorithm silently.
-        directml_hides = compute_backend.feature_hidden
         compute_backend.require_algorithm(f0method)
 
         sample_rate = int(state.get("sample_rate") or 48000)
@@ -564,6 +575,7 @@ class RealtimeSettings:
             raise BackendError(str(exc)) from exc
 
         return RealtimeSettings(
+            preset_id=state.get("preset_id"),
             model_path=model_path,
             index_path=index_path,
             index_rate=index_rate,
@@ -605,12 +617,12 @@ class RealtimeSettings:
             input_noise_fade_ms=max(1.0, float(state.get("input_noise_fade_ms", 20.0))),
             output_noise_reduce=bool(state.get("output_noise_cancel")),
             noise_reduce_backend=str(state.get("noise_reduce_backend") or "torchgate"),
-            use_pv=bool(state.get("vocoder")) and not directml_hides("vocoder"),
+            use_pv=bool(state.get("vocoder")),
             rms_mix_rate=float(parameters.get("音量バランス", parameters.get("モデル音量", 1.0))),
             n_cpu=n_cpu,
             output_mode=str(state.get("output_mode") or "raw"),
-            output_enabled=bool(state.get("output_enabled", state.get("output_mode") != "monitor")),
-            monitor_enabled=bool(state.get("monitor_enabled", state.get("output_mode") == "monitor")),
+            output_enabled=bool(state.get("output_enabled", state.get("output_mode", "raw") in ("raw", "both"))),
+            monitor_enabled=bool(state.get("monitor_enabled", state.get("output_mode") in ("monitor", "both"))),
             monitor_volume=0.0 if state.get("monitor_muted") else normalize_monitor_volume(state.get("monitor_volume", 1.0)),
             audio_monitor=str(state.get("audio_monitor") or ""),
             audio_monitor_index=_optional_int(state.get("audio_monitor_index")),
@@ -686,6 +698,10 @@ STRUCTURAL_SETTING_FIELDS = (
     "sample_rate_mode",
     "wasapi_exclusive",
     "auto_device_sample_rate",
+    # Changing extractor or synthesis shape needs model loading, resampling
+    # or graph capture. Reuse the debounced model worker and its warmup.
+    "f0method",
+    "formant",
     "block_time",
     "fade_time",
     "lookahead_time",
@@ -770,20 +786,64 @@ def _load_signature(settings) -> tuple:
 def _settings_need_restart(old: Optional[RealtimeSettings], new: RealtimeSettings) -> bool:
     if old is None:
         return False
-    return any(getattr(old, field) != getattr(new, field) for field in STRUCTURAL_SETTING_FIELDS)
+    return _load_signature(old) != _load_signature(new)
+
+
+@dataclass(frozen=True)
+class _RouteLimits:
+    """Immediate vetoes only. A model worker cannot enable an unconfirmed route."""
+    input_muted: bool = False
+    output_muted: bool = False
+    output_enabled: bool = True
+    monitor_enabled: bool = True
+    monitor_muted: bool = False
+    passthrough: bool = True
+
+    @classmethod
+    def from_state(cls, state):
+        mode = state.get("output_mode", "raw")
+        return cls(
+            input_muted=bool(state.get("input_muted")),
+            output_muted=bool(state.get("output_muted")),
+            output_enabled=bool(state.get("output_enabled", mode in ("raw", "both"))),
+            monitor_enabled=bool(state.get("monitor_enabled", mode in ("monitor", "both"))),
+            monitor_muted=bool(state.get("monitor_muted")),
+            passthrough=bool(state.get("passthrough")),
+        )
+
+
+def _empty_model_cache(device):
+    if torch is not None and str(device).split(":")[0] == "cuda":
+        with torch.cuda.device(device):
+            torch.cuda.empty_cache()
 
 
 class HeadlessRealtimeEngine:
+    _windows_ml = None
+    _winml_binding = None
+
     def __init__(
         self,
         metrics_callback: Optional[Callable[[int, int], None]] = None,
         error_callback: Optional[Callable[[str], None]] = None,
+        *,
+        windows_ml=None,
+        winml_progress=None,
     ):
+        self._windows_ml = windows_ml
+        self._winml_injected = windows_ml is not None
+        self._winml_progress = winml_progress
+        self._winml_lock = threading.RLock()
         self.metrics_callback = metrics_callback
         self.error_callback = error_callback
         self.config = None
+        self._before_stream = None
+        self._pv_warmed = None
+        self._route_limits = _RouteLimits()
+        self._previous_dry = False
         self.settings: Optional[RealtimeSettings] = None
         self.stream = None
+        self._stream_starting = False
         self.monitor_output = None
         self._monitor_identity = None
         self._monitor_same_output = False
@@ -809,8 +869,9 @@ class HeadlessRealtimeEngine:
         self._last_stream_status_at = 0.0
         self._stream_status_counts = {}
         self._stream_status_lock = threading.Lock()
-        self._pending_runtime_error = None
-        self._runtime_error_lock = threading.Lock()
+        # A callback publishes one complete failure without retaining a traceback
+        # or waiting for the UI. It stops delivering audio before another block.
+        self._runtime_errors = deque()
         self._input_enhancer_startup_error = None
         self._dpdfnet_status = "disabled"
         self._adaptive_f0_status = "disabled"
@@ -861,13 +922,16 @@ class HeadlessRealtimeEngine:
             and self._prepared_signature == _settings_signature(settings)
         )
 
-    def begin_operation(self) -> None:
+    def begin_operation(self) -> bool:
+        # A restart can beat the next UI timer tick. Do not reuse or relabel a
+        # failed session before the control thread has retired it.
+        if self._runtime_errors:
+            return False
         with self.lock:
             self._stop_requested = False
             self._cancel_event.clear()
             self._callback_error_reported = False
-        with self._runtime_error_lock:
-            self._pending_runtime_error = None
+        return True
 
     def _cancelled(self) -> bool:
         return self._stop_requested or self._cancel_event.is_set()
@@ -877,6 +941,23 @@ class HeadlessRealtimeEngine:
         diagnostic_event("prepare_entered")
         if self._cancelled():
             diagnostic_event("prepare_cancelled")
+            return False
+        if compute_backend.active_backend() == compute_backend.WINDOWS_ML and not self._winml_injected:
+            # Device lookup belongs to the model worker. The window and its
+            # recovery controls must still open when the saved GPU is absent.
+            from rvc_ui_layout_prototype.winml_selection import selected_windows_ml
+            selected = selected_windows_ml()
+            if selected is None:
+                raise compute_backend.ComputeUnavailableError(compute_backend.UNAVAILABLE)
+            if self._winml_binding is not None:
+                from infer.modules.onnx.winml_session import device_info
+                if (self._windows_ml != selected or
+                        self._winml_binding.synth.session.device["LUID"] != device_info(selected.device_id)["LUID"]):
+                    raise compute_backend.ComputeUnavailableError(compute_backend.UNAVAILABLE)
+            self._windows_ml = selected
+        if self._windows_ml is not None:
+            self._check_winml_start(settings)
+        if self._cancelled():
             return False
         if self.is_prepared_for(settings):
             diagnostic_event("prepare_cached")
@@ -921,6 +1002,8 @@ class HeadlessRealtimeEngine:
             return True
         if not self.prepare(settings, warmup=True):
             return False
+        if self._before_stream is not None and not self._before_stream(settings):
+            return False
         if self._cancelled():
             return False
         return self.start_stream()
@@ -945,11 +1028,15 @@ class HeadlessRealtimeEngine:
                 "Realtime resources remain owned because the audio worker did not stop."
             )
             return False
+        if self._windows_ml is not None:
+            with self._winml_lock:
+                self._drop_winml_binding()
         with self.processing_lock, self.lock:
             self._prepared_signature = None
             self.settings = None
             self.rvc = None
             self._sha256_cache.clear()
+            device = getattr(self.config, "device", None)
             self.config = None
             for name in (
                 "input_wav",
@@ -967,8 +1054,7 @@ class HeadlessRealtimeEngine:
                 if hasattr(self, name):
                     setattr(self, name, None)
         gc.collect()
-        if torch is not None and torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        _empty_model_cache(device)
         _harvest_pool.shutdown()
         return True
 
@@ -981,6 +1067,10 @@ class HeadlessRealtimeEngine:
 
     def _take_stream(self):
         with self.stream_lock:
+            # The starter owns the native handle until PortAudio returns.
+            # A concurrent stop has signalled cancellation and must not close it.
+            if self._stream_starting:
+                return None
             stream = self.stream
             self.stream = None
             return stream
@@ -1001,8 +1091,9 @@ class HeadlessRealtimeEngine:
     def _close_stream_now(self) -> None:
         self._stream_started = False
         with self._monitor_lock:
-            if self.monitor_output is not None:
-                self.monitor_output.close()
+            monitor = self.monitor_output
+            if monitor is not None:
+                monitor.close()
                 self.monitor_output = None
             self._monitor_identity = None
             self._monitor_same_output = False
@@ -1011,6 +1102,23 @@ class HeadlessRealtimeEngine:
         stream = self._take_stream()
         if stream is not None:
             self._close_stream_object(stream)
+        # Restarts and shutdown bypass the UI's explicit Stop action. Collect
+        # each stream once, after its callbacks finish, without recording audio.
+        if stream is not None or monitor is not None:
+            try:
+                if stream is not None:
+                    _logger.info("Main callback final: %r", {
+                        **self._callback_timings.snapshot(),
+                        "processing_lock_misses": self._processing_lock_misses,
+                        "processing_lock_silence_samples": self._processing_lock_silence_samples,
+                    })
+                    for status, count in self.take_stream_status_counts().items():
+                        _logger.info("Audio callback status: %s (count=%s)", status, count)
+                if monitor is not None:
+                    self._log_monitor_events(monitor)
+                    _logger.info("Monitor final: %r", monitor.stats())
+            except Exception:
+                _logger.exception("Could not collect final audio timing statistics")
 
     def _close_stream_async(self) -> None:
         if self._closing_stream:
@@ -1025,6 +1133,34 @@ class HeadlessRealtimeEngine:
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def restrict_routes(self, state):
+        # Publish before validating paths, loading an Index or waiting on a
+        # restart timer. Never activate an output or dry voice from raw state.
+        limits = _RouteLimits.from_state(state)
+        self._route_limits = limits
+        with self.lock:
+            current = self.settings
+            if not self.is_running or not isinstance(current, RealtimeSettings):
+                return
+            safe = copy.copy(current)
+            safe.input_muted |= limits.input_muted
+            safe.output_muted |= limits.output_muted
+            safe.output_enabled &= limits.output_enabled
+            safe.monitor_enabled &= limits.monitor_enabled
+            if limits.monitor_muted:
+                safe.monitor_volume = 0.0
+            safe.passthrough &= limits.passthrough
+            if safe == current:
+                return
+            self.settings = safe
+            self.function = self._function_for_settings(safe)
+        # Flush buffered dry samples too. Only sync_monitor() after a
+        # validated edit may resume a disabled listening endpoint.
+        monitor = self.monitor_output
+        if monitor is not None and (not safe.monitor_enabled or limits.monitor_muted
+                                    or (current.passthrough and not safe.passthrough)):
+            monitor.set_enabled(False)
+
     def update_settings(self, settings: RealtimeSettings, *, prepared=False) -> None:
         if not self.is_running and not (prepared and self.rvc is not None):
             return
@@ -1032,6 +1168,11 @@ class HeadlessRealtimeEngine:
             self._settings_update_serial += 1
             serial = self._settings_update_serial
             current, target = self.settings, self.rvc
+            if self._windows_ml is not None and (
+                _settings_need_restart(current, settings)
+                or settings.f0method != "rmvpe"
+            ):
+                raise BackendError("Stop and prepare ONNX GPU again before changing the graph")
         index_changed = target is not None and (current is None or settings.index_rate != current.index_rate)
         index_toggled = index_changed and bool(settings.index_rate) != bool(current and current.index_rate)
         # Capture before loading, outside the processing lock. A replacement during
@@ -1363,11 +1504,12 @@ class HeadlessRealtimeEngine:
             expected_sha256=DPDFNET_MODEL_SHA256,
             wet_mix=settings.input_noise_mix,
             mix_fade_ms=settings.input_noise_fade_ms,
+            cuda_device=compute_backend.dpdfnet_cuda_device(self.config),
             enabled=True,
         )
         if enhancer is not None and enhancer.is_ready:
             self._dpdfnet_status = "initialized"
-            _logger.info("DPDFNet initialized")
+            _logger.info("DPDFNet initialized on %s", getattr(enhancer, "backend", "cpu"))
             return enhancer
         failure = enhancer.last_error if enhancer is not None else "enhancer factory returned None"
         if enhancer is not None:
@@ -1417,7 +1559,67 @@ class HeadlessRealtimeEngine:
             audio,
         )
 
+    def _check_winml_start(self, settings):
+        from infer.modules.onnx.realtime_binding import validate_settings
+        if self._running or self.stream is not None or self._closing_stream:
+            raise BackendError("Stop realtime audio before preparing ONNX GPU")
+        validate_settings(settings)
+
+    def _winml_graph_backend(self):
+        return self._windows_ml
+
+    def _drop_winml_binding(self):
+        # The callback only ever tries processing_lock without blocking. Retire
+        # the sessions after any last callback or warmup has finished.
+        with self.processing_lock:
+            self._prepared_signature = self._prepared_file_signature = None
+            binding, self._winml_binding = self._winml_binding, None
+            self.rvc = None
+            self._close_input_enhancer()
+        if binding is not None:
+            binding.close()
+
     def _start_vc(self, settings: RealtimeSettings, start_stream: bool = True, warmup: bool = False) -> bool:
+        if self._windows_ml is None:
+            return self._prepare_vc(settings, start_stream, warmup)
+        from concurrent.futures import CancelledError
+        from infer.modules.onnx.realtime_binding import prepare_binding
+        with self._winml_lock:
+            self._check_winml_start(settings)
+            if self._cancelled():
+                return False
+            # The app resolves model-dependent device rates after loading RVC.
+            # All supported rates have integral 10 ms units. Confirm the resulting
+            # device shape against the prepared 16 kHz graph before any audio.
+            timing = RealtimeTiming.from_seconds(
+                16000, settings.block_time, settings.extra_time,
+                effective_fade_time(settings), settings.lookahead_time,
+            )
+            stamps = _model_file_signatures(settings)
+            self._drop_winml_binding()
+            ready = False
+            try:
+                self._winml_binding = prepare_binding(
+                    self._winml_graph_backend(), PROJECT_ROOT / "assets", settings, self.config, timing,
+                    cancel=self._cancelled, progress=self._winml_progress,
+                )
+                if self._cancelled():
+                    return False
+                if not self._prepare_vc(settings, False, warmup or start_stream):
+                    return False
+                if self._cancelled():
+                    return False
+                if _model_file_signatures(settings) != stamps:
+                    raise BackendError("Model or Index changed during ONNX GPU preparation")
+                ready = True
+            except CancelledError:
+                return False
+            finally:
+                if not ready:
+                    self._drop_winml_binding()
+            return self.start_stream() if start_stream else True
+
+    def _prepare_vc(self, settings, start_stream, warmup):
         diagnostic_event("model_load_begin", model=settings.model_path, f0=settings.f0method)
         # Capture before loading: a replacement during loading must invalidate
         # the next cache lookup, not be silently recorded as already loaded.
@@ -1439,6 +1641,7 @@ class HeadlessRealtimeEngine:
             last_rvc,
             adaptive_f0_runtime=adaptive_runtime,
             adaptive_residual_pitch=settings.adaptive_f0_residual_pitch,
+            **({"winml_binding": self._winml_binding} if self._winml_binding is not None else {}),
         )
         new_rvc.harvest_timeout_hook = _harvest_pool.restart_async
         if self._cancelled():
@@ -1450,8 +1653,7 @@ class HeadlessRealtimeEngine:
         if last_rvc is not None and last_rvc is not self.rvc:
             del last_rvc
             gc.collect()
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            _empty_model_cache(self.config.device)
         self.samplerate = self._select_stream_samplerate(settings)
         check_stream_samplerate(self.samplerate)
         self.channels = self.get_device_channels()
@@ -1459,6 +1661,10 @@ class HeadlessRealtimeEngine:
             self.samplerate, settings.block_time, settings.extra_time,
             effective_fade_time(settings), settings.lookahead_time,
         )
+        if self._winml_binding is not None:
+            from infer.modules.onnx.realtime_binding import synthesis_shape
+            if synthesis_shape(timing, settings.formant) != self._winml_binding.shape:
+                raise BackendError("ONNX GPU graph and device timing differ")
         self.zc = timing.quantum
         self.block_frame = timing.block
         self.block_frame_16k = 160 * self.block_frame // self.zc
@@ -1556,23 +1762,46 @@ class HeadlessRealtimeEngine:
             return self.start_stream()
         return True
 
+    def _warmup_phase_vocoder(self, settings: RealtimeSettings) -> None:
+        """Prepare CUDA FFT and complex kernels before starting PortAudio."""
+        if (not getattr(settings, "use_pv", False) or self._cancelled()
+                or self.rvc is None or not self.sola_buffer.is_cuda):
+            return
+        signature = (self.sola_buffer.device, self.sola_buffer_frame)
+        if self._pv_warmed == signature:
+            return
+        with torch.no_grad():
+            silence = torch.zeros_like(self.sola_buffer)
+            # FFT plans use the actual overlap. The cosine matrix in the full
+            # phase calculation is quadratic, so prime its kernels on a short slice.
+            if self.sola_buffer_frame > 256:
+                torch.fft.rfft(silence)
+            probe = silence[:256]
+            phase_vocoder(probe, probe, self.fade_out_window[:256], self.fade_in_window[:256])
+            torch.cuda.current_stream(silence.device).synchronize()
+        self._pv_warmed = signature
+
     def _warmup_vc(self, settings: RealtimeSettings) -> None:
         if self.rvc is None:
             return
         _debug("Warmup start: %s", settings.model_path)
         started_at = time.perf_counter()
         with torch.no_grad():
-            resample_input = torch.zeros(
-                self.block_frame + 2 * self.zc,
-                device=self.config.device,
-                dtype=torch.float32,
-            )
-            _ = self._run_resampler(
-                self.resampler,
-                "realtime-input-%s-%s"
-                % (self.samplerate, resample_input.shape[-1]),
-                resample_input,
-            )
+            # A live noise-gate toggle changes the input by two 10 ms
+            # frames. Prime both CUDA graph keys outside the audio callback.
+            is_cuda = str(self.config.device).split(":")[0] == "cuda"
+            for extra in ((2, 4) if is_cuda else (2,)):
+                resample_input = torch.zeros(
+                    self.block_frame + extra * self.zc,
+                    device=self.config.device,
+                    dtype=torch.float32,
+                )
+                _ = self._run_resampler(
+                    self.resampler,
+                    "realtime-input-%s-%s"
+                    % (self.samplerate, resample_input.shape[-1]),
+                    resample_input,
+                )
             warmup_input = torch.zeros_like(self.input_wav_res)
             warmup_output = self.rvc.infer(
                 warmup_input,
@@ -1592,8 +1821,9 @@ class HeadlessRealtimeEngine:
                     ),
                     warmup_output,
                 )
-        if torch.cuda.is_available():
-            torch.cuda.synchronize()
+        self._warmup_phase_vocoder(settings)
+        if is_cuda:
+            torch.cuda.synchronize(self.config.device)
         self.rvc.cache_pitch.zero_()
         self.rvc.cache_pitchf.zero_()
         del resample_input, warmup_input, warmup_output
@@ -1682,6 +1912,10 @@ class HeadlessRealtimeEngine:
         diagnostic_event("stream_validation_begin")
         extra_settings = self._validate_stream_settings()
         diagnostic_event("stream_validation_complete")
+        # The user can enable the vocoder after the model was preloaded.
+        self._warmup_phase_vocoder(settings)
+        if self._cancelled():
+            return False
         self._reset_audio_history()
         self._last_stream_status_at = 0.0
         self._stream_status_counts = {}
@@ -1740,33 +1974,36 @@ class HeadlessRealtimeEngine:
             return False
         with self.stream_lock:
             self.stream = stream
-        self._running = True
-        self._reset_sample_accounting()
-        self._update_delay_time()
-        self._callback_timings.reset(
-            1000.0 * self.block_frame / float(self.samplerate)
-        )
-        self._processing_lock_misses = 0
-        self._processing_lock_silence_samples = 0
+            self._stream_starting = True
+            self._running = not self._cancelled()
+        started = False
         try:
+            if self._cancelled():
+                return False
+            self._reset_sample_accounting()
+            self._update_delay_time()
+            self._callback_timings.reset(
+                1000.0 * self.block_frame / float(self.samplerate)
+            )
+            self._processing_lock_misses = 0
+            self._processing_lock_silence_samples = 0
             diagnostic_event("stream_start_begin")
             stream.start()
-            self._stream_started = True
             diagnostic_event("stream_start_complete")
-        except Exception:
-            self._running = False
-            self._close_stream_object(stream)
+            started = True
+        finally:
             with self.stream_lock:
-                if self.stream is stream:
-                    self.stream = None
-            raise
-        if self._cancelled():
-            self._running = False
-            self._close_stream_now()
+                self._stream_starting = False
+                keep_open = started and self._running and not self._cancelled()
+                self._stream_started = keep_open
+            if not keep_open:
+                self._running = False
+                self._close_stream_now()
+        if not keep_open:
             return False
         if self.input_enhancer is not None:
             self._dpdfnet_status = "running"
-        else:
+        elif self._dpdfnet_status not in {"model_missing", "initialization_failed"}:
             self._dpdfnet_status = "disabled"
         adaptive_runtime = getattr(self.rvc, "adaptive_f0_runtime", None)
         if adaptive_runtime is not None and self.settings.adaptive_f0_enabled:
@@ -1868,23 +2105,25 @@ class HeadlessRealtimeEngine:
             self._stream_status_counts.clear()
             return result
 
-    def _queue_runtime_error(self, message: str) -> None:
-        acquired = self._runtime_error_lock.acquire(blocking=False)
-        try:
-            if self._pending_runtime_error is None:
-                self._pending_runtime_error = str(message)
-        finally:
-            if acquired:
-                self._runtime_error_lock.release()
+    def _queue_runtime_error(self, message: str, *, cause=None) -> None:
+        # Only the control thread may classify a device failure, update the
+        # environment or close the model. Copy just the exception's description.
+        if not self._runtime_errors:
+            self._runtime_errors.append((str(message), str(cause) if cause is not None else None,
+                                         isinstance(cause, compute_backend.ComputeUnavailableError)))
         self._running = False
         self._stop_requested = True
         self._cancel_event.set()
 
+    def _take_runtime_failure(self):
+        try:
+            return self._runtime_errors.popleft()
+        except IndexError:
+            return None
+
     def take_runtime_error(self) -> Optional[str]:
-        with self._runtime_error_lock:
-            result = self._pending_runtime_error
-            self._pending_runtime_error = None
-            return result
+        failure = self._take_runtime_failure()
+        return failure[0] if failure else None
 
     def _process_rvc_block(self, indata, settings: RealtimeSettings):
         if indata.shape[0] != self.block_frame:
@@ -1893,6 +2132,10 @@ class HeadlessRealtimeEngine:
             )
         # Read once: a live passthrough toggle applies from the next whole block.
         function = self.function
+        if getattr(self, "_previous_dry", False) and function == "vc":
+            # Do not crossfade the previous dry voice into the first converted block.
+            self.sola_buffer.zero_()
+        self._previous_dry = function == "im"
         if settings.threhold > -60:
             indata = np.append(self.rms_buffer, indata)
             rms = frame_rms_np(indata, frame_length=4 * self.zc, hop_length=self.zc)[2:]
@@ -1989,7 +2232,7 @@ class HeadlessRealtimeEngine:
             sola_offset = torch.argmax(cor_nom[0, 0] / cor_den[0, 0]).item()
         self._sola_offset = sola_offset
         infer_wav = infer_wav[sola_offset:]
-        if "privateuseone" in str(self.config.device) or not settings.use_pv:
+        if not settings.use_pv:
             infer_wav[: self.sola_buffer_frame] *= self.fade_in_window
             infer_wav[: self.sola_buffer_frame] += self.sola_buffer * self.fade_out_window
         else:
@@ -2031,6 +2274,7 @@ class HeadlessRealtimeEngine:
                 if cache is not None:
                     cache.zero_()
             self._sola_offset = None
+            self._previous_dry = False
 
     def _reset_sample_accounting(self) -> None:
         self._microphone_input_total_samples = 0
@@ -2078,7 +2322,7 @@ class HeadlessRealtimeEngine:
                 return
             mono = fast_to_mono(indata)
             input_gain_db = getattr(settings, "input_gain_db", 0.0)
-            if getattr(settings, "input_muted", False):
+            if self._route_limits.input_muted or getattr(settings, "input_muted", False):
                 mono = np.zeros_like(mono)
             elif input_gain_db:
                 # New array: fast_to_mono may return a view of PortAudio's buffer.
@@ -2087,11 +2331,24 @@ class HeadlessRealtimeEngine:
             self._rvc_input_total_samples += int(enhanced.shape[0])
             rvc_started_at = time.perf_counter()
             self._sola_offset = None
+            dry = self.function == "im"
             outdata[:] = self._process_rvc_block(enhanced, settings)
+            # Check the final float32 block before either output can copy it.
+            if not np.isfinite(outdata).all():
+                outdata.fill(0)
+                self._update_delay_time()
+                self._queue_runtime_error("音声データが空か、壊れています。")
+                return
             rvc_ms = int(round((time.perf_counter() - rvc_started_at) * 1000.0))
             self._last_block_timing = {"rvc_ms": rvc_ms, "dpdfnet_ms": dpdfnet_ms}
+            # An edit can arrive while inference releases the GIL. Take a
+            # fresh snapshot at delivery, before either output consumes audio.
+            limits = self._route_limits
+            if (dry and not limits.passthrough) or not self._running:
+                outdata.fill(0)
             monitor = self.monitor_output
-            monitor_enabled = getattr(settings, "monitor_enabled", False)
+            monitor_enabled = (getattr(settings, "monitor_enabled", False)
+                               and limits.monitor_enabled and not limits.monitor_muted)
             if monitor is not None and monitor_enabled:
                 try:
                     monitor.feed(outdata)
@@ -2099,20 +2356,32 @@ class HeadlessRealtimeEngine:
                     monitor.error = describe_error(exc)
             # Output gain applies after the monitor tap: the monitor keeps its own volume.
             output_gain_db = getattr(settings, "output_gain_db", 0.0)
-            if getattr(settings, "output_muted", False):
+            if limits.output_muted or getattr(settings, "output_muted", False):
                 outdata.fill(0)
             elif output_gain_db:
                 outdata *= np.float32(_gain_factor(output_gain_db))
                 np.clip(outdata, -1.0, 1.0, out=outdata)
-            if not getattr(settings, "output_enabled", True) and not (monitor_enabled and self._monitor_same_output):
-                outdata.fill(0)
             self._final_output_total_samples += int(outdata.shape[0])
             self._update_delay_time(times, status)
             self._emit_metrics(rvc_ms, dpdfnet_ms)
-        except Exception:
+            # The monitor copy and gain calculation can release the GIL too.
+            # Check once more at the main output and only tighten permission.
+            latest = self._route_limits
+            main_allowed = (getattr(settings, "output_enabled", True)
+                            and limits.output_enabled and latest.output_enabled)
+            shared_monitor = (self._monitor_same_output and monitor_enabled
+                              and latest.monitor_enabled and not latest.monitor_muted)
+            if (not self._running or latest.output_muted or (dry and not latest.passthrough)
+                    or not (main_allowed or shared_monitor)):
+                outdata.fill(0)
+        except _VoiceIndexError as exc:
             self._update_delay_time()
             outdata.fill(0)
-            self._queue_runtime_error(traceback.format_exc())
+            self._queue_runtime_error(describe_error(exc))
+        except Exception as exc:
+            self._update_delay_time()
+            outdata.fill(0)
+            self._queue_runtime_error(traceback.format_exc(), cause=exc)
         finally:
             self.processing_lock.release()
             self._record_callback_duration(callback_started_at)
@@ -2370,13 +2639,17 @@ class RealtimeBackendController(QObject):
     preloaded = Signal()
     preload_error = Signal(str)
     dpdfnet_status_changed = Signal(str)
+    dpdfnet_fallback = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._winml_stage = (None, "")
         self.engine = HeadlessRealtimeEngine(
             metrics_callback=None,
             error_callback=self.error.emit,
+            winml_progress=self._on_winml_progress,
         )
+        self.engine._before_stream = self._apply_pending_start_controls
         self._thread: Optional[threading.Thread] = None
         self._preload_thread: Optional[threading.Thread] = None
         self._worker_lock = threading.Lock()
@@ -2502,6 +2775,16 @@ class RealtimeBackendController(QObject):
         self._processing_status.fail(message)
         self.refresh_processing_status()
 
+    def _on_winml_progress(self, stage):
+        # The model worker only publishes a snapshot. Qt's existing status
+        # timer consumes it on the GUI thread for the active generation.
+        label = {
+            "synth": "音声モデルを準備しています",
+            "hubert": "HuBERTを準備しています",
+            "rmvpe": "RMVPEを準備しています",
+        }.get(stage.partition("/")[0], "")
+        self._winml_stage = (self._active_model_generation, label)
+
     def refresh_processing_status(self):
         """Observe existing counters without touching inference or stream ownership."""
         if self._observed_status_generation != self._status_generation:
@@ -2543,6 +2826,9 @@ class RealtimeBackendController(QObject):
             input_samples=engine._microphone_input_total_samples,
             block_seconds=block_seconds,
         )
+        generation, label = self._winml_stage
+        if state == "loading" and generation == self._model_generation and self._model_worker_active:
+            reason = label
         can_stop = bool(engine.is_running or self._starting)
         status = (state, reason, can_stop)
         if status != self._last_processing_status:
@@ -2597,9 +2883,15 @@ class RealtimeBackendController(QObject):
             self._preload_thread = worker if not convert else None
             worker.start()
 
+    def _restrict_routes(self, runtime_state):
+        restrict = getattr(self.engine, "restrict_routes", None)
+        if restrict is not None:
+            restrict(runtime_state)
+
     def preload(self, runtime_state: dict) -> None:
         if self.engine.is_running and not self._model_worker_active:
             return  # Running edits are delivered through update().
+        self._restrict_routes(runtime_state)
         try:
             settings = RealtimeSettings.from_state(runtime_state)
         except Exception as exc:
@@ -2620,6 +2912,7 @@ class RealtimeBackendController(QObject):
             return
         self._diag_request_id = request_id
         self._diagnostics.event("controller_start_received", request_id)
+        self._restrict_routes(runtime_state)
         try:
             settings = RealtimeSettings.from_state(runtime_state)
         except Exception as exc:
@@ -2628,6 +2921,19 @@ class RealtimeBackendController(QObject):
             self._reject_model_settings(exc)
             return
         self._submit_model_request(settings, convert=True, request_id=request_id)
+
+    def _apply_pending_start_controls(self, prepared):
+        """Drain changes merged while a start was preparing, before opening audio."""
+        while True:
+            with self._state_lock:
+                if (self._shutting_down or self._active_model_generation != self._model_generation
+                        or not self._active_model_convert or self.engine._cancel_event.is_set()):
+                    return False
+                latest = self._active_model_settings
+            if latest == prepared:
+                return True
+            self.engine.update_settings(latest, prepared=True)
+            prepared = latest
 
     def _run_model_requests(self):
         # Serial ownership includes cleanup, cancellation and the next prepare.
@@ -2654,7 +2960,8 @@ class RealtimeBackendController(QObject):
                     with self._state_lock:
                         if generation != self._model_generation:
                             continue
-                        self.engine.begin_operation()
+                        if self.engine.begin_operation() is False:
+                            continue
                         self._active_model_request = (_settings_signature(settings), convert)
                         self._active_model_generation = generation
                         self._active_model_settings = settings
@@ -2682,9 +2989,15 @@ class RealtimeBackendController(QObject):
                                 effective_latest = copy.copy(latest)
                                 effective_latest.sample_rate_mode = 'device'
                                 effective_latest.sample_rate = fallback[1]
-                            self.engine.update_settings(effective_latest, prepared=True)
+                            if effective_latest != self.engine.settings:
+                                self.engine.update_settings(effective_latest, prepared=True)
                             settings = latest
                         if want_convert and not convert:
+                            with self._state_lock:
+                                if generation != self._model_generation or self._shutting_down:
+                                    break
+                                if latest is not self._active_model_settings or not self._active_model_convert:
+                                    continue
                             if self.engine._cancel_event.is_set():
                                 break
                             succeeded = self.engine.start_stream()
@@ -2707,6 +3020,11 @@ class RealtimeBackendController(QObject):
                         convert = self._active_model_convert
                 if stale or failure:
                     self.engine.stop()
+                    if getattr(self.engine, "_winml_binding", None) is not None:
+                        # A late cancellation may arrive just after successful
+                        # preparation. Retire it before servicing a replacement.
+                        with self.engine._winml_lock:
+                            self.engine._drop_winml_binding()
                 with self._state_lock:
                     if generation != self._model_generation or self._shutting_down:
                         self._diagnostics.event("model_request_superseded", request_id,
@@ -2751,10 +3069,6 @@ class RealtimeBackendController(QObject):
                 "Audio sample accounting final: %r",
                 self.engine.sample_accounting_snapshot(),
             )
-            monitor = self.engine.monitor_output
-            if monitor is not None:
-                self.engine._log_monitor_events(monitor)
-                _logger.info("Monitor final: %r", monitor.stats())
         self.engine.stop()
         self._diagnostics.event("stop_returned", self._diag_request_id)
         self.dpdfnet_status_changed.emit(self.engine.dpdfnet_status)
@@ -2869,6 +3183,8 @@ class RealtimeBackendController(QObject):
         (self.preload_error if preload else self.error).emit(describe_error(exc))
 
     def update(self, runtime_state: dict) -> None:
+        if self._model_worker_active or self.engine.is_running:
+            self._restrict_routes(runtime_state)
         if self._model_worker_active:
             try:
                 settings = RealtimeSettings.from_state(runtime_state)
@@ -2897,8 +3213,10 @@ class RealtimeBackendController(QObject):
                 )
                 self._restart_due_to_dpdfnet = True
                 self.dpdfnet_status_changed.emit("restarting")
+            pending = self._pending_restart_settings
             self._pending_restart_settings = settings
-            self._restart_timer.start()
+            if pending is None or _settings_need_restart(pending, settings):
+                self._restart_timer.start()
             return
         if self._pending_restart_settings is not None:
             # The latest request matches the running structure again (e.g. a value was
@@ -2942,7 +3260,8 @@ class RealtimeBackendController(QObject):
     def _restart_for_pending_settings(self) -> None:
         settings = self._pending_restart_settings
         self._pending_restart_settings = None
-        if settings is None or not self.engine.is_running:
+        if (settings is None or not self.engine.is_running or self._model_worker_active
+                or self._shutting_down):
             return
         self._diag_request_id = self._diagnostics.new_request("restart_requested", source="settings_change")
         self._begin_processing_status(settings)
@@ -2968,13 +3287,21 @@ class RealtimeBackendController(QObject):
                 "Audio sample accounting: %r",
                 self.engine.sample_accounting_snapshot(),
             )
-        failure = self.engine.take_input_enhancer_failure()
+        enhancer = getattr(self.engine, "input_enhancer", None)
+        if enhancer is not None and compute_backend.dpdfnet_cuda_requested():
+            warning = enhancer.take_backend_warning()
+            if warning:
+                _logger.warning("DPDFNet continuing on CPU: %s", warning)
+                self.dpdfnet_fallback.emit()
+        failure = None if self._model_worker_active else self.engine.take_input_enhancer_failure()
         if failure:
             _logger.error("DPDFNet runtime failed: %s", failure)
             _logger.warning("DPDFNet bypassed")
             self.dpdfnet_status_changed.emit("runtime_failed")
             if self.engine.is_running and self.engine.settings is not None:
-                settings = copy.copy(self.engine.settings)
+                # The fault belongs to this stream. Never resurrect its old
+                # device or model over an edit waiting for the restart timer.
+                settings = copy.copy(self._pending_restart_settings or self.engine.settings)
                 settings.dpdfnet_enabled = False
                 self._pending_restart_settings = settings
                 self._restart_due_to_dpdfnet = True
@@ -2984,17 +3311,36 @@ class RealtimeBackendController(QObject):
         if adaptive_failure:
             _logger.error("Personal Pitch Range Adapter runtime failed: %s", adaptive_failure)
             _logger.warning("Personal Pitch Range Adapter bypassed; legacy F0 path retained")
-        runtime_error = self.engine.take_runtime_error()
-        if runtime_error:
-            snapshot = self.engine.performance_snapshot()
-            _logger.error(
-                "Realtime audio pipeline snapshot before stop: %r",
-                snapshot,
-            )
-            self.engine.stop()
-            _logger.error("Realtime audio pipeline stopped: %s", runtime_error)
-            self.error.emit(runtime_error)
+        # While starting, only the model worker owns native resources.
+        # A synchronous callback from stream.start() can already have failed.
+        failure = None if self._model_worker_active else self.engine._take_runtime_failure()
+        if failure:
+            self._handle_runtime_failure(*failure)
         self.refresh_processing_status()
+
+    def _handle_runtime_failure(self, message, reason, device_error):
+        self._restart_timer.stop()
+        self._pending_restart_settings = None
+        self._restart_due_to_dpdfnet = False
+        if reason is not None:
+            error_type = compute_backend.ComputeUnavailableError if device_error else RuntimeError
+            compute_backend.record_device_failure(error_type(reason))
+        try:
+            _logger.error("Realtime audio pipeline snapshot before stop: %r",
+                          self.engine.performance_snapshot())
+        except Exception:
+            _logger.exception("Could not inspect the failed realtime pipeline")
+        try:
+            if os.environ.get(compute_backend.ENV_BLOCKED):
+                # release() stops the endpoints first, then closes ONNX sessions
+                # or drops CUDA model references and the cached preparation.
+                self.engine.release()
+            else:
+                self.engine.stop()
+        except Exception:
+            _logger.exception("Could not finish realtime cleanup")
+        _logger.error("Realtime audio pipeline stopped: %s", message)
+        self.error.emit(message)
 
     def performance_snapshot(self) -> dict:
         return self.engine.performance_snapshot()
@@ -3025,6 +3371,7 @@ class RealtimeBackendController(QObject):
 
 def _settings_to_state(settings: RealtimeSettings) -> dict:
     return {
+        "preset_id": settings.preset_id,
         "auto_device_sample_rate": settings.auto_device_sample_rate,
         "model_path": settings.model_path,
         "index_path": settings.index_path,

@@ -124,8 +124,12 @@ class AllTrackMediaTests(unittest.TestCase):
         args = engine.pipeline.pipeline.call_args.args
         self.assertEqual(args[:3], ('hubert', 'voice', 0))
         # filter_radius: the FileSettings default (smoothing off since 0e0cc59).
-        self.assertEqual(args[5:], ([0, 0, 0], 5, 'rmvpe', '', .7, 1, 0, 40000, 0, .8, 'v2', .2, None))
+        self.assertEqual(args[5:], ([0, 0, 0], 5, 'rmvpe', '', 0.0, 1, 0, 40000, 0, .8, 'v2', .2, None))
         module.pipeline.cache_harvest_f0.cache_clear.assert_called_once()
+        disabled = conversion.FileSettings('model', index_path='missing.index', index_rate=0)
+        with patch.dict(sys.modules, {'infer.modules.vc': module}):
+            engine._infer_audio(np.ones(300, dtype='float32'), 'input', disabled)
+        self.assertEqual(engine.pipeline.pipeline.call_args.args[8:10], ('', 0.0))
 
 
 class FileUiRevisionTests(unittest.TestCase):

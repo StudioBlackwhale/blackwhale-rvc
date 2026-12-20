@@ -43,40 +43,20 @@ COMPUTE_FALLBACK_MESSAGE = '選択した処理方式で起動できません。C
 
 
 def relaunch_for_compute(project_root):
-    """Restart after a processing-device change; release installations too.
-
-    Called only after shutdown and release of the single-instance lock. Starts the runtime
-    the saved choice needs, so the new process does not have to switch again.
-    """
-    root = Path(project_root).resolve()
-    compute_backend.relaunch(root, compute_backend.wanted_runtime(root, APP_DATA_DIR), data_dir=APP_DATA_DIR)
+    """Call after releasing the single-instance lock."""
+    compute_backend.relaunch(Path(project_root).resolve())
 
 
-def select_compute_runtime(project_root, release_instance=None):
-    """Before anything heavy: switch runtime if the saved choice needs the other one.
-
-    Returns (exit, fallback): exit is True when this process must end because the other runtime
-    was started; fallback is True when the last DirectML start never finished and this launch
-    therefore opens the settings-capable UI with conversion blocked until the user decides.
-    """
-    released = False
+def select_compute_runtime(project_root):
+    """Apply the saved device. True means the user must decide on CPU fallback."""
     try:
         plan = compute_backend.plan_startup(project_root, APP_DATA_DIR)
-        if plan.relaunch:
-            if release_instance is not None:
-                release_instance()
-                released = True
-            compute_backend.relaunch(project_root, plan.runtime, hop=True, data_dir=APP_DATA_DIR)
-            return True, False
         compute_backend.apply_environment(plan)
-        return False, plan.fallback
-    except Exception as exc:  # pylint: disable=broad-exception-caught
+        return plan.fallback
+    except Exception:  # pylint: disable=broad-exception-caught
         logging.getLogger(__name__).exception('Could not apply the processing device choice')
         compute_backend.block_compute(compute_backend.UNAVAILABLE)
-        if released:
-            # Never open an unlocked second UI if launching the child failed.
-            raise RuntimeError('再起動できませんでした。アプリを手動で起動してください。') from exc
-    return False, True
+        return True
 
 
 def main():
@@ -102,10 +82,7 @@ def _run(app):
     try:
         if not instance.acquire():
             return 0
-        # Restore-only launches must not create a DirectML crash marker.
-        leave, compute_fallback = select_compute_runtime(Path(CURRENT_DIR).parent, instance.close)
-        if leave:
-            return 0
+        compute_fallback = select_compute_runtime(Path(CURRENT_DIR).parent)
         # Post-install handoff belongs to installed (release) copies only.
         # A development profile never seeds language or finishes audio setup.
         if not PROFILE.development:
@@ -134,14 +111,9 @@ def _run(app):
             compute_backend.take_failure()
             if accepted:
                 previous = compute_backend.load_preference(APP_DATA_DIR)
-                choice = compute_backend.Preference(compute_backend.CPU, None, previous.force_fp32)
+                choice = previous._replace(mode=compute_backend.CPU, gpu=None)
                 compute_backend.save_preference(APP_DATA_DIR, choice)
-                if compute_backend.current_runtime() != compute_backend.DEFAULT_RUNTIME:
-                    instance.close()
-                    relaunch_for_compute(Path(CURRENT_DIR).parent)
-                    return 0
-                compute_backend.apply_environment(compute_backend.StartupPlan(
-                    choice, compute_backend.CPU, compute_backend.DEFAULT_RUNTIME, False))
+                compute_backend.apply_environment(compute_backend.StartupPlan(choice, compute_backend.CPU))
             else:
                 os.environ[compute_backend.ENV_BLOCKED] = compute_backend.UNAVAILABLE
                 os.environ[compute_backend.ENV_ACTUAL] = 'unavailable'
@@ -153,8 +125,6 @@ def _run(app):
         tray = TrayController(window)
         instance.restore_requested.connect(tray.restore)
         window.show()
-        # [BETA] The window is up: a DirectML start that got this far counts as finished.
-        compute_backend.clear_start(APP_DATA_DIR)
         result = app.exec()
         tray.shutdown()
     except (RuntimeError, OSError) as exc:

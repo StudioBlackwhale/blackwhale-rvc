@@ -1,6 +1,6 @@
-﻿Blackwhale RVCv2 Client
+Blackwhale RVCv2 Client
 
-This package contains the existing customized NewRVCv2 realtime engine and its
+This package includes offline Chatterbox Multilingual v3 and the RVC engine with
 bundled Python/CUDA dependencies. NVIDIA driver installation is not included.
 The licensed Tsukuyomi-chan sample model is included. Personal voice models are
 not included; add other models you have permission to use.
@@ -33,9 +33,18 @@ See COPYRIGHT-NOTICE.txt for the full text and third-party notices.
 Brand assets, artwork and models have separate terms.
 All upstream and third-party licenses remain in the installed package.
 
-RC2 UPDATE
-Run this full installer over the existing installation; uninstalling first is unnecessary.
+UPGRADING FROM 3.1.3
+Extract the ZIP completely. Start the Setup executable next to its companion BIN file.
+A registered version 3.1.3 is updated at its original location. Close the app and tray icon first.
+The installer verifies the new files before removing the old program files.
+Keep the recovery directory if setup reports an interruption or incomplete cleanup.
 Endpoint naming requests administrator approval separately from user-settings migration.
 Failed legacy naming journals no longer block repair merely because unrelated settings changed.
-Clean uninstall is offered with a checked option; uncheck to retain settings.
+If the update stops, keep the recovery folder and logs. Close the app and retry
+with the matching installer. Do not reuse a file that failed integrity checks.
+Finish recovery before adding Chatterbox. Uninstall a separate Chatterbox
+add-on before removing Core.
+Uninstall keeps settings by default. Per-user installations allow the owner to
+request removal of app settings and records. All-users removal keeps user profiles.
+Settings backups in the upgrade recovery folder are retained separately.
 Models, recordings, external links, and VB-CABLE remain separate from app-state cleanup.

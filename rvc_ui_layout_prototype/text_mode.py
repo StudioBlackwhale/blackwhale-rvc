@@ -1,4 +1,4 @@
-"""Development-only offline text synthesis followed by the selected file RVC model."""
+"""Offline text synthesis followed by the selected file RVC model."""
 from dataclasses import replace
 from pathlib import Path
 
@@ -9,6 +9,8 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QGridLayout,
 from design_tokens import BORDER, FIELD, PRIMARY, TEXT, WHITE
 from file_mode import ExportFolderRow, FileModeActions, CARD_MARGINS, FILE_STATE_KEY, _translated_combo
 from file_conversion import plan_targets
+from configs import compute_backend
+import tts_bridge
 from tts_bridge import ENGINE_KEYS, TextConversionWorker, SynthesisError, runtime_paths, BAD_REFERENCE
 from tts_runner import MELO_LANGUAGES, MELO_ENGLISH
 from ui_i18n import tr, retranslate_tree
@@ -19,6 +21,7 @@ from rvc_ui_layout_prototype import app_environment
 
 
 ENGINES = ('MeloTTS', 'Qwen3-TTS 0.6B', 'Chatterbox Multilingual', 'Qwen3-TTS 1.7B')
+CHATTERBOX = ENGINE_KEYS.index('chatterbox')
 QWEN_VOICES = ('Sohee', 'Vivian', 'Serena', 'Uncle_Fu', 'Dylan', 'Eric', 'Ryan', 'Aiden', 'Ono_Anna')
 LANGUAGES = ('自動検出', '한국어', 'English', '日本語', '中文')
 STYLES = ('標準', '会話', 'ナレーション')
@@ -34,9 +37,13 @@ CAPABILITY_NOTES = (
 )
 
 
+def text_mode_available():
+    return app_environment.PROFILE.development or tts_bridge.bundled_chatterbox()
+
+
 class TextPanel(QWidget):
     """Capability-aware draft editor, using the client's combos/sliders/theme."""
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, data_root=None):
         super().__init__(parent)
         self._engine_drafts = {}
         self._active_engine = None
@@ -62,13 +69,22 @@ class TextPanel(QWidget):
         self.options.setSpacing(6)
         layout.addLayout(self.options, 1)
         engine_row = QHBoxLayout()
-        self.engine_title = label('TTSエンジン', 'SectionTitle')
+        cpu_backends = (compute_backend.CPU, compute_backend.WINDOWS_ML)
+        cpu_tts = (compute_backend.active_backend() in cpu_backends or
+                   compute_backend.actual_backend() in cpu_backends)
+        self.engine_title = label('TTSエンジン（CPU）' if cpu_tts else 'TTSエンジン', 'SectionTitle')
         self.engine_title.setFixedHeight(28)
         engine_row.addWidget(self.engine_title)
         engine_row.addStretch(1)
-        self.engine = _translated_combo(ENGINES, 220)
+        # Keep canonical engine IDs independent of the rows shown by this build.
+        rows = range(len(ENGINES)) if app_environment.PROFILE.development else (CHATTERBOX,)
+        self.engine = _translated_combo([ENGINES[i] for i in rows], 220)
+        for row, engine_id in enumerate(rows):
+            self.engine.setItemData(row, engine_id)
+        self.engine.setEnabled(len(rows) > 1)
+        if tts_bridge.bundled_chatterbox():
+            self.engine.setCurrentIndex(rows.index(CHATTERBOX))
         self.engine.setFixedHeight(28)
-        self.engine.setItemData(3, tr(CAPABILITY_NOTES[3]), Qt.ToolTipRole)
         self.engine.setProperty('matchPopupWidth', True)
         self.engine.setProperty('i18n_toolTip', 'エンジンごとに対応する設定が異なります。選択だけではダウンロードや音声生成は始まりません。')
         self.engine.setToolTip('エンジンごとに対応する設定が異なります。選択だけではダウンロードや音声生成は始まりません。')
@@ -94,7 +110,7 @@ class TextPanel(QWidget):
             grid.addWidget(title_label, (index // 2) * 2, index % 2)
             grid.addWidget(combo, (index // 2) * 2 + 1, index % 2)
             self.controls[key] = (title_label, combo)
-        self.library = ReferenceLibrary(app_environment.PROFILE.data_root)
+        self.library = ReferenceLibrary(data_root or app_environment.PROFILE.data_root)
         self.player = Audition(self, self.window())
         self._dialog = None
         self.reference_path = ''
@@ -148,7 +164,7 @@ class TextPanel(QWidget):
         self._english_voice = MELO_ENGLISH[0]
         self.controls['language'][1].currentIndexChanged.connect(self._language_changed)
         self.engine.currentIndexChanged.connect(self._engine_changed)
-        self._engine_changed(0)
+        self._engine_changed(self.engine.currentIndex())
         self.retranslate()
 
     def align_editor(self, button_bottom, general_top):
@@ -163,7 +179,7 @@ class TextPanel(QWidget):
         self.destination.set_folder(path)
 
     def request(self):
-        index = self.engine.currentIndex()
+        index = self.engine.currentData()
         return dict(engine=ENGINE_KEYS[index], text=self.editor.toPlainText().strip(),
                     language=LANGUAGE_KEYS[self.controls['language'][1].currentIndex()],
                     voice=self.controls['voice'][1].currentText(),
@@ -246,7 +262,10 @@ class TextPanel(QWidget):
         title.setEnabled(lang == 'en')
         voice.setEnabled(lang == 'en')
 
-    def _engine_changed(self, index):
+    def _engine_changed(self, row):
+        index = self.engine.itemData(row)
+        if index is None:
+            return
         if self._active_engine is not None:
             self._engine_drafts[self._active_engine] = {
                 key: combo.currentIndex() for key, (_, combo) in self.controls.items()}
@@ -291,7 +310,8 @@ class TextPanel(QWidget):
     def retranslate(self):
         self.editor.setPlaceholderText(tr('読み上げたい文章を入力してください。'))
         self.editor.setAccessibleName(tr('読み上げテキスト'))
-        self.engine.setItemData(3, tr(CAPABILITY_NOTES[3]), Qt.ToolTipRole)
+        for row in range(self.engine.count()):
+            self.engine.setItemData(row, tr(CAPABILITY_NOTES[self.engine.itemData(row)]), Qt.ToolTipRole)
         self.set_folder(self.folder)
         for title, combo in self.controls.values():
             combo.setAccessibleName(tr(title._source_text))
@@ -310,7 +330,7 @@ class TextModeActions(FileModeActions):
         return False
 
     def enter_text_mode(self):
-        if not app_environment.PROFILE.development:
+        if not text_mode_available():
             return False
         if getattr(self, '_text_mode', False):
             return True
@@ -322,7 +342,10 @@ class TextModeActions(FileModeActions):
         if not self._file_mode_active() and not super().enter_file_mode(destination='Text to RVC'):
             return False
         if not hasattr(self, 'text_card_frame'):
-            self.text_card_frame = TextPanel(self.content_wrapper)
+            # The installed app has no development marker. Store saved voice
+            # references next to the user's RVC presets, outside Program Files.
+            from main_window import PRESETS_PATH
+            self.text_card_frame = TextPanel(self.content_wrapper, data_root=PRESETS_PATH.parent)
             self.text_footer_group = QWidget(self.footer_frame)
             row = QHBoxLayout(self.text_footer_group)
             row.setContentsMargins(0, 0, 0, 0)
@@ -338,8 +361,7 @@ class TextModeActions(FileModeActions):
             panel.editor.textChanged.connect(self._sync_text_button)
             panel.engine.currentIndexChanged.connect(self._sync_text_button)
             panel.browse.clicked.connect(self._choose_text_folder)
-            saved = self._file_saved_state().get('text_export_dir')
-            panel.set_folder(saved if isinstance(saved, str) else '')
+            self._restore_text_folder()
             self._text_output = ''
             self._text_status = '待機中'
             self._text_error = ''
@@ -421,6 +443,15 @@ class TextModeActions(FileModeActions):
         if not getattr(self, '_text_mode', False):
             super()._queue_file_preflight(*args)
 
+    def _restore_file_state(self):
+        super()._restore_file_state()
+        if hasattr(self, 'text_card_frame'):
+            self._restore_text_folder()
+
+    def _restore_text_folder(self):
+        saved = self._file_saved_state().get('text_export_dir')
+        self.text_card_frame.set_folder(saved if isinstance(saved, str) else '')
+
     def _choose_text_folder(self):
         panel = self.text_card_frame
         folder = QFileDialog.getExistingDirectory(self, tr('書き出し先を選択'),
@@ -433,11 +464,17 @@ class TextModeActions(FileModeActions):
 
     def _text_problem(self):
         panel = self.text_card_frame
-        if not 0 <= panel.engine.currentIndex() < len(ENGINE_KEYS):
-            return CAPABILITY_NOTES[3]
+        if panel.engine.currentData() is None:
+            return 'TTSエンジンを選択してください。'
         if not panel.editor.toPlainText().strip():
             return '読み上げたい文章を入力してください。'
         return self._file_model_problem()
+
+    def _sync_offline_action(self):
+        if getattr(self, '_text_mode', False):
+            self._sync_text_button()
+        else:
+            super()._sync_offline_action()
 
     def _sync_text_button(self, *args):
         if not getattr(self, '_text_mode', False):
@@ -481,7 +518,7 @@ class TextModeActions(FileModeActions):
             directory = Path(panel.folder)
             directory.mkdir(parents=True, exist_ok=True)
             name = (self._selected_preset() or {}).get('name')
-            source_name = ENGINES[panel.engine.currentIndex()] + '.wav'
+            source_name = ENGINES[panel.engine.currentData()] + '.wav'
             target = plan_targets([source_name], directory, name, 'wav')[0]
         except OSError as exc:
             from error_text import describe_error

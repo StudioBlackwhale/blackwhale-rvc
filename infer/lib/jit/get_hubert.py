@@ -1,13 +1,15 @@
 import math
 import random
 from typing import Optional, Tuple
-from fairseq.checkpoint_utils import load_model_ensemble_and_task
+from types import SimpleNamespace
 import numpy as np
 import torch
 import torch.nn.functional as F
 
-# from fairseq.data.data_utils import compute_mask_indices
-from fairseq.utils import index_put
+from infer.lib.hubert import LEGACY_FAIRSEQ, extract_hubert_features, load_hubert
+
+if LEGACY_FAIRSEQ:
+    from fairseq.utils import index_put
 
 
 # @torch.jit.script
@@ -263,15 +265,26 @@ def apply_mask(self, x, padding_mask, target_list):
     return x, mask_indices
 
 
-def get_hubert_model(
-    model_path="assets/hubert/hubert_base.pt", device=torch.device("cpu")
-):
-    models, _, _ = load_model_ensemble_and_task(
-        [model_path],
-        suffix="",
-    )
-    hubert_model = models[0]
-    hubert_model = hubert_model.to(device)
+class _HubertForTrace(torch.nn.Module):
+    def __init__(self, encoder):
+        super().__init__()
+        self.encoder = encoder
+
+    def infer(self, source, padding_mask, output_layer):
+        # A trace specializes to one output width (256 for v1 or 768 for v2).
+        layer = int(output_layer.item())
+        if layer not in (9, 12):
+            raise ValueError("Expected HuBERT output layer 9 or 12")
+        return extract_hubert_features(
+            self.encoder, source, "v1" if layer == 9 else "v2", padding_mask=padding_mask,
+        )
+
+
+def get_hubert_model(model_path=None, device=torch.device("cpu")):
+    config = SimpleNamespace(device=device, is_half=False)
+    hubert_model = load_hubert(config, model_path)
+    if not LEGACY_FAIRSEQ:
+        return _HubertForTrace(hubert_model).eval()
 
     def _apply_mask(x, padding_mask, target_list):
         return apply_mask(hubert_model, x, padding_mask, target_list)

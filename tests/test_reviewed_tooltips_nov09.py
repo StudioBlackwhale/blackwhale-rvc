@@ -67,7 +67,18 @@ class ReviewedTooltipTests(unittest.TestCase):
             widget = getattr(self.w, attr)
             self.assertEqual(widget.text(), caption)
             self.assertEqual(widget.toolTip(), tip)
-        self.assertEqual(self.w.file_convert_button.toolTip(), '파일 변환을 시작합니다.')
+        from unittest.mock import patch
+        button = self.w.file_convert_button
+        self.w._selected_preset()['model_path'] = str(self.fixture.root / 'missing.pth')
+        self.w._sync_file_controls()
+        self.assertFalse(button.isEnabled())
+        self.assertEqual(button.text(), '변환 시작')
+        self.assertEqual(button.toolTip(), '모델 파일을 찾을 수 없습니다.')
+        with patch.object(self.w, '_file_problem', return_value=''):
+            self.w._sync_file_controls()
+            self.assertTrue(button.isEnabled())
+            self.assertEqual(button.text(), '변환 시작')
+            self.assertEqual(button.toolTip(), '파일 변환을 시작합니다.')
         for key, source in FILE_TIPS.items():
             row = self.w._file_row(key)
             if key != '子音・息の保護':

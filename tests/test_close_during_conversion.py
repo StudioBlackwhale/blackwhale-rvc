@@ -1,5 +1,4 @@
 """Closing the app during file conversion: confirm, then drop the file at the next inference segment."""
-import inspect
 import sys
 import threading
 import time
@@ -111,9 +110,27 @@ class EngineTests(unittest.TestCase):
             from infer.modules.vc.pipeline import Pipeline
         except ImportError as exc:  # librosa etc. are only in the Windows runtime
             self.skipTest(str(exc))
-        source = inspect.getsource(Pipeline.pipeline)
-        self.assertEqual(source.count("self.segment_hook()"), 2)  # every split segment and the tail
-        self.assertIn("self.segment_hook = None", inspect.getsource(Pipeline.__init__))
+        import numpy as np
+        config = types.SimpleNamespace(x_pad=1, x_query=1, x_center=2, x_max=2,
+                                       device="cpu", is_half=False)
+        engine = Pipeline(16000, config)
+        self.assertIsNone(engine.segment_hook)
+        # Three seconds of silence split into one section and the final tail.
+        # Quitting before the tail must prevent its inference call.
+        events = []
+        def abort_on_tail():
+            events.append("check")
+            if events.count("check") == 2:
+                raise FileConversionAborted()
+        def segment(model, net, sid, audio, *args):
+            events.append("convert")
+            return np.zeros(len(audio), dtype=np.float32)
+        engine.segment_hook = abort_on_tail
+        engine.vc = segment
+        with self.assertRaises(FileConversionAborted):
+            engine.pipeline(None, None, 0, np.zeros(48000), "test", [0, 0, 0],
+                            0, "rmvpe", "", 0, 0, 0, 16000, 0, 1., "v2", .5)
+        self.assertEqual(events, ["check", "convert", "check"])
 
 
 class AbortPointTests(unittest.TestCase):
@@ -212,7 +229,40 @@ class AbortPointTests(unittest.TestCase):
         self.assertEqual([c for c in self.calls if c[0] == "decode"], [("decode", 0)])
         self.engine.prepare.assert_not_called()
 
-    def test_all_tracks_quit_while_saving_removes_saved_tracks(self):
+    def test_all_tracks_budget_covers_temporary_and_final_audio_on_destination(self):
+        self.current_info = self.info(tracks=3)
+        self.current_info.duration = 10.0
+        self.use()
+        for rate, denoise, per_second in ((0, False, 576000), (48000, True, 576000),
+                                          (88200, False, 769600), (96000, True, 960000)):
+            with self.subTest(rate=rate, denoise=denoise), patch.object(
+                file_conversion, "validate_destination", side_effect=OSError("low disk")
+            ) as validate:
+                settings = FileSettings(model_path="m", resample_sr=rate, dpdfnet_enabled=denoise,
+                                        output_format="wavfloat")
+                with self.assertRaisesRegex(OSError, "low disk"):
+                    self.engine.convert(self.job("all"), settings)
+                target, required = validate.call_args.args
+                self.assertEqual(Path(target).parent, Path(self.folder.name))
+                self.assertEqual(required, 10 * 3 * per_second)
+                self.assertNotIn("decode", [c[0] for c in self.calls])
+
+    def test_quitting_during_save_error_skips_recovery(self):
+        def write(target, *args, cancel=None):
+            self.event.set()
+            raise OSError("drive disconnected")
+        self.use(write=write)
+        self.engine._infer_audio = lambda *args: (self.np.zeros(100, dtype="float32"), 40000)
+        for track in (0, "all"):
+            with self.subTest(track=track):
+                self.current_info = self.info(tracks=3)
+                self.event.clear()
+                with self.assertRaises(FileConversionAborted):
+                    self.engine.convert(self.job(track), FileSettings(model_path="m"))
+                self.assertTrue(self.event.is_set())
+                self.assertNotIn("recovery", [c[0] for c in self.calls])
+
+    def test_all_tracks_quit_while_saving_keeps_completed_tracks(self):
         self.current_info = self.info(tracks=3)
         saved = []
 
@@ -225,9 +275,29 @@ class AbortPointTests(unittest.TestCase):
         with self.assertRaises(FileConversionAborted):
             self.engine.convert(self.job("all"), FileSettings(model_path="m"))
         self.assertEqual(len(saved), 1)
-        self.assertFalse(Path(saved[0]).exists())
+        self.assertEqual(Path(saved[0]).read_bytes(), b"x")
         self.assertNotIn("recovery", [c[0] for c in self.calls])
-        self.assertEqual([p.name for p in Path(self.folder.name).iterdir()], [])  # temp folder gone too
+        self.assertEqual(list(Path(self.folder.name).iterdir()), [Path(saved[0])])
+
+    def test_quit_cannot_delete_replacement_at_completed_track_path(self):
+        self.current_info = self.info(tracks=3)
+        saved = []
+
+        def write(target, *args, cancel=None):
+            if saved:
+                replacement = Path(self.folder.name) / "replacement.wav"
+                replacement.write_bytes(b"new contents")
+                replacement.replace(saved[0])
+                raise file_conversion.MediaCancelled()
+            Path(target).write_bytes(b"published")
+            saved.append(Path(target))
+
+        self.use(write=write)
+        self.engine._infer_audio = lambda audio, source, settings: (self.np.zeros(80), 40000)
+        with self.assertRaises(FileConversionAborted):
+            self.engine.convert(self.job("all"), FileSettings(model_path="m"))
+        self.assertEqual(saved[0].read_bytes(), b"new contents")
+        self.assertEqual(list(Path(self.folder.name).iterdir()), saved)
 
 
 class ConfirmTests(tray_tests.TrayTests):

@@ -282,6 +282,30 @@ class FanoutTests(unittest.TestCase):
         self.assertTrue(self.engine.monitor_error)
         self.assertEqual(self.audio.streams, [])
 
+    def test_engine_stop_separates_callback_deadlines_and_monitor_status(self):
+        self.engine.sync_monitor()
+        self.engine._callback_timings.reset(300.0)
+        self.engine._callback_timings.record(310.0)
+        self.engine._record_stream_status("input overflow")
+        m = self.engine.monitor_output
+        data = np.empty((16, 2), dtype=np.float32)
+        m.feed(np.ones(16, dtype=np.float32))
+        m._callback(data, 16, None, MagicMock(output_underflow=True))
+        m._callback(data, 16, None, None)
+        with patch.object(backend, "_logger") as log:
+            self.engine.stop()  # restart and window close both bypass controller.stop
+            self.engine.stop()
+        records = [c.args for c in log.info.call_args_list]
+        main, = [r[1] for r in records if r[0] == "Main callback final: %r"]
+        monitor, = [r[1] for r in records if r[0] == "Monitor final: %r"]
+        self.assertEqual(main["deadline_misses"], 1)
+        self.assertEqual(main["processing_lock_misses"], 0)
+        self.assertEqual(monitor["device_underflows"], 1)
+        self.assertEqual(monitor["underruns"], 1)
+        self.assertIn(("Audio callback status: %s (count=%s)", "input overflow", 1), records)
+        self.assertEqual(self.engine.take_stream_status_counts(), {})
+        log.exception.assert_not_called()
+
     def test_stop_closes_both_outputs(self):
         self.engine.sync_monitor()
         monitor = self.engine.monitor_output.stream

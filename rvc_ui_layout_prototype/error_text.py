@@ -24,6 +24,7 @@ _PORTAUDIO = {
 }
 _DEVICE_IN_USE = _PORTAUDIO[-9985]
 
+GPU_MODEL_REQUIRED = "AMD・Intel GPUではv2 F0モデルを選択してください。"
 GPU_OUT_OF_MEMORY = "GPUメモリが不足しています。GPUを使う他のアプリを閉じてから、もう一度試してください。"
 
 FILE_ACCESS_DENIED = "ファイルへのアクセス権限がありません"
@@ -83,6 +84,8 @@ def file_error_text(exc):
 
 def describe_error(exc):
     """User-facing source text for an exception; app messages pass through."""
+    if str(exc) == "ONNX GPU requires a v2 F0 model":
+        return GPU_MODEL_REQUIRED
     if is_portaudio_error(exc):
         return audio_error_text(exc)
     if _is_gpu_out_of_memory(exc):
@@ -94,5 +97,5 @@ def describe_error(exc):
 def catalog_sources():
     """Every Japanese source this module can emit (for catalog coverage tests)."""
     heads = (FILE_ACCESS_DENIED, FILE_IN_USE, FILE_NOT_FOUND, FILE_IO_FAILED)
-    return ({AUDIO_OPEN_FAILED, GPU_OUT_OF_MEMORY, DISK_FULL} | set(_PORTAUDIO.values())
+    return ({AUDIO_OPEN_FAILED, GPU_OUT_OF_MEMORY, DISK_FULL, GPU_MODEL_REQUIRED} | set(_PORTAUDIO.values())
             | {head + ": " for head in heads} | {head + "。" for head in heads})

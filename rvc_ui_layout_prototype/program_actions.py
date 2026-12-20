@@ -32,6 +32,10 @@ class ProgramActions:
         if not self._selected_preset():
             return
         if self.program_preferences['auto_start']:
+            # Never start a fallback or a different selection made before this timer fired.
+            saved_id = self.ui_state.get('preset_id')
+            if not saved_id or saved_id != self.selected_preset_id or not self._is_visible_preset(saved_id):
+                return
             self.on_start_clicked()
         else:
             self._request_backend_preload()
@@ -274,7 +278,9 @@ class ProgramActions:
     def restore_all_settings(self, path=None):
         import main_window as module
         controller = self.backend_controller
-        if controller.is_running or controller.is_starting or controller.is_preloading:
+        offline = getattr(self, 'file_conversion', None)
+        if (controller.is_running or controller.is_starting or controller.is_preloading
+                or (offline is not None and offline.is_running)):
             AppMessageDialog('バックアップから復元', '変換とモデル読込を停止してから復元してください。', self).exec()
             return False
         if path is None:
@@ -298,6 +304,10 @@ class ProgramActions:
             old_presets = deepcopy(self.presets)
             old_state = self._collect_runtime_state()
             old_state['close_to_tray'] = self.close_to_tray
+            # A failed live restore must survive the next ordinary save, including
+            # the mini-window geometry and both offline output folders.
+            old_state.update(self._ui_state_sections())
+            old_defaults = self._model_settings_defaults
             # Recheck idle after the confirmation (a worker may still be retiring).
             controller.reset_for_settings_restore()
             from sample_models import is_sample
@@ -330,6 +340,7 @@ class ProgramActions:
                 if runtime_touched:
                     try:
                         self._apply_live_backup(old_presets, old_state)
+                        self._model_settings_defaults = old_defaults
                     except Exception:
                         # Disk recovery and the automatic snapshot remain intact.
                         # Never permit conversion with a partly rolled-back UI.

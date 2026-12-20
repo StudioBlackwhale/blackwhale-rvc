@@ -11,6 +11,9 @@ default rate in device/ASIO mode (a query only).
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import gc
 import threading
 import time
@@ -58,6 +61,22 @@ class _BenchmarkEngine(backend.HeadlessRealtimeEngine):
         super().__init__()
         self._bench_channels = channels
         self._bench_rate: Optional[int] = None
+        self._probe_cache = None
+
+    def _winml_graph_backend(self):
+        # Each candidate has a different graph shape. Share the encoder with
+        # normal sessions but keep only the current probe's temporary synth.
+        selected = self._windows_ml
+        selected.cache_root.mkdir(parents=True, exist_ok=True)
+        self._probe_cache = TemporaryDirectory(prefix="probe-", dir=selected.cache_root)
+        return SimpleNamespace(device_id=selected.device_id, cache_root=Path(self._probe_cache.name),
+                               prepare_shared=selected.prepare_shared)
+
+    def _drop_winml_binding(self):
+        super()._drop_winml_binding()
+        if self._probe_cache is not None:
+            self._probe_cache.cleanup()
+            self._probe_cache = None
 
     def update_devices(self, hostapi_name: str = "", *, reset: bool = False) -> None:
         del hostapi_name, reset
@@ -128,6 +147,8 @@ class BlockBenchmark:
         """Free the benchmark copy; restore the shared harvest pool to its previous size."""
         engine = self.engine
         engine._running = False
+        if getattr(engine, "_windows_ml", None) is not None:
+            engine._drop_winml_binding()
         with engine.processing_lock, engine.lock:
             engine._close_input_enhancer()
             for name in ("rvc", "settings", "config", "input_wav", "input_wav_res", "sola_buffer",

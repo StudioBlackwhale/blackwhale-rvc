@@ -100,7 +100,6 @@ class Predictor:
             os.path.join(args.onnx, self.model_.target_name + ".onnx"),
             providers=[
                 "CUDAExecutionProvider",
-                #"DmlExecutionProvider",
                 #"CPUExecutionProvider",
             ],
         )

@@ -1,5 +1,6 @@
 from typing import List, Optional
 import math
+import sys
 
 import numpy as np
 import torch
@@ -104,14 +105,17 @@ def subsequent_mask(length):
     return mask
 
 
-@torch.jit.script
-def fused_add_tanh_sigmoid_multiply(input_a, input_b, n_channels):
-    n_channels_int = n_channels[0]
+def fused_add_tanh_sigmoid_multiply(input_a, input_b, n_channels_int: int):
     in_act = input_a + input_b
     t_act = torch.tanh(in_act[:, :n_channels_int, :])
     s_act = torch.sigmoid(in_act[:, n_channels_int:, :])
     acts = t_act * s_act
     return acts
+
+
+# The embedded Python 3.14 build no longer supports scripting at import.
+if sys.version_info < (3, 14):
+    fused_add_tanh_sigmoid_multiply = torch.jit.script(fused_add_tanh_sigmoid_multiply)
 
 
 # def convert_pad_shape(pad_shape):

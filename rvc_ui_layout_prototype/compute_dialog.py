@@ -1,10 +1,10 @@
-"""Processing device (CUDA / DirectML / CPU), GPU and FP32 choice.  [BETA]
+"""Processing device, GPU and FP32 choice.  [BETA]
 
-Only stages and saves the choice; it takes effect after a restart because the two GPU
-backends live in separate runtimes (configs/compute_backend.py).  Never touches audio.
+The staged choice is applied at restart. Never touches audio.
 """
-from pathlib import Path
+import logging
 import os
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication, QDialog, QFormLayout, QHBoxLayout, QVBoxLayout
@@ -15,13 +15,18 @@ from error_text import describe_error
 from ui_i18n import LocalLabel as QLabel, retranslate_tree, tr
 from widgets import AppMessageDialog, ModelPresetDialog, button, checkbox, combo_box, settings_detail_hint
 
+PROVIDER_NAMES = {compute_backend.VENDOR_AMD: 'AMD MIGraphX', compute_backend.VENDOR_INTEL: 'Intel OpenVINO'}
+WINML_LABEL = 'AMD MIGraphX / Intel OpenVINO（ベータ）'
+WINML_HINT = 'ベータ版ではv2 F0モデルとRMVPEの組み合わせのみ対応しています。初回の準備には時間がかかります。変更は再起動後に適用されます。'
+WINML_RECOVERY = '選択したAMD・Intel GPUを使用できません。GPUとグラフィックスドライバーが対応しているか確認してください。'
+AUTO_HINT = '自動ではNVIDIAにCUDA、AMDにMIGraphX、IntelにOpenVINOを使います。対応するGPUがなければCPUを使います。'
 MODE_LABELS = (
     (compute_backend.AUTO, '自動'),
     (compute_backend.CUDA, 'NVIDIA（CUDA）'),
-    (compute_backend.DIRECTML, 'AMD・Intel（DirectML）'),
+    (compute_backend.WINDOWS_ML, WINML_LABEL),
     (compute_backend.CPU, 'CPU'),
 )
-BACKEND_NAMES = {compute_backend.CUDA: 'CUDA', compute_backend.DIRECTML: 'DirectML', compute_backend.CPU: 'CPU'}
+BACKEND_NAMES = {compute_backend.CUDA: 'CUDA', compute_backend.CPU: 'CPU', compute_backend.WINDOWS_ML: 'MIGraphX / OpenVINO'}
 RESTART_TITLE = '再起動して適用'
 RESTART_MESSAGE = '処理デバイスの変更を適用するため、アプリを再起動します。変換中の場合は停止します。'
 CPU_RECOVERY = 'GPUで処理を開始できませんでした。CPUに変更して再起動しますか？処理が遅くなる場合があります。キャンセルすると変換せずに設定を変更できます。'
@@ -35,7 +40,12 @@ def offer_cpu_recovery(window, reason):
         QTimer.singleShot(200, lambda: offer_cpu_recovery(window, reason))
         return
     import main_window as module
-    dialog = AppMessageDialog('処理デバイスエラー', tr(CPU_RECOVERY) + '\n\n' + tr(str(reason)), window, confirm=True)
+    if compute_backend.active_backend() == compute_backend.WINDOWS_ML:
+        detail = tr(WINML_RECOVERY)
+        logging.getLogger(__name__).warning("ONNX GPU device failure: %s", reason)
+    else:
+        detail = tr(str(reason))
+    dialog = AppMessageDialog('処理デバイスエラー', tr(CPU_RECOVERY) + '\n\n' + detail, window, confirm=True)
     accepted = dialog.exec() == QDialog.Accepted
     dialog.deleteLater()
     if not accepted:
@@ -43,7 +53,7 @@ def offer_cpu_recovery(window, reason):
     previous = compute_backend.load_preference(module.APP_DATA_DIR)
     try:
         compute_backend.save_preference(module.APP_DATA_DIR,
-            compute_backend.Preference(compute_backend.CPU, None, previous.force_fp32))
+            previous._replace(mode=compute_backend.CPU, gpu=None))
     except OSError as exc:
         window.statusBar().showMessage(describe_error(exc))
         return
@@ -53,13 +63,30 @@ def offer_cpu_recovery(window, reason):
 def summary(data_dir):
     """One line for the settings row: the saved choice and what is running now."""
     chosen = compute_backend.load_preference(data_dir)
-    text = tr(dict(MODE_LABELS)[chosen.mode])
     active = compute_backend.actual_backend()
+    adapters = []
+    if chosen.mode == compute_backend.WINDOWS_ML or active == compute_backend.WINDOWS_ML:
+        adapters = compute_backend.enumerate_adapters()
+        chosen = compute_backend.load_effective_preference(data_dir, adapters)
+    text = tr(dict(MODE_LABELS)[chosen.mode])
     if active == 'unavailable' or os.environ.get(compute_backend.ENV_BLOCKED):
         text += ' - ' + tr('使用不可')
-    elif active in BACKEND_NAMES:
+    elif active == compute_backend.WINDOWS_ML and chosen.mode in (compute_backend.AUTO, active):
+        vendor = compute_backend.winml_vendor(compute_backend.request_from_environment().gpu, adapters)
+        provider = PROVIDER_NAMES.get(vendor)
+        if chosen.mode == compute_backend.AUTO:
+            text += ' - ' + (provider or BACKEND_NAMES[active])
+        elif provider:
+            text = provider
+    elif active in BACKEND_NAMES and chosen.mode != active:
         text += ' - ' + BACKEND_NAMES[active]
     return text
+
+
+def _cuda_names():
+    # Only needed for duplicate DXGI display names. Do not import torch at startup.
+    import torch
+    return [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())]
 
 
 class ComputeDialog(QDialog):
@@ -67,9 +94,11 @@ class ComputeDialog(QDialog):
         super().__init__(parent)
         self.root, self.data_dir = Path(root), Path(data_dir)
         self.restart_requested = False
-        self._initial = compute_backend.load_preference(self.data_dir)
         self._adapters = compute_backend.enumerate_adapters() if adapters is None else list(adapters)
-        self._dml_available = compute_backend.dml_runtime_available(self.root)
+        self._initial = compute_backend.load_effective_preference(self.data_dir, self._adapters)
+        self._invalid_auto = compute_backend.invalid_auto_gpu(self.data_dir)
+        self._winml_available = compute_backend.winml_available(self.root)
+        self._cuda_choices = None
         self.setWindowTitle('デバイス設定（ベータ）')
         self.setObjectName('ModelPresetDialog')
         self.setStyleSheet(ModelPresetDialog._style_sheet(self) + '''
@@ -79,6 +108,9 @@ class ComputeDialog(QDialog):
             QComboBox QAbstractItemView { background: white; color: #202C3E; selection-background-color: #304565; selection-color: white; padding: 6px; border: 1px solid #DFE4EC; }
             QComboBox QAbstractItemView::item { min-height: 30px; }
             QLabel#SettingsHint { color: #63738B; font-size: 12px; }
+            QPushButton#DialogOutlined:disabled, QPushButton#DialogPrimary:disabled {
+                background: #F7F8FA; color: #63738B; border-color: #DFE4EC;
+            }
         ''')
         self.setMinimumSize(520, 330)
         layout = QVBoxLayout(self)
@@ -97,17 +129,17 @@ class ComputeDialog(QDialog):
         options.addLayout(form)
 
         self.mode_combo = combo_box([tr(text) for _, text in MODE_LABELS], expand=True)
-        self.mode_combo.setToolTip('自動では NVIDIA GPU があれば CUDA、対応ランタイムとGPUがあれば DirectML、それ以外は CPU を使います。')
-        if not self._dml_available:
-            item = self.mode_combo.model().item(self._mode_index(compute_backend.DIRECTML))
-            item.setEnabled(False)
+        enabled = self._winml_available and bool(
+            compute_backend.selectable_adapters(self._adapters, compute_backend.WINDOWS_ML))
+        self.mode_combo.model().item(self._mode_index(compute_backend.WINDOWS_ML)).setEnabled(enabled)
+        self.mode_combo.setToolTip(AUTO_HINT)
         self.mode_combo.setCurrentIndex(self._mode_index(self._initial.mode))
         self.mode_label = QLabel('処理方式')
         self.mode_label.setBuddy(self.mode_combo)
         form.addRow(self.mode_label, self.mode_combo)
 
         self.gpu_combo = combo_box(expand=True)
-        self.gpu_combo.setToolTip('複数のGPUがある場合に、使用するGPUを選びます。自動では専用メモリの多いGPUを優先します。')
+        self.gpu_combo.setToolTip('複数のGPUがある場合に、使用するGPUを選びます。CUDAの自動選択では、対応する最初のGPUを使います。')
         self.gpu_label = QLabel('使用するGPU')
         self.gpu_label.setBuddy(self.gpu_combo)
         form.addRow(self.gpu_label, self.gpu_combo)
@@ -125,6 +157,13 @@ class ComputeDialog(QDialog):
         self.fp32_hint = settings_detail_hint(fp32_help)
         options.addWidget(self.fp32_hint)
 
+        self.dpdfnet_cuda_check = checkbox('AI入力ノイズ除去にCUDAを使用', self._initial.dpdfnet_cuda)
+        denoise_help = 'リアルタイム変換とファイル変換に適用されます。CUDAが使えない場合はCPUを使用します。'
+        self.dpdfnet_cuda_check.setToolTip(denoise_help)
+        self.dpdfnet_cuda_hint = settings_detail_hint(denoise_help)
+        options.addWidget(self.dpdfnet_cuda_check)
+        options.addWidget(self.dpdfnet_cuda_hint)
+
         self.hint = QLabel('')
         self.hint.setObjectName('SettingsHint')
         self.hint.setWordWrap(True)
@@ -136,9 +175,9 @@ class ComputeDialog(QDialog):
         layout.addStretch(1)
         actions = QHBoxLayout()
         actions.addStretch(1)
-        save = button('保存', 'DialogPrimary', fixed_width=92)
-        save.clicked.connect(self.accept)
-        actions.addWidget(save)
+        self.save_button = button('保存', 'DialogPrimary', fixed_width=92)
+        self.save_button.clicked.connect(self.accept)
+        actions.addWidget(self.save_button)
         cancel = button('キャンセル', 'DialogOutlined', fixed_width=92)
         cancel.setToolTip('この編集を破棄して閉じます。')
         cancel.clicked.connect(self.reject)
@@ -146,11 +185,11 @@ class ComputeDialog(QDialog):
         layout.addLayout(actions)
         retranslate_tree(self)
         self.mode_combo.currentIndexChanged.connect(self._mode_changed)
-        self._fill_gpus(self._initial.gpu)
+        self.gpu_combo.currentIndexChanged.connect(self._sync)
+        self._fill_gpus(self._initial.gpu, restoring=True)
         self._sync()
 
-    @staticmethod
-    def _mode_index(mode):
+    def _mode_index(self, mode):
         return [key for key, _ in MODE_LABELS].index(mode)
 
     def _mode(self):
@@ -158,58 +197,128 @@ class ComputeDialog(QDialog):
 
     def _backend(self):
         """The backend the staged mode would run on this machine."""
-        return compute_backend.resolve_backend(self._mode(), self._adapters, self._dml_available)
+        if self._mode() == compute_backend.AUTO and self.gpu_combo.currentData():
+            pinned = compute_backend.auto_gpu_backend(self.gpu_combo.currentData(), self._adapters)
+            if pinned:
+                return pinned
+        return compute_backend.resolve_backend(self._mode(), self._adapters, self._winml_available)
 
-    def _fill_gpus(self, selected=None):
+    def _gpu_choices(self):
+        mode = self._mode()
+        if mode == compute_backend.WINDOWS_ML:
+            return compute_backend.selectable_adapters(self._adapters, mode) if self._winml_available else []
+        if mode == compute_backend.CPU:
+            return []
+        if self._cuda_choices is None:
+            choices = compute_backend.selectable_adapters(self._adapters, compute_backend.CUDA)
+            # A virtual display can duplicate a physical GPU in DXGI. Retain
+            # same-name CUDA devices only when CUDA can also see them.
+            if any(item["ordinal"] for _, item in choices):
+                try:
+                    names = _cuda_names()
+                except (ImportError, OSError, RuntimeError, AssertionError):
+                    names = []
+                choices = [(label, item) for label, item in choices
+                           if compute_backend.match_device(names, item) is not None]
+            self._cuda_choices = choices
+        if mode == compute_backend.CUDA or not self._winml_available:
+            return self._cuda_choices
+        choices = compute_backend.selectable_adapters(self._adapters, compute_backend.AUTO)
+        return self._cuda_choices + [(label, gpu) for label, gpu in choices
+                                     if compute_backend.auto_gpu_backend(gpu, self._adapters) == compute_backend.WINDOWS_ML]
+
+    def _fill_gpus(self, selected=None, *, restoring=False):
         self.gpu_combo.blockSignals(True)
         self.gpu_combo.clear()
-        self.gpu_combo.addItem(tr('自動'), None)
-        for text, gpu in compute_backend.selectable_adapters(self._adapters, self._backend()):
+        # A migrated device preference with no GPU must remain unpinned when
+        # the dialog is merely opened and accepted. New explicit choices pick a GPU.
+        if self._mode() != compute_backend.WINDOWS_ML:
+            self.gpu_combo.addItem(tr('自動'), None)
+        elif restoring and selected is None:
+            self.gpu_combo.addItem(tr('使用不可' if os.environ.get(compute_backend.ENV_BLOCKED) else '自動'), None)
+            self.gpu_combo.model().item(0).setEnabled(False)
+        choices = self._gpu_choices()
+        for text, gpu in choices:
             self.gpu_combo.addItem(text, gpu)
             if selected == gpu:
                 self.gpu_combo.setCurrentIndex(self.gpu_combo.count() - 1)
-        if selected and self.gpu_combo.currentIndex() == 0:
-            # Preserve a disconnected saved GPU on unrelated edits.
-            self.gpu_combo.addItem(tr('使用不可') + ': ' + selected['name'], selected)
+        if (restoring and self._invalid_auto) or (selected and selected not in [gpu for _, gpu in choices]):
+            # A malformed preference and an explicit reset to Auto both decode
+            # to gpu=None. Keep their rows distinct until the user confirms.
+            unavailable = tr('使用不可')
+            if selected:
+                unavailable += ': ' + selected['name']
+            self.gpu_combo.addItem(unavailable, selected)
             index = self.gpu_combo.count() - 1
             self.gpu_combo.model().item(index).setEnabled(False)
             self.gpu_combo.setCurrentIndex(index)
         self.gpu_combo.blockSignals(False)
 
     def _mode_changed(self, *args):
-        # A GPU the new mode cannot use falls back to 自動 instead of staying
-        # selected as a disabled "使用不可" entry (that preservation is for a
-        # disconnected saved GPU on unrelated edits, not for a mode switch).
+        # Retain only GPUs the new mode can use on an explicit mode switch.
         selected = self.gpu_combo.currentData()
-        usable = [gpu for _, gpu in compute_backend.selectable_adapters(self._adapters, self._backend())]
+        usable = [gpu for _, gpu in self._gpu_choices()]
         self._fill_gpus(selected if selected in usable else None)
         self._sync()
+
+    def _winml_vendor(self):
+        if not self._winml_available or self._backend() != compute_backend.WINDOWS_ML:
+            return None
+        gpu = self.gpu_combo.currentData()
+        if gpu is None:
+            if self.gpu_combo.currentIndex() != 0:
+                return None
+            if (self._initial.gpu is None and compute_backend.active_backend() == compute_backend.WINDOWS_ML
+                    and not os.environ.get(compute_backend.ENV_WINML_PROBE)):
+                gpu = compute_backend.request_from_environment().gpu
+            else:
+                # The highest-VRAM GPU may not be accepted by its provider.
+                if len(compute_backend._winml_candidates(self._adapters)) > 1:
+                    return None
+                gpu = compute_backend._default_gpu(self._adapters)
+        return compute_backend.winml_vendor(gpu, self._adapters)
 
     def _sync(self):
         backend = self._backend()
         choosable = self.gpu_combo.count() > 1
+        # With no connected hardware, Auto can still have a saved GPU to clear.
+        show_gpu = backend != compute_backend.CPU or (self._mode() == compute_backend.AUTO and choosable)
         for control in (self.gpu_label, self.gpu_combo):
-            control.setVisible(backend != compute_backend.CPU)
+            control.setVisible(show_gpu)
             control.setEnabled(choosable)
-        # FP16 exists only on CUDA; hide the option where it cannot apply.
-        for control in (self.fp32_label, self.fp32_check, self.fp32_hint):
+        # Keep both preferences while switching to a backend where they cannot apply.
+        for control in (self.fp32_label, self.fp32_check, self.fp32_hint,
+                        self.dpdfnet_cuda_check, self.dpdfnet_cuda_hint):
             control.setVisible(backend == compute_backend.CUDA)
-        if not self._dml_available:
-            self.hint.setText(tr('DirectML用ランタイムがインストールされていないため、DirectMLは選択できません。'))
-        elif backend == compute_backend.DIRECTML:
-            self.hint.setText(tr('DirectMLはベータ機能です。一部の機能は使用できず、表示されません。変更は再起動後に適用されます。'))
+        if backend == compute_backend.WINDOWS_ML:
+            provider = PROVIDER_NAMES.get(self._winml_vendor())
+            if (provider is None and self._winml_available and self.gpu_combo.currentIndex() == 0
+                    and self.gpu_combo.currentData() is None):
+                provider = BACKEND_NAMES[backend]
+            self.hint.setText(provider + ' · ' + tr(WINML_HINT) if provider else tr(WINML_RECOVERY))
         else:
             self.hint.setText(tr('変更は再起動後に適用されます。'))
 
     def value(self):
-        backend = self._backend()
-        gpu = self.gpu_combo.currentData() if backend != compute_backend.CPU else None
-        return compute_backend.Preference(self._mode(), gpu, self.fp32_check.isChecked())
+        # Auto can currently resolve to CPU while a saved GPU is disconnected.
+        gpu = self.gpu_combo.currentData() if self._mode() != compute_backend.CPU else None
+        return compute_backend.Preference(self._mode(), gpu, self.fp32_check.isChecked(),
+                                          self.dpdfnet_cuda_check.isChecked())
 
     def accept(self):
+        if not self.save_button.isEnabled():
+            return
         chosen = self.value()
-        if chosen == self._initial:
+        reset_auto = self._invalid_auto and chosen.mode == compute_backend.AUTO and chosen.gpu is None
+        if chosen == self._initial and not (reset_auto and self.gpu_combo.currentIndex() == 0):
             super().accept()
+            return
+        if reset_auto and self.gpu_combo.currentIndex() != 0:
+            self.error_label.setText(tr(compute_backend.UNAVAILABLE))
+            return
+        if chosen.mode == compute_backend.WINDOWS_ML and (
+                not self._winml_available or chosen.gpu not in [gpu for _, gpu in self._gpu_choices()]):
+            self.error_label.setText(tr(compute_backend.UNAVAILABLE))
             return
         confirm = AppMessageDialog(RESTART_TITLE, RESTART_MESSAGE, self, confirm=True)
         accepted = confirm.exec() == QDialog.Accepted

@@ -29,7 +29,7 @@ $iscc = if ($env:INNO_ISCC) { $env:INNO_ISCC } else { (Get-Command 'ISCC.exe' -E
 if (!(Test-Path -LiteralPath $iscc -PathType Leaf)) { throw 'Set INNO_ISCC to the Inno Setup compiler path.' }
 & $iscc "/DPayload=$payload" "/DOutput=$probe\out" "/DUninstallUI=$scratch\uninstall-wizard-build\Uninstall.exe" "$probe\probe.iss" *> "$root\records\setup-engine-test-build.log"
 if($LASTEXITCODE -ne 0){Get-Content "$root\records\setup-engine-test-build.log" -Tail 30;throw 'Test engine compilation failed'}
-$engine=Join-Path $probe 'out\Blackwhale-RVCv2-Client-3.1.3-Setup.exe'
+$engine=Join-Path $probe 'out\Blackwhale-RVCv2-Client-4.0-Setup.exe'
 $dest=Join-Path $probe 'installed'
 $null=New-Item -ItemType Directory -Force -Path "$dest\configs"
 [IO.File]::WriteAllText("$dest\.env",'existing environment')

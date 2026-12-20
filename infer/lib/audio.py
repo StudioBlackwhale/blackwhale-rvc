@@ -1,4 +1,4 @@
-import platform, os, sys
+import platform, os
 import ffmpeg
 import numpy as np
 import av
@@ -19,31 +19,38 @@ _FORCE_CPU_AUDIO = os.environ.get("RVC_AUDIO_FORCE_CPU", "0") == "1"
 
 def _select_audio_runtime():
     """Select the CUDA device/precision without instantiating global Config."""
-    try:
-        from configs.config import Config
+    from configs import compute_backend
 
-        active_config = getattr(Config, "instance", None)
+    # The ONNX GPU path keeps waveform preprocessing on CPU even on a CUDA host.
+    request = compute_backend.request_from_environment()
+    if request.backend in (compute_backend.CPU, compute_backend.WINDOWS_ML):
+        return _TORCH.device("cpu"), _TORCH.float32
+    try:
+        compute_backend.ensure_available()
+        from configs.config import Config, cuda_memory_gib, requested_cuda_index, should_force_fp32
+
+        active_config = Config.instance
         if active_config is not None:
             device = _TORCH.device(active_config.device)
             dtype = _TORCH.float16 if active_config.is_half else _TORCH.float32
             return device, dtype
-    except Exception:
-        pass
 
-    if "--dml" in sys.argv or not _TORCH.cuda.is_available():
-        return _TORCH.device("cpu"), _TORCH.float32
+        if not _TORCH.cuda.is_available():
+            return _TORCH.device("cpu"), _TORCH.float32
 
-    try:
-        index = _TORCH.cuda.current_device()
+        # Config may not exist yet. Respect the launcher choice without switching
+        # devices here. Standalone tools can still select their own current device.
+        if request.backend == compute_backend.CUDA or request.gpu:
+            index = requested_cuda_index(request, _TORCH.cuda)
+            if index is None:
+                return _TORCH.device("cpu"), _TORCH.float32
+        else:
+            index = _TORCH.cuda.current_device()
         device = _TORCH.device("cuda", index)
-        name = _TORCH.cuda.get_device_name(index).upper()
-        major, _minor = _TORCH.cuda.get_device_capability(index)
-        memory_gib = _TORCH.cuda.get_device_properties(index).total_memory / (1024**3)
-        force_fp32 = (
-            major < 7
-            or memory_gib <= 4
-            or ("16" in name and "V100" not in name)
-            or any(token in name for token in ("P40", "P10", "1060", "1070", "1080"))
+        force_fp32 = request.force_fp32 or should_force_fp32(
+            _TORCH.cuda.get_device_name(index),
+            _TORCH.cuda.get_device_capability(index),
+            cuda_memory_gib(_TORCH.cuda.get_device_properties(index).total_memory),
         )
         probe = _TORCH.ones(1, device=device, dtype=_TORCH.float32)
         _ = (probe + 1).sum()
@@ -54,7 +61,7 @@ def _select_audio_runtime():
 
 # Select the accelerated loader once, when this module is imported.  The CUDA
 # device and dtype come from the project's shared automatic selection rules.
-# CPU and DirectML keep the original FFmpeg path.  Import failures (including
+# CPU and ONNX GPU keep the original FFmpeg path.  Import failures (including
 # missing torchaudio DLLs) also leave FFmpeg selected.
 if not _FORCE_CPU_AUDIO:
     try:

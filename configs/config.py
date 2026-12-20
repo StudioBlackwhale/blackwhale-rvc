@@ -1,5 +1,6 @@
 import argparse
 import os
+import re
 import sys
 import json
 from pathlib import Path
@@ -33,6 +34,30 @@ version_config_list = [
 ]
 
 
+def cuda_memory_gib(total_memory: int) -> int:
+    """Use the engine's VRAM estimate for precision and chunk sizes."""
+    return int(total_memory / (1024 ** 3) + 0.4)
+
+
+def should_force_fp32(gpu_name: str, capability: tuple, gpu_mem: int) -> bool:
+    """Automatic compatibility rules shared with the standalone waveform loader."""
+    if capability[0] < 7 or (gpu_mem is not None and gpu_mem <= 4):
+        return True
+    # A memory suffix such as "RTX 4060 Ti 16GB" is not a GTX 16-series model.
+    return re.search(r"\bGTX\s*16\d{2}(?!\d)", gpu_name or "", re.IGNORECASE) is not None
+
+
+def requested_cuda_index(request, cuda):
+    """Resolve the startup selection without changing the current CUDA device."""
+    if request.gpu:
+        names = [cuda.get_device_name(i) for i in range(cuda.device_count())]
+        return compute_backend.match_device(names, request.gpu)
+    if request.backend == compute_backend.CUDA and cuda.device_count() > 1:
+        # Keep the engine's first-device diagnostic when no architecture qualifies.
+        return compute_backend.first_compatible_cuda(cuda) or 0
+    return 0
+
+
 def singleton_variable(func):
     def wrapper(*args, **kwargs):
         if not wrapper.instance:
@@ -60,30 +85,18 @@ class Config:
             self.iscolab,
             self.noparallel,
             self.noautoopen,
-            self.dml,
         ) = self.arg_parse()
         # [BETA] Backend, GPU and precision chosen at startup (configs/compute_backend.py).
         # Nothing published means the behaviour before that feature.
         self.compute = compute_backend.request_from_environment()
-        if self.compute.backend == compute_backend.DIRECTML and not self.dml:
-            try:
-                import torch_directml  # noqa: F401  pylint: disable=import-outside-toplevel,unused-import
-                self.dml = True
-            except ImportError as exc:
-                compute_backend.fail_compute(str(exc))
         self.instead = ""
         self.preprocess_per = 3.7
         try:
             self.x_pad, self.x_query, self.x_center, self.x_max = self.device_config()
-            if self.compute.backend == compute_backend.DIRECTML:
-                # Fail before loading a voice model; device() alone does not verify execution.
-                probe = torch.ones(4, device=self.device, dtype=torch.float32)
-                if float((probe * 2).sum().cpu()) != 8.0:
-                    raise RuntimeError("DirectML device smoke test failed")
         except compute_backend.ComputeUnavailableError:
             raise
         except Exception as exc:
-            if self.compute.backend in (compute_backend.CUDA, compute_backend.DIRECTML):
+            if self.compute.backend == compute_backend.CUDA:
                 compute_backend.fail_compute(str(exc))
             raise
         self.cuda_graph = configure_cuda_graph(self.device)
@@ -122,11 +135,6 @@ class Config:
             action="store_true",
             help="Do not open in browser automatically",
         )
-        parser.add_argument(
-            "--dml",
-            action="store_true",
-            help="torch_dml",
-        )
         cmd_opts = parser.parse_args()
 
         cmd_opts.port = cmd_opts.port if 0 <= cmd_opts.port <= 65535 else 7865
@@ -137,7 +145,6 @@ class Config:
             cmd_opts.colab,
             cmd_opts.noparallel,
             cmd_opts.noautoopen,
-            cmd_opts.dml,
         )
 
     # has_mps is only available in nightly pytorch (for now) and MasOS 12.3+.
@@ -178,6 +185,8 @@ class Config:
         major, minor = torch.cuda.get_device_capability(device_index)
         return f"sm_{major}{minor}"
 
+    cuda_arch_supported = staticmethod(compute_backend.cuda_arch_supported)
+
     @staticmethod
     def cuda_device_smoke_test(device: str) -> tuple:
         try:
@@ -185,68 +194,43 @@ class Config:
             y = (x * 2).sum()
             if str(device).startswith("cuda"):
                 torch.cuda.synchronize(device)
-            return True, float(y.item())
+            value = float(y.item())
+            if value != 16.0:
+                return False, "CUDA kernel returned %r instead of 16.0" % value
+            return True, value
         except Exception as exc:
             return False, str(exc)
 
-    @staticmethod
-    def should_force_fp32(gpu_name: str, capability: tuple, gpu_mem: int) -> bool:
-        name = (gpu_name or "").upper()
-        major, minor = capability
-        if major < 7:
-            return True
-        if (
-            ("16" in name and "V100" not in name)
-            or "P40" in name
-            or "P10" in name
-            or "1060" in name
-            or "1070" in name
-            or "1080" in name
-        ):
-            return True
-        if gpu_mem is not None and gpu_mem <= 4:
-            return True
-        return False
+    should_force_fp32 = staticmethod(should_force_fp32)
 
     def cuda_device_index(self) -> int:
-        """The CUDA device chosen in the settings, or 0 (CUDA's own first device)."""
-        if not self.compute.gpu:
-            return 0
-        names = [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())]
-        index = compute_backend.match_device(names, self.compute.gpu)
+        index = requested_cuda_index(self.compute, torch.cuda)
         if index is None:
             compute_backend.fail_compute("Selected CUDA GPU is unavailable: " + self.compute.gpu.get("name", ""))
         return index
 
-    def directml_device_index(self, torch_directml) -> int:
-        """The chosen adapter, else the one with the most dedicated memory (discrete first)."""
-        try:
-            names = [torch_directml.device_name(i) for i in range(torch_directml.device_count())]
-        except Exception:  # pylint: disable=broad-exception-caught
-            names = []
-        index = compute_backend.match_device(names, self.compute.gpu)
-        if self.compute.gpu and index is None:
-            compute_backend.fail_compute("Selected DirectML GPU is unavailable: " + self.compute.gpu.get("name", ""))
-        adapters = compute_backend.enumerate_adapters()
-        if index is None:
-            index = compute_backend.prefer_discrete(names, adapters)
-        if index is None:
-            index = torch_directml.default_device()
-        self.gpu_name = names[index].split("\0", 1)[0] if index < len(names) else None
-        os.environ[compute_backend.ENV_DML_ORT_DEVICE] = str(
-            compute_backend.directml_onnx_index(names, index, adapters))
-        logger.info("DirectML device %s: %s", index, self.gpu_name)
-        return index
-
     def device_config(self) -> tuple:
-        use_cuda = self.compute.backend not in (compute_backend.CPU, compute_backend.DIRECTML)
+        if self.compute.backend == compute_backend.WINDOWS_ML:
+            # Torch only hosts preprocessing. HuBERT, pitch and the synthesizer
+            # run in ONNX Runtime sessions on the selected adapter.
+            index = compute_backend.winml_device_id()
+            self.compute = compute_backend.request_from_environment()
+            self.device = self.instead = "cpu"
+            self.gpu_name = self.compute.gpu["name"]
+            self.is_half = self.use_jit = False
+            self.use_fp32_config()
+            self.n_cpu = self.n_cpu or cpu_count()
+            os.environ[compute_backend.ENV_ACTUAL] = compute_backend.WINDOWS_ML
+            logger.info("ONNX GPU on DXGI adapter %d (%s) with CPU FP32 preprocessing", index, self.gpu_name)
+            return 1, 6, 38, 41
+        use_cuda = self.compute.backend in (None, compute_backend.CUDA)
         if use_cuda and torch.cuda.is_available():
             chosen = self.cuda_device_index()
-            if chosen:
-                # Every later "current device" lookup (audio.py, cuda_graph.py) follows this.
-                self.device = "cuda:%d" % chosen
+            # Keep implicit current-device consumers (audio, CUDA Graph) on the same adapter.
+            self.device = "cuda:%d" % chosen
+            if torch.cuda.current_device() != chosen:
                 torch.cuda.set_device(chosen)
-            if self.has_xpu():
+            if not self.compute.backend and self.has_xpu():
                 self.device = self.instead = "xpu:0"
                 self.is_half = True
             i_device = int(self.device.split(":")[-1])
@@ -254,14 +238,13 @@ class Config:
             capability = torch.cuda.get_device_capability(i_device)
             capability_token = self.cuda_capability_token(i_device)
             arch_list = self.cuda_arch_list()
-            self.gpu_mem = int(
-                torch.cuda.get_device_properties(i_device).total_memory
-                / 1024
-                / 1024
-                / 1024
-                + 0.4
-            )
-            ok, detail = self.cuda_device_smoke_test(self.device)
+            self.gpu_mem = cuda_memory_gib(torch.cuda.get_device_properties(i_device).total_memory)
+            if not self.cuda_arch_supported(capability, arch_list):
+                ok = False
+                detail = "No compatible CUDA architecture for %s (%s), build: %s" % (
+                    self.gpu_name, capability_token, ",".join(arch_list))
+            else:
+                ok, detail = self.cuda_device_smoke_test(self.device)
             if not ok:
                 if self.compute.backend == compute_backend.CUDA:
                     compute_backend.fail_compute(str(detail))
@@ -293,7 +276,7 @@ class Config:
                 )
             if self.gpu_mem is not None and self.gpu_mem <= 4:
                 self.preprocess_per = 3.0
-        elif use_cuda and self.has_mps():
+        elif use_cuda and not self.compute.backend and self.has_mps():
             logger.info("No supported Nvidia GPU found")
             self.device = self.instead = "mps"
             self.is_half = False
@@ -332,17 +315,10 @@ class Config:
             x_query = 5
             x_center = 30
             x_max = 32
-        if self.dml:
-            logger.info("Use DirectML instead")
-            import torch_directml
-
-            self.device = torch_directml.device(self.directml_device_index(torch_directml))
-            self.is_half = False
-        elif self.instead:
+        if self.instead:
             logger.info(f"Use {self.instead} instead")
         if self.compute.backend:
-            os.environ[compute_backend.ENV_ACTUAL] = (
-                compute_backend.DIRECTML if self.dml else str(self.device).split(":")[0])
+            os.environ[compute_backend.ENV_ACTUAL] = str(self.device).split(":")[0]
         logger.info(
             "Half-precision floating-point: %s, device: %s"
             % (self.is_half, self.device)

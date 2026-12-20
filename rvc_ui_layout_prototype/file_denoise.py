@@ -23,7 +23,8 @@ def _check_audio(audio):
     return value
 
 
-def denoise_input(audio, sample_rate, model_path, check=lambda: None, factory=None):
+def denoise_input(audio, sample_rate, model_path, check=lambda: None, factory=None, *,
+                  cuda_device=None, on_fallback=None):
     """Exactly len(audio) samples, fresh history, no startup lag or lost tail."""
     from tools.dpdfnet_stream import create_dpdfnet_input_enhancer, DPDFNET_MODEL_SHA256
     audio = _check_audio(audio)
@@ -32,7 +33,7 @@ def denoise_input(audio, sample_rate, model_path, check=lambda: None, factory=No
     enhancer = (factory or create_dpdfnet_input_enhancer)(
         sample_rate=sample_rate, max_callback_frames=block,
         model_path=Path(model_path), expected_sha256=DPDFNET_MODEL_SHA256,
-        wet_mix=1.0, enabled=True)
+        wet_mix=1.0, enabled=True, cuda_device=cuda_device)
     try:
         if enhancer is None or not enhancer.is_ready:
             raise RuntimeError(getattr(enhancer, 'last_error', None) or 'DPDFNet unavailable')
@@ -48,6 +49,11 @@ def denoise_input(audio, sample_rate, model_path, check=lambda: None, factory=No
             wet = enhancer.process_exact(chunk)
             if not enhancer.is_ready:
                 raise RuntimeError(enhancer.last_error or 'DPDFNet bypassed')
+            if cuda_device and on_fallback:
+                warning = enhancer.take_backend_warning()
+                if warning:
+                    on_fallback(warning)
+                    on_fallback = None
             wet = _check_audio(wet)
             if len(wet) != block:
                 raise RuntimeError('DPDFNet returned the wrong sample count')

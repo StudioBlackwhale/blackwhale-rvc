@@ -1,10 +1,15 @@
-# Blackwhale RVCv2 Client 3.1.3
+# Blackwhale RVCv2 Client 4.0 · development
 
-A Windows desktop client for real-time voice conversion and batch conversion of audio files with RVC models. The installer includes CUDA and DirectML (beta).
+This branch contains the Windows x64 client for real-time and batch RVC conversion, offline Text to RVC, and the 3.1.3 upgrade code. The installer linked below is the previous 3.1.3 release. It does not contain these changes.
 
 [**Download 3.1.3 for Windows**](https://huggingface.co/StudioBlackwhale/Blackwhale_RVCv2_Client/resolve/main/Blackwhale-RVCv2-Client-3.1.3-Setup.exe?download=true) · [All downloads and checksums](https://huggingface.co/StudioBlackwhale/Blackwhale_RVCv2_Client) · [License](LICENSE) · [Third-party notices](COPYRIGHT-NOTICE.txt)
 
-3.1.3 publishes the client source and updates the license shown in the installer and the app. The audio engine is unchanged from 3.1.2. The Windows installer is self-signed by Studio Blackwhale.
+## Changes in 4.0
+
+- The client uses one Python 3.14 runtime. NVIDIA uses PyTorch CUDA. The beta AMD MIGraphX and Intel OpenVINO backends use ONNX Runtime for RVC v2 pitch models with RMVPE. CPU conversion remains available.
+- Input noise reduction uses DPDFNet on the CPU by default. With CUDA selected, you can opt into GPU processing using the same weights.
+- Chatterbox Multilingual can run in the shared runtime. Development builds can also use external speech engines.
+- The Windows upgrade code checks the installed 3.1.3 files and keeps user data separate from obsolete program files.
 
 ## Source guide
 
@@ -17,7 +22,7 @@ A Windows desktop client for real-time voice conversion and batch conversion of 
 
 ### Running from source
 
-1. Use Windows x64 with a dedicated Python 3.9 environment. [environment-observed.txt](environment-observed.txt) lists the packages observed in the CUDA environment. Some builds are platform-specific. The [DirectML package list](packaging/requirements-dml.txt) describes the differences for a second environment with a different PyTorch version. Keep the two environments separate.
+1. Prepare a Windows x64 Python 3.14.11 environment. See the [runtime guide](packaging/runtime-314.md), [observed versions](environment-observed.txt), [base lock](packaging/runtime-314.lock) and [Chatterbox lock](packaging/runtime-314-chatterbox.lock). Pick one lock. The locks include build-specific packages. Reproducing the packaged runtime requires separately prepared wheels and native components. The integrated lock uses custom Chatterbox and s3tokenizer wheels. These wheels and the native GPU plugin archive are outside this repository.
 2. Before launching the client, create a local `rvc-build.json` at the repository root so the development client uses separate settings. Replace the example paths with two absolute, non-overlapping folders outside the checkout.
 3. Supply the inference weights and voice models for your intended workflow under their respective terms. From the repository root, run `python rvc_ui_layout_prototype/app.py`.
 
@@ -40,9 +45,13 @@ The development client can synthesize text locally and convert the speech with t
 
 Language detection runs per sentence. Override it for ambiguous text. Each RVC model uses its saved text conversion settings, then file conversion settings, then real-time settings in order of availability.
 
+#### Shared Chatterbox runtime
+
+For the integrated configuration, place the prepared Python environment under `runtime/` and the [listed Chatterbox files](packaging/chatterbox-weights.json) under `assets/chatterbox/`. The worker uses `runtime/python.exe`. The [runtime guide](packaging/runtime-314.md) describes the offline dependencies. The external settings below are optional for this configuration.
+
 #### Local engine setup
 
-Prepare the engines you plan to use separately. The client launches a local Python process for each synthesis job. The repository omits engine environments, dictionaries, model weights and caches. Add a `tts_runtime` object alongside `data_root` and `cache_root` in your local `rvc-build.json`. Replace these example paths with absolute paths to the runtime root and unpacked model directories.
+For external development engines, prepare a separate environment for each engine. The client launches a local Python process for each synthesis job. The repository omits engine environments, dictionaries, model weights and caches. Add a `tts_runtime` object alongside `data_root` and `cache_root` in your local `rvc-build.json`. Replace these example paths with absolute paths to the runtime root and unpacked model directories.
 
 ```json
 {
@@ -61,7 +70,7 @@ Prepare the engines you plan to use separately. The client launches a local Pyth
 }
 ```
 
-The tested Windows setup uses Python 3.11 for the TTS environments. Under `tts_runtime.root`, each environment must provide `Scripts/python.exe`. Both Qwen variants share the same environment.
+The external TTS environments described here use Python 3.11. Under `tts_runtime.root`, each environment must provide `Scripts/python.exe`. Both Qwen variants share the same environment.
 
 | Folder | Local requirements |
 | --- | --- |
@@ -80,7 +89,7 @@ With the client dependencies installed, run a focused UI test in PowerShell from
 python tools/run_isolated_tests.py --root . --scratch "$env:TEMP/rvc-test" --pattern test_info_terms.py --report "$env:TEMP/rvc-test/info.json"
 ```
 
-The source snapshot omits Windows runtime bundles, model weights, sample artwork, Studio Blackwhale branding, local signing configuration and private measurement fixtures. The sample manifest lists expected files only. Some tests require these external assets. Building the branded Windows installer also requires a staged runtime, installer resources, signing setup and Inno Setup. Use the Windows download above for a ready-to-run installation.
+The repository omits model weights, runtime binaries, private measurement fixtures, sample artwork, branding and signing material. Some tests require external assets. The packaging scripts document the release process. Run `build_package.ps1` only in a prepared release workspace with `source/`, `records/`, `release/` and `vendor/` directories. Building the branded installer also requires a staged release workspace, build records, separately supplied vendor resources, the previous release manifest and Inno Setup.
 
 ## Licensing
 
@@ -88,8 +97,10 @@ Studio Blackwhale's original code is available under the [MIT License](LICENSE).
 
 ## 한국어 안내
 
-개발판의 **Text to RVC**는 MeloTTS, Qwen3-TTS, Chatterbox로 음성을 합성한 뒤 선택한 RVC 모델로 변환합니다. Chatterbox에서는 참조 음성을 녹음하거나 파일로 불러와 프리셋으로 저장할 수 있습니다. [엔진별 설정 방법](#local-engine-setup)을 참고하세요. 이 기능은 3.1.3 설치판에 포함되지 않습니다.
+이 브랜치는 **4.0 개발판 소스**입니다. 위의 Windows 다운로드 링크는 기존 3.1.3 설치 파일입니다.
 
-[Windows용 3.1.3 설치 파일](https://huggingface.co/StudioBlackwhale/Blackwhale_RVCv2_Client/resolve/main/Blackwhale-RVCv2-Client-3.1.3-Setup.exe?download=true)에는 CUDA와 DirectML(베타) 실행 환경이 함께 들어 있습니다. 실시간 음성 변환과 여러 오디오 파일의 일괄 변환을 지원합니다.
+4.0은 Python 3.14 환경을 공유합니다. NVIDIA는 CUDA를 사용하고 AMD와 Intel은 각각 MIGraphX와 OpenVINO를 사용합니다. AMD와 Intel은 베타이며 피치가 있는 RVC v2 모델과 RMVPE 조합을 지원합니다. 입력 잡음 제거는 기본적으로 CPU에서 실행하며 CUDA 사용자는 GPU 처리를 선택할 수 있습니다.
 
-3.1.3에서 소스 코드를 공개하고 설치 프로그램과 앱의 라이선스 안내를 갱신했습니다. 음성 변환 엔진은 3.1.2와 같습니다. Studio Blackwhale이 작성한 코드에는 MIT 라이선스가 적용됩니다. 로고, 캐릭터, 일러스트, 음성 모델과 외부 구성요소는 각자의 조건을 따릅니다. [저작권과 구성요소별 고지](COPYRIGHT-NOTICE.txt)를 확인해 주세요.
+Text to RVC에서는 Chatterbox를 같은 환경에서 실행할 수 있습니다. 개발판의 외부 음성 합성 엔진 설정은 [엔진별 설정 방법](#local-engine-setup)을 참고하세요. 필요한 파일과 빌드 절차는 [통합 런타임 안내](packaging/runtime-314.md)에 정리했습니다. 모델과 런타임 바이너리는 별도로 준비해야 합니다.
+
+Studio Blackwhale이 작성한 코드는 MIT 라이선스를 따릅니다. 로고, 캐릭터, 음성 모델과 외부 구성요소에는 각각 별도 조건이 적용됩니다. [저작권과 구성요소별 고지](COPYRIGHT-NOTICE.txt)를 확인해 주세요.

@@ -82,8 +82,8 @@ class RestartTests(unittest.TestCase):
                 stack.enter_context(patch.object(entry, name))
             stack.enter_context(patch.object(entry, 'PROFILE', SimpleNamespace(development=True)))
             # This suite tests shutdown ordering, not initial runtime selection. Do not
-            # start a real child when running it from runtime-dml on a CUDA host.
-            stack.enter_context(patch.object(entry, 'select_compute_runtime', return_value=(False, False)))
+            # use real hardware or a saved adapter during a lifecycle test.
+            stack.enter_context(patch.object(entry, 'select_compute_runtime', return_value=False))
             application = stack.enter_context(patch.object(entry, 'QApplication')).return_value
             application.exec.side_effect = lambda: events.append('event-loop-ended') or 0
             stack.enter_context(patch.object(entry, 'UI_STATE_PATH')).read_text.return_value = '{}'

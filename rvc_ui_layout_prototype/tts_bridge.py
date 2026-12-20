@@ -1,14 +1,15 @@
-"""Run one offline TTS environment at a time and pass a private WAV to file RVC."""
+"""Run the bundled or development TTS worker and pass a private WAV to file RVC."""
 import json
 import logging
-import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
+from configs import compute_backend
 from file_conversion import FileConversionAborted, FileConversionWorker, FileJob, decode_audio
-from tts_runner import language_runs
+from error_text import GPU_OUT_OF_MEMORY
+from tts_runner import BUNDLE_ERROR, DEVICE_ERROR, GPU_MEMORY_ERROR, language_runs
 
 ROOT = Path(__file__).resolve().parent.parent
 ENGINE_KEYS = ('melo', 'qwen', 'chatterbox', 'qwen17')
@@ -22,9 +23,79 @@ class SynthesisError(Exception):
     pass
 
 
+# The installer includes only these files from the multilingual v3 snapshot.
+# Hash the entire snapshot at build and upgrade time. At startup, checking sizes
+# also catches partial extractions without reading 3 GB per synthesis request.
+CHATTERBOX_WEIGHTS = {
+    'Cangjie5_TC.json': 1920163,
+    'conds.pt': 107374,
+    'grapheme_mtl_merged_expanded_v1.json': 69989,
+    's3gen.pt': 1057165844,
+    't3_mtl23ls_v3.safetensors': 2143989928,
+    've.pt': 5698626,
+    'spacy_ontonotes/features.msgpack': 22685181,
+    'spacy_ontonotes/weights.npz': 37508754,
+}
+# The separate installer owns its own uninstall directory. An incomplete
+# add-on must not send users through a full uninstall of their RVC client.
+ADDON_UNINSTALL = 'Blackwhale-Chatterbox-Uninstall'
+BUNDLE_INCOMPLETE = 'Chatterboxのファイルが不足しているか、読み込めません。アプリを終了し、設定を残して本体をアンインストールしてから、統合版を再インストールしてください。'
+ADDON_INCOMPLETE = 'Chatterboxのファイルが不足しているか、読み込めません。アプリを終了し、本体を残してChatterbox追加パックだけをアンインストールし、再インストールしてください。'
+DEV_INCOMPLETE = '開発版のChatterboxを読み込めません。開発環境のモデルとライブラリを確認してください。'
+DEVICE_UNAVAILABLE = 'TTSで選択したGPUを使用できません。設定で対応するGPUまたはCPUを選択してください。'
+# Check the 18 add-on packages without importing them in the UI process.
+CHATTERBOX_DEPENDENCIES = tuple(name + '/__init__.py' for name in (
+    'catalogue', 'chatterbox', 'conformer', 'deprecated', 'diffusers', 'importlib_metadata',
+    'jaconv', 'lazy_importer', 'omegaconf', 'perth', 'pydub', 'pykakasi', 'pyloudnorm',
+    's3tokenizer', 'spacy_pkuseg', 'srsly', 'wrapt', 'zipp',
+)) + ('chatterbox/mtl_tts.py', 'perth/perth_net/pretrained/implicit/perth_net_250000.pth.tar')
+
+
+def repair_message():
+    from rvc_ui_layout_prototype.app_environment import PROFILE
+    if PROFILE.development:
+        return DEV_INCOMPLETE
+    return ADDON_INCOMPLETE if (ROOT / ADDON_UNINSTALL).is_dir() else BUNDLE_INCOMPLETE
+
+
+def bundled_chatterbox():
+    """Keep the panel available for repair instructions on partial installs."""
+    return ((ROOT / ADDON_UNINSTALL).is_dir() or (ROOT / 'licenses/chatterbox').is_dir() or
+            (ROOT / 'assets/chatterbox').exists() or
+            (ROOT / 'runtime/Lib/site-packages/chatterbox').exists())
+
+
+def _shared_chatterbox():
+    from rvc_ui_layout_prototype.app_environment import PROFILE, LEGACY_DATA_NAME
+    model = ROOT / 'assets/chatterbox'
+    python = ROOT / 'runtime/python.exe'
+    packages = ROOT / 'runtime/Lib/site-packages'
+    try:
+        # A development build can reuse the configured, already downloaded
+        # snapshot. Release builds never need or read development paths.
+        if PROFILE.development and not model.exists():
+            config = json.loads((ROOT / 'rvc-build.json').read_text(encoding='utf-8-sig'))
+            if config.get('channel') != 'development':
+                raise ValueError('Unexpected profile')
+            model = Path(config['tts_runtime']['models']['chatterbox'])
+        if not (python.is_file() and model.is_absolute()
+                and all((packages / name).is_file() and (packages / name).stat().st_size > 0
+                        for name in CHATTERBOX_DEPENDENCIES)
+                and all((model / name).is_file() and (model / name).stat().st_size == size
+                        for name, size in CHATTERBOX_WEIGHTS.items())):
+            raise ValueError('Incomplete offline bundle')
+        base = (PROFILE.cache_root if PROFILE.development else
+                PROFILE.data_directory(Path(tempfile.gettempdir()) / LEGACY_DATA_NAME) / 'cache')
+        return base / 'tts', python, model
+    except (KeyError, AttributeError, ValueError, TypeError, OSError) as problem:
+        raise SynthesisError(repair_message()) from problem
+
+
 def runtime_paths(engine, language="ko"):
     if engine not in ENGINE_KEYS:
         raise SynthesisError(UNAVAILABLE)
+    if engine == 'chatterbox' and bundled_chatterbox():
+        return _shared_chatterbox()
     try:
         config = json.loads((ROOT/'rvc-build.json').read_text(encoding='utf-8-sig'))
         if config.get('channel') != 'development':
@@ -45,7 +116,8 @@ def runtime_paths(engine, language="ko"):
 
 
 def child_environment(root, folder):
-    env = os.environ.copy()
+    # Python is launched directly. Keep the RVC process and its restart state private.
+    env = compute_backend.launch_environment()
     for key in ('PYTHONHOME', 'PYTHONPATH', 'VIRTUAL_ENV', 'PYTHONEXECUTABLE', '__PYVENV_LAUNCHER__'):
         env.pop(key, None)
     cache = root / 'cache'
@@ -57,9 +129,22 @@ def child_environment(root, folder):
     return env
 
 
+def synthesis_device():
+    """Snapshot the host decision. The child resolves its own adapter index."""
+    compute_backend.ensure_available()
+    choice = compute_backend.request_from_environment()
+    actual = compute_backend.actual_backend()
+    cpu_tts = (compute_backend.CPU, compute_backend.WINDOWS_ML)
+    if choice.backend in cpu_tts or actual in cpu_tts:
+        return {'backend': 'cpu'}
+    if choice.backend == compute_backend.CUDA or actual == compute_backend.CUDA:
+        return {'backend': 'cuda', 'gpu': choice.gpu}
+    return {'backend': 'auto'}  # Development scripts without an application startup plan.
+
+
 def synthesize(options, folder, abort, progress=None):
     target = folder/'speech.wav'
-    request = dict(options)
+    request = dict(options, compute=synthesis_device())
     if options['engine'] == 'melo':
         languages = dict.fromkeys(lang for lang, _ in language_runs(options['text'], options['language']))
         if not languages:
@@ -115,6 +200,12 @@ def synthesize(options, folder, abort, progress=None):
                     proc.kill()
     if proc.returncode or not target.is_file() or target.stat().st_size <= 44:
         logger.warning('TTS %s exited with code %s', options['engine'], proc.returncode)
+        if proc.returncode == GPU_MEMORY_ERROR:
+            raise SynthesisError(GPU_OUT_OF_MEMORY)
+        if proc.returncode == DEVICE_ERROR:
+            raise SynthesisError(DEVICE_UNAVAILABLE)
+        if proc.returncode == BUNDLE_ERROR:
+            raise SynthesisError(repair_message() if options['engine'] == 'chatterbox' else UNAVAILABLE)
         raise SynthesisError(FAILED)
     return target
 

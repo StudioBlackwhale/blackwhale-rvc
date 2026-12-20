@@ -3,6 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 import os
+import sys
 import unittest
 from unittest.mock import patch, MagicMock
 
@@ -144,7 +145,7 @@ class CaptionDefaultsTests(unittest.TestCase):
                 spec = importlib.util.spec_from_file_location('title_tokens_test', design_tokens.__file__)
                 tokens = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(tokens)
-            expected = 'Blackwhale RVCv2 Client' + (f' [DEV v{tokens.APP_VERSION}]' if development else '')
+            expected = 'Blackwhale RVCv2 Client' + (f' [DEV v{tokens.APP_VERSION} Py{sys.version_info.major}.{sys.version_info.minor}]' if development else '')
             self.assertEqual(tokens.WINDOW_TITLE, expected)
             self.assertEqual(tokens.REALTIME_TITLE, tokens.FILE_TITLE)
             for language in range(5):

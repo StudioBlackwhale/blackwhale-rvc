@@ -6,19 +6,6 @@ import logging
 _log = logging.getLogger("newrvcv2.realtime")
 
 
-def _auto_convert_settings(sd):
-    # sounddevice >= 0.4.7 exposes the flag directly. Both bundled 0.4.6
-    # runtimes use PortAudio 19.7, which supports it but lacks the keyword.
-    try:
-        return sd.WasapiSettings(auto_convert=True)
-    except TypeError:
-        if getattr(sd, "__version__", "") != "0.4.6" or sd.get_portaudio_version()[0] < 0x130700:
-            return None
-        settings = sd.WasapiSettings()
-        settings._streaminfo.flags |= 1 << 6  # paWinWasapiAutoConvert in pa_win_wasapi.h
-        return settings
-
-
 def check_endpoint(sd, direction, device, channels, samplerate, *, allow_conversion):
     """Return the extra settings used by the successful format probe, or None."""
     check = sd.check_input_settings if direction == "input" else sd.check_output_settings
@@ -37,9 +24,7 @@ def check_endpoint(sd, direction, device, channels, samplerate, *, allow_convers
         mix_rate = int(round(info["default_samplerate"]))
         if "WASAPI" not in host or mix_rate <= 0 or mix_rate == samplerate:
             raise
-        extra = _auto_convert_settings(sd)
-        if extra is None:
-            raise
+        extra = sd.WasapiSettings(auto_convert=True)
     # Outside the except block so a second error cannot inherit the first
     # paInvalidSampleRate as context and trigger an unrelated engine retry.
     check(**args, extra_settings=extra)

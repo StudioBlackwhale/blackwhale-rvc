@@ -117,6 +117,103 @@ class LiveRestoreTests(unittest.TestCase):
                     self.assertEqual(start.call_count, int(enabled))
                     self.assertEqual(preload.call_count, int(not enabled))
 
+    def test_auto_start_does_not_substitute_first_model_after_hiding_selected(self):
+        w = self.window
+        w.program_preferences.update(startup_mode='realtime', auto_start=True, start_last=True)
+        w.hide_model('a')
+        self.assertIsNone(w.selected_preset_id)
+        self.assertTrue(w._save_ui_state())
+        # Neither launch may implicitly remember a fallback selection.
+        for _ in range(2):
+            fresh = self.fixture.create_window()
+            self.assertIsNone(fresh.selected_preset_id)
+            fresh._startup_actions()
+            fresh.backend_controller.start.assert_not_called()
+            self.assertTrue(fresh._save_ui_state())
+
+    def test_auto_start_checks_for_a_changed_selection_before_the_timer(self):
+        w = self.window
+        w.program_preferences.update(startup_mode='realtime', auto_start=True, start_last=True)
+        self.assertEqual(w.ui_state['preset_id'], 'a')
+        w.select_preset('b')
+        w._startup_actions()
+        w.backend_controller.start.assert_not_called()
+
+    def test_failed_final_journal_delete_preserves_window_sections_on_next_save(self):
+        from pathlib import Path
+        w = self.window
+        w.ui_state['mini_window'] = dict(x=120, y=95, width=540)
+        w.ui_state['file_converter'] = dict(export_dir=str(self.fixture.root / 'audio'),
+                                            text_export_dir=str(self.fixture.root / 'voice'),
+                                            output_format='flac', sample_rate=44100)
+        self.assertTrue(w._save_ui_state())
+        before = w._ui_state_sections()
+        original = main_window.UI_STATE_PATH.read_bytes()
+        journal = main_window.UI_STATE_PATH.with_name('settings-restore-journal.json')
+        unlink = Path.unlink
+        failures = []
+
+        def fail_once(path, *args, **kwargs):
+            if path == journal and not failures:
+                failures.append(path)
+                raise PermissionError('journal temporarily busy')
+            return unlink(path, *args, **kwargs)
+
+        with patch.object(Path, 'unlink', fail_once):
+            self.assertFalse(self.restore(encode_backup([], {})))
+        self.assertEqual(failures, [journal])
+        self.assertFalse(journal.exists())
+        self.assertEqual(main_window.UI_STATE_PATH.read_bytes(), original)
+        self.assertEqual(w._ui_state_sections(), before)
+        self.assertTrue(w._save_ui_state())
+        saved = json.loads(main_window.UI_STATE_PATH.read_text(encoding='utf-8'))
+        self.assertEqual({key: saved.get(key) for key in before}, before)
+
+    def test_open_file_widgets_refresh_legacy_protection_and_filter_defaults(self):
+        w = self.window
+        self.assertTrue(w.enter_file_mode())
+        self.addCleanup(w.shutdown_file_conversion)
+        state = w._collect_runtime_state()
+        state['file_converter'] = dict(protect=.33, filter_radius=7, filter_version=2)
+        presets = deepcopy(w.presets)
+        params = {'子音・息の保護': 19, '音高の平滑化': 1}
+        presets[1]['file_settings'] = dict(version=1, values=dict(parameters=params))
+        self.assertTrue(self.restore(encode_backup(presets, state)))
+        for identifier, expected in (('a', (34, 3)), ('b', (19, 1)), ('a', (34, 3))):
+            w.select_preset(identifier)
+            self.assertEqual(tuple(w._file_row(key).value_box.value() for key in params), expected)
+        del state['file_converter']
+        self.assertTrue(self.restore(encode_backup(presets, state)))
+        self.assertEqual(tuple(w._file_row(key).value_box.value() for key in params), (0, 0))
+
+    def test_restored_text_destination_replaces_or_clears_an_existing_panel(self):
+        # The title bar discovers available modes at window construction.
+        with patch('tts_bridge.bundled_chatterbox', return_value=True):
+            self.window = self.fixture.create_window()
+            w = self.window
+            w.hotkeys.api = MagicMock()
+            self.assertTrue(w.enter_text_mode())
+        self.addCleanup(w.shutdown_file_conversion)
+        panel = w.text_card_frame
+        panel.set_folder(str(self.fixture.root / 'previous'))
+        folder = str(self.fixture.root / 'restored')
+        state = w._collect_runtime_state()
+        state['file_converter'] = dict(text_export_dir=folder)
+        self.assertTrue(self.restore(encode_backup(w.presets, state)))
+        self.assertEqual(panel.folder, folder)
+        del state['file_converter']
+        self.assertTrue(self.restore(encode_backup(w.presets, state)))
+        self.assertEqual(panel.folder, '')
+
+    def test_offline_conversion_prevents_restore_before_opening_backup(self):
+        w = self.window
+        self.assertTrue(w.enter_file_mode())
+        self.addCleanup(w.shutdown_file_conversion)
+        with patch.object(type(w.file_conversion), 'is_running', property(lambda _: True)):
+            self.assertFalse(self.restore(encode_backup([], {})))
+        w.backend_controller.reset_for_settings_restore.assert_not_called()
+        self.assertEqual(w.selected_preset_id, 'a')
+
     def test_runtime_failure_rolls_back_disk_memory_and_hotkeys(self):
         w = self.window
         w.hotkeys.assign('a', 'Ctrl+Alt+F22')

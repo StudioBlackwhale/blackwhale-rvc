@@ -21,29 +21,51 @@ def main():
     parser.add_argument('--root', required=True)
     parser.add_argument('--scratch', required=True)
     parser.add_argument('--report', required=True)
+    parser.add_argument('--runtime-root', type=Path)
+    parser.add_argument('--asset-root', type=Path)
     parser.add_argument('--pattern', default='test*.py', help='unittest discovery filename pattern')
     args = parser.parse_args()
     root = Path(args.root).resolve()
     scratch = Path(args.scratch).resolve()
     report_path = Path(args.report).resolve()
+    runtime = Path(sys.prefix).resolve()
+    if args.runtime_root:
+        expected = args.runtime_root.resolve(strict=True)
+        if (runtime != expected or Path(sys.executable).resolve().parent != expected
+                or (root / 'runtime').resolve(strict=True) != expected):
+            parser.error('Selected Python and runtime junction must match --runtime-root')
+    if args.asset_root and (root / 'assets').resolve(strict=True) != args.asset_root.resolve(strict=True):
+        parser.error('Assets junction does not match --asset-root')
     scratch.mkdir(parents=True, exist_ok=True)
-    for name in ('LOCALAPPDATA', 'APPDATA', 'TEMP', 'TMP', 'TORCH_HOME', 'HF_HOME'):
+    for name in ('LOCALAPPDATA', 'APPDATA', 'TEMP', 'TMP', 'TORCH_HOME', 'HF_HOME',
+                 'NUMBA_CACHE_DIR', 'MPLCONFIGDIR', 'XDG_CACHE_HOME', 'CUDA_CACHE_PATH'):
         directory = scratch / name
         directory.mkdir(exist_ok=True)
         os.environ[name] = str(directory)
+    # Prevent overrides from loading another runtime's dependencies or shared settings.
+    for name in ('NEWRVC_DEPENDENCY_ROOT', 'BLACKWHALE_RUNTIME', 'RVC_DATA_DIR', 'RVC_CACHE_DIR'):
+        os.environ.pop(name, None)
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
     # Screenshot-producing UI tests write here; keep them inside the disposable scratch folder.
     previews = scratch / 'previews'
     previews.mkdir(exist_ok=True)
-    os.environ.setdefault('RVC_TEST_PREVIEW_DIR', str(previews))
+    os.environ['RVC_TEST_PREVIEW_DIR'] = str(previews)
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(root))
     sys.path.insert(0, str(root / 'rvc_ui_layout_prototype'))
     os.chdir(root)
     # Match production startup: bundled fonts must be installed before metrics/layout tests.
+    import PySide6
+    if not PySide6.__file__:
+        parser.error('Incomplete PySide6 installation in the selected runtime')
+    if args.runtime_root and runtime not in Path(PySide6.__file__).resolve().parents:
+        parser.error('PySide6 was imported from outside the selected runtime')
+    from PySide6.QtCore import qVersion
     from PySide6.QtWidgets import QApplication
     from PySide6.QtGui import QFontDatabase
     qt_app = QApplication.instance() or QApplication([])
+    if qt_app.platformName() != 'offscreen':
+        parser.error('UI tests require an offscreen clipboard and display')
     for font in sorted((root / 'rvc_ui_layout_prototype' / 'fonts').glob('*.otf')):
         QFontDatabase.addApplicationFont(str(font))
     started = time.perf_counter()
@@ -51,12 +73,18 @@ def main():
     # Running nested suites caused Windows Qt heap corruption in test_file_preflight.
     # Flatten without changing test order.
     result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(_flatten(suite)))
+    successful = result.wasSuccessful() and result.testsRun > 0
+    if not result.testsRun:
+        print(f'No tests matched {args.pattern!r}', file=sys.stderr)
     report = dict(run=result.testsRun, failures=len(result.failures), errors=len(result.errors),
                   skipped=len(result.skipped), seconds=time.perf_counter()-started,
-                  successful=result.wasSuccessful(), root=str(root), executable=sys.executable,
+                  successful=successful, pattern=args.pattern, root=str(root),
+                  executable=sys.executable, python=sys.version.split()[0], runtime=str(runtime),
+                  assets=str((root / 'assets').resolve()), pyside=PySide6.__version__,
+                  qt=qVersion(), platform=qt_app.platformName(),
                   failure_details=[(str(test), detail) for test, detail in result.failures+result.errors])
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding='utf-8')
-    return 0 if result.wasSuccessful() else 1
+    return 0 if successful else 1
 
 
 if __name__ == '__main__':

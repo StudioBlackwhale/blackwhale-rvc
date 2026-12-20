@@ -1,0 +1,8 @@
+{
+  "runtime": {
+    "torch": "2.15.0+cu132",
+    "torchaudio": "2.11.1",
+    "onnxruntime": "1.32.0",
+    "dpdfnet": "0.6.0"
+  }
+}

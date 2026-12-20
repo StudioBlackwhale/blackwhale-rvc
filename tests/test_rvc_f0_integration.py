@@ -26,7 +26,7 @@ from infer.lib import jit
 
 class SynthesizerCacheTests(unittest.TestCase):
     def test_jit_cache_is_bound_to_the_weights_loaded_at_export(self):
-        config = SimpleNamespace(device=torch.device('cpu'), dml=False, use_jit=True, is_half=False)
+        config = SimpleNamespace(device=torch.device('cpu'), use_jit=True, is_half=False)
         baseline = SimpleNamespace(model=object(), pth_path='')
 
         def load_voice(path):

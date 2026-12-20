@@ -1,7 +1,7 @@
-Blackwhale RVCv2 Client 3.1.3
+Blackwhale RVCv2 Client 4.0 (development)
 =============================
 
-Windows | CUDA + DirectML (beta)
+Windows | CPU, NVIDIA CUDA, AMD MIGraphX (beta), Intel OpenVINO (beta)
 Source code / 소스 코드
 https://github.com/StudioBlackwhale/blackwhale-rvc
 
@@ -15,5 +15,5 @@ Studio Blackwhale이 작성한 코드는 MIT 라이선스로 제공합니다.
 로고, 일러스트, 음성 모델 및 외부 구성요소는 각각 별도 조건을 따릅니다.
 설치 폴더의 LICENSE, COPYRIGHT-NOTICE.txt 및 README-KO.txt를 확인하세요.
 
-3.1.3 updates the license and notices. The audio engine is unchanged from 3.1.2.
-3.1.3에서는 라이선스와 고지문을 변경했습니다. 음성 변환 엔진은 3.1.2와 같습니다.
+For runtime requirements see README.md and packaging/runtime-314.md.
+개발판 실행 환경은 README.md와 packaging/runtime-314.md를 참고하세요.

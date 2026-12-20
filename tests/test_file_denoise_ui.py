@@ -49,6 +49,20 @@ class FileNoiseUiTests(unittest.TestCase):
         w.select_preset('a')
         self.assertTrue(all(item.isChecked() for item in w.file_noise_checks.values()))
 
+    def test_cpu_fallback_survives_a_long_batch_and_shows_with_result(self):
+        w = self.w
+        w._file_results = dict(done=3, total=3, failed=0)
+        w._file_failure = ""
+        w.file_conversion.engine.dpdfnet_cpu_fallback = True
+        w._on_file_conversion_finished(False)
+        message = w.statusBar().currentMessage()
+        self.assertIn("CUDA", message)
+        self.assertIn("CPU", message)
+        self.assertIn("3", message)
+        w.file_conversion.engine.dpdfnet_cpu_fallback = False
+        w._on_file_conversion_finished(False)
+        self.assertNotIn("CUDA", w.statusBar().currentMessage())
+
     def test_old_and_corrupt_snapshots_preserve_off(self):
         for value in ('false',1,None):
             preset={'file_settings':{'version':1,'values':{'dpdfnet_enabled':value}}}

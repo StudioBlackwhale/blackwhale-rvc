@@ -9,7 +9,7 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Studio Blackwhale")]
 [assembly: AssemblyCopyright("© 2026 Studio Blackwhale · MIT-licensed code")]
 [assembly: AssemblyProduct("Blackwhale RVCv2 Client")]
-[assembly: AssemblyVersion("3.1.3.0")]
+[assembly: AssemblyVersion("4.0.0.0")]
 internal static class CompatibilityLauncher
 {
     private static string Quote(string text)

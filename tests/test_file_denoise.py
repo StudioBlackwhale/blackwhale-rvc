@@ -1,6 +1,7 @@
 """File denoising adapters: alignment, boundaries, cancellation and safe failure."""
 import dataclasses
 import json
+import os
 from pathlib import Path
 import types
 import unittest
@@ -36,6 +37,19 @@ class InputDenoiseTests(unittest.TestCase):
                 np.testing.assert_array_equal(result, audio)
                 self.assertTrue(engine.closed)
                 self.assertEqual(factory.call_args.kwargs['wet_mix'], 1.0)
+
+    def test_cuda_fallback_keeps_audio_and_notifies_once(self):
+        audio = np.linspace(-.2, .2, 48017, dtype="float32")
+        engine = DelayEnhancer()
+        engine.take_backend_warning = MagicMock(return_value="no memory")
+        factory = MagicMock(return_value=engine)
+        callback = MagicMock()
+        result = noise.denoise_input(audio, 48000, "unused.onnx", factory=factory,
+                                     cuda_device="cuda:1", on_fallback=callback)
+        np.testing.assert_array_equal(audio, result)
+        self.assertEqual(factory.call_args.kwargs["cuda_device"], "cuda:1")
+        callback.assert_called_once_with("no memory")
+        self.assertTrue(engine.closed)
 
     def test_failed_initialization_is_not_silent_bypass(self):
         for detail, expected in (('missing model', 'missing model'), (None, 'DPDFNet unavailable')):
@@ -105,6 +119,23 @@ class OutputDenoiseTests(unittest.TestCase):
 
 
 class FileIntegrationTests(unittest.TestCase):
+    def test_cuda_device_resolved_before_first_track_and_not_retried_after_fallback(self):
+        cb = conversion.compute_backend
+        engine = conversion.FileConversionEngine()
+        settings = conversion.FileSettings("model", dpdfnet_enabled=True)
+        audio = np.ones(4800, dtype="float32") * .1
+        engine._ensure_runtime = MagicMock(
+            side_effect=lambda: setattr(engine, "config", types.SimpleNamespace(device="cuda:1")))
+        env = {cb.ENV_BACKEND: cb.CUDA, cb.ENV_DPDFNET_CUDA: "1", cb.ENV_BLOCKED: ""}
+        with patch.dict(os.environ, env), patch.object(noise, "denoise_input", return_value=audio) as denoise:
+            engine._prepare_input_audio(audio, 48000, settings)
+            self.assertEqual(denoise.call_args.kwargs["cuda_device"], "cuda:1")
+            denoise.call_args.kwargs["on_fallback"]("no memory")
+            engine._prepare_input_audio(audio, 48000, settings)
+            self.assertIsNone(denoise.call_args.kwargs.get("cuda_device"))
+            engine._ensure_runtime.assert_called_once()
+            self.assertTrue(engine.dpdfnet_cpu_fallback)
+
     def test_all_video_tracks_denoised_at_48k_without_duration_change(self):
         import tempfile
         from file_media import probe

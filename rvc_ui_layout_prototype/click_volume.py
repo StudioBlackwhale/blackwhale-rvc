@@ -90,6 +90,13 @@ class VolumePopover(QWidget):
             title.setVisible(not button.embedded)
             row.addWidget(slider, 1)
             row.addWidget(field)
+            if key == 'monitor':
+                # Shared output has no independent gain. A mute left over from
+                # a separate endpoint must still be reversible on both panels.
+                self.unmute_monitor = MuteButton()
+                self.unmute_monitor.setChecked(True)
+                self.unmute_monitor.clicked.connect(self._unmute_shared_monitor)
+                row.addWidget(self.unmute_monitor)
             layout.addLayout(row)
             self.rows[key] = (title, slider, field)
         self.timer = QTimer(self)
@@ -110,6 +117,12 @@ class VolumePopover(QWidget):
             source.setValue(value)
         self.sync()
 
+    def _unmute_shared_monitor(self):
+        if (QApplication.activeModalWidget() is None and not self.owner._file_mode_active()
+                and not self.owner.monitor_volume_row.isEnabled()):
+            self.owner.monitor_mute_button.setChecked(False)
+        self.sync()
+
     def sync(self):
         c = current()
         for key, (title, slider, field) in self.rows.items():
@@ -124,6 +137,14 @@ class VolumePopover(QWidget):
                 field.setSpecialValueText(tr('ミュート'))
             slider.setEnabled(source.isEnabled())
             field.setEnabled(source.isEnabled())
+            if key == 'monitor':
+                muted_shared = (not self.owner.monitor_volume_row.isEnabled()
+                                and self.owner._muted('monitor') and not self.owner._file_mode_active())
+                self.unmute_monitor.setVisible(muted_shared)
+                self.unmute_monitor.setChecked(True)
+                tip = tr('モニタのミュートを解除してください。')
+                self.unmute_monitor.setToolTip(tip)
+                self.unmute_monitor.setAccessibleName(tip)
             slider.setAccessibleName(tr(getattr(self.owner, key + '_volume_row').title))
             field.setAccessibleName(slider.accessibleName())
             with QSignalBlocker(slider), QSignalBlocker(field):

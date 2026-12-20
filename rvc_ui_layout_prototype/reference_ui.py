@@ -228,9 +228,11 @@ class VoiceDialog(PreparedDialog):
         self.col.addLayout(row)
         return row
 
-    def footer(self):
+    def footer(self, extra_action=None):
         self.col.addStretch()
         row = self.row()
+        if extra_action is not None:
+            row.addWidget(extra_action)
         row.addStretch()
         self.cancel_button = action('キャンセル', width=94, height=36)
         self.cancel_button.clicked.connect(self.reject)
@@ -252,6 +254,8 @@ class ReferenceDialog(VoiceDialog):
     def __init__(self, panel, file_path=''):
         super().__init__(panel, '音声ファイルを読み込む' if file_path else '参照音声の録音')
         self.samples = None
+        self.previous_take = None
+        self.restore_take = None
         self.source = file_path
         self.job = AudioJob(self)
         self.capture = None
@@ -280,6 +284,8 @@ class ReferenceDialog(VoiceDialog):
             self.record = action('録音開始', 'mic', 120)
             row.addWidget(self.record)
             self.record.clicked.connect(self._record)
+            self.restore_take = action('前の録音を復元', width=158, height=36)
+            self.restore_take.clicked.connect(self._restore_take)
         row.addStretch()
         self.elapsed = label('', 'SubText')
         row.addWidget(self.elapsed)
@@ -289,7 +295,7 @@ class ReferenceDialog(VoiceDialog):
         self.col.addWidget(self.save_preset)
         self.col.addSpacing(9)
         self.col.addWidget(self.name)
-        self.footer()
+        self.footer(self.restore_take)
         self.save_preset.toggled.connect(self._update)
         self.save_preset.toggled.connect(self._focus_name)
         self.name.textChanged.connect(self._update)
@@ -346,6 +352,7 @@ class ReferenceDialog(VoiceDialog):
         self.name.setEnabled(self.save_preset.isChecked())
         self.apply_button.setEnabled(ready and (not self.save_preset.isChecked() or bool(self.name.text().strip())))
         if not self.source:
+            self.restore_take.setVisible(not busy and self.previous_take is not None)
             self.device.setEnabled(not busy)
             self.record.setEnabled(bool(self.device.currentData()) and not (busy and self.job.stop.is_set()))
             self.record.setText('録音停止' if busy else '再録音' if ready else '録音開始')
@@ -361,6 +368,10 @@ class ReferenceDialog(VoiceDialog):
             self.job.stop.set()
         else:
             self.player.cancel()
+            # Retaining the last take is useful, but never select it silently
+            # after a failed retake, an overrun or a stop before the first frame.
+            if self.samples is not None:
+                self.previous_take, self.samples = self.samples, None
             self.capture = audio.Recording(self.device.currentData())
             self.status.setText('録音中…')
             self._time(0)
@@ -368,6 +379,10 @@ class ReferenceDialog(VoiceDialog):
             self.job.start(self.capture.run, self._completed)
             self.meter.start()
         self._update()
+
+    def _restore_take(self):
+        if self.job.result is None and self.previous_take is not None:
+            self._completed(self.previous_take, '')
 
     def _meter(self):
         data = self.capture
@@ -382,15 +397,17 @@ class ReferenceDialog(VoiceDialog):
         self.meter.stop()
         clipped = self.capture is not None and self.capture.peak >= .999
         self.capture = None
-        if samples is not None:
-            self.samples = samples
+        self.samples = None if error else samples
         if self.samples is not None:
+            self.previous_take = None
             self.wave.display(self.samples, len(self.samples))
             self._time(len(self.samples) / audio.RATE)
             self.status.setText('入力ピークに到達' if clipped else
                                 '読み込み完了' if self.source else '録音完了')
         else:
-            self.status.setText('読み込み失敗' if self.source else '待機中')
+            self.wave.display([], 1)
+            self._time(0)
+            self.status.setText('読み込み失敗' if self.source else '録音に失敗しました')
         self._update()
         if error:
             notice(self, error)
@@ -413,7 +430,7 @@ class ReferenceDialog(VoiceDialog):
     def done(self, result):
         self.meter.stop()
         self.job.cancel()
-        self.capture = self.samples = None
+        self.capture = self.samples = self.previous_take = None
         super().done(result)
 
 

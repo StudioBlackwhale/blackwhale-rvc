@@ -31,7 +31,9 @@ def is_cover_art(stream, format_name):
     """Identify artwork without assuming that a missing frame rate means a still image."""
     disposition = getattr(stream, 'disposition', None)
     if disposition is not None:
-        return bool(int(disposition) & 0x0400)  # FFmpeg AV_DISPOSITION_ATTACHED_PIC
+        # PyAV 17.0 exposes Flag, newer versions use IntFlag.
+        flags = getattr(disposition, 'value', disposition)
+        return bool(flags & 0x0400)  # FFmpeg AV_DISPOSITION_ATTACHED_PIC
     # The bundled PyAV 10 does not expose disposition. These audio-only demuxers
     # create video streams for embedded pictures; the filename extension is irrelevant.
     if format_name in ('mp3', 'flac', 'aiff', 'ape', 'wavpack', 'tta', 'aac'):
@@ -95,7 +97,7 @@ def audio_formats():
             codec = av.codec.Codec(spec.codec, 'w')
             if codec.type == 'audio' and av.format.ContainerFormat(spec.muxer).is_output:
                 result.append(spec)
-        except (ValueError, av.AVError):
+        except (ValueError, av.error.FFmpegError):
             pass
     return tuple(result)
 
@@ -107,6 +109,12 @@ def audio_format(key):
     raise MediaError('出力音声形式に対応していません: ' + str(key))
 
 
+def _allowed_audio_codec(muxer, codec):
+    # Newer FFmpeg accepts PCM in MP4. Keep the same playback policy for the
+    # menu, the preflight and final output, including retained audio tracks.
+    return not (muxer == 'mp4' and codec.startswith('pcm_'))
+
+
 @lru_cache(maxsize=16)
 def container_audio_formats(muxer):
     """Ask the bundled muxer, without loading a model or touching source files.
@@ -116,12 +124,14 @@ def container_audio_formats(muxer):
     """
     result = []
     for spec in audio_formats():
+        if not _allowed_audio_codec(muxer, spec.codec):
+            continue
         try:
             with av.logging.Capture(), av.open(io.BytesIO(), mode='w', format=muxer) as output:
                 add_audio(output, spec, 48000)
                 output.start_encoding()
             result.append(spec)
-        except (ValueError, av.AVError):
+        except (ValueError, av.error.FFmpegError):
             continue
     return tuple(result)
 
@@ -207,6 +217,23 @@ def probe(path):
         raise MediaError('メディアを読み込めません: ' + str(exc)) from exc
 
 
+def _matroska_opus(stream, format_name):
+    return 'matroska' in format_name.split(',') and stream.codec_context.name == 'opus'
+
+
+@lru_cache(maxsize=64)
+def _opus_start(path, stamp, ordinal):
+    # Some Matroska demuxers report the first encoded packet's PTS, including
+    # Opus pre-skip. Use the actual decoded timestamp on both old and new builds.
+    # Keep the packet-copy reader untouched. Cache across output format probes.
+    with open_input(path) as source:
+        stream = source.streams.audio[ordinal]
+        frame = next(source.decode(stream), None)
+        if frame is not None and frame.pts is not None:
+            return frame.pts * frame.time_base
+        return Fraction(stream.start_time or 0) * (stream.time_base or Fraction(1, 1))
+
+
 def decode(path, track=0, rate=16000, preview=False, cancel=None):
     """Decode before model preparation; preserve timestamp gaps instead of closing them."""
     chunks = []
@@ -219,6 +246,14 @@ def decode(path, track=0, rate=16000, preview=False, cancel=None):
         if stream.codec_context.channels in (1, 2) and not stream.codec_context.layout.channels:
             stream.codec_context.layout = 'mono' if stream.codec_context.channels == 1 else 'stereo'
         origin = Fraction(stream.start_time) * stream.time_base if stream.start_time is not None else None
+        if _matroska_opus(stream, source.format.name):
+            origin = None  # Do not insert pre-skip as silence before the first decoded sample.
+        # Matroska usually timestamps each packet in milliseconds. Adjacent
+        # rounded times can disagree by nearly one source tick even when the
+        # samples are continuous. Keep measuring against the absolute origin
+        # so small errors do not accumulate or hide a later discontinuity.
+        tick = (stream.time_base or 0) * rate
+        coarse_clock = (stream.time_base or 0) * (stream.codec_context.sample_rate or rate) > 1
         resampler = av.AudioResampler(format='flt', layout='mono', rate=rate)
 
         def append(frame):
@@ -233,6 +268,8 @@ def decode(path, track=0, rate=16000, preview=False, cancel=None):
                 if origin is None:
                     origin = moment
                 position = round((moment - origin) * rate)
+                if coarse_clock and abs(position - length) < tick:
+                    position = length
                 if position > length:
                     # Reject pathological timestamp jumps before allocating huge arrays.
                     if position - length > rate * 3600:
@@ -268,7 +305,7 @@ def decode(path, track=0, rate=16000, preview=False, cancel=None):
                 append(item)
     if not length:
         raise MediaError('音声データが空か、壊れています。')
-    return np.concatenate(chunks).astype(np.float32)
+    return np.concatenate(chunks).astype(np.float32, copy=False)
 
 
 def video_muxer(source, video_format):
@@ -313,6 +350,8 @@ def audio_packets(stream, audio, source_rate, output_rate, start=Fraction(0), ca
     for offset in range(0, len(data), 8192):
         check_cancel(cancel)
         chunk = data[offset:offset + 8192].astype(np.float32)
+        if not np.isfinite(chunk).all():
+            raise MediaError('音声データが空か、壊れています。')
         if np.issubdtype(data.dtype, np.integer):
             chunk /= 32768.0
         frame = av.AudioFrame.from_ndarray(chunk.reshape(1, -1), format='flt', layout='mono')
@@ -333,21 +372,38 @@ def copied_packets(source, mapping, preview=False, cancel=None):
     first = None
     for packet in source.demux([s for s in source.streams if s.index in mapping]):
         check_cancel(cancel)
-        if packet.dts is None:
+        # An empty packet flushes the decoder. Real H.264 keyframes at the
+        # start of an MKV with B-frames can have a PTS but no DTS. Preserve
+        # their decode order and let the muxer derive the missing DTS.
+        if not packet.size:
             continue
-        moment = packet.dts * packet.time_base
-        if first is None:
-            first = moment
-        if preview and moment - first > 1:
-            break
+        if preview:
+            stamp = packet.dts if packet.dts is not None else packet.pts
+            if stamp is not None:
+                moment = stamp * packet.time_base
+                if first is None:
+                    first = moment
+                if moment - first > 1:
+                    break
         packet.stream = mapping[packet.stream.index]
         yield packet
+
+
+def _copy_stream_properties(original, target):
+    target.metadata.update(original.metadata)
+    # The codec template and metadata dictionary omit playback flags, including
+    # default audio, forced subtitles and attached pictures.
+    disposition = getattr(original, 'disposition', None)
+    if disposition is not None:
+        target.disposition = int(getattr(disposition, 'value', disposition))
 
 
 def mux(path, audio, rate, audio_key, source_path=None, track=0, video_format='', preview=False, cancel=None):
     """Copy video/subtitles; replace a selected track or all tracks. No video decoder."""
     spec = audio_format(audio_key)
     fmt = video_muxer(source_path, video_format)[0] if video_format else spec.muxer
+    if not _allowed_audio_codec(fmt, spec.codec):
+        raise MediaError('出力音声形式に対応していません: ' + str(audio_key))
     source = open_input(source_path) if video_format else None
     try:
         with av.open(str(path), 'w', format=fmt) as output:
@@ -364,13 +420,20 @@ def mux(path, audio, rate, audio_key, source_path=None, track=0, video_format=''
                 for original in source.streams:
                     if original.index in selected:
                         replacement, actual_rate = add_audio(output, spec, rate)
-                        replacement.metadata.update(original.metadata)
+                        _copy_stream_properties(original, replacement)
                         start = Fraction(original.start_time or 0) * (original.time_base or Fraction(1, 1))
+                        if _matroska_opus(original, source.format.name):
+                            start = _opus_start(str(source_path), fingerprint(source_path), selected[original.index])
                         data = audio[selected[original.index]] if track == 'all' else audio
                         replacements.append((replacement, data, actual_rate, start))
                     elif original.type in ('video', 'audio', 'subtitle'):
-                        clone = output.add_stream(template=original)
-                        clone.metadata.update(original.metadata)
+                        if original.type == 'audio' and not _allowed_audio_codec(fmt, original.codec_context.name):
+                            raise MediaError('出力音声形式に対応していません: ' + original.codec_context.name)
+                        if hasattr(output, 'add_stream_from_template'):
+                            clone = output.add_stream_from_template(original)
+                        else:  # PyAV 10
+                            clone = output.add_stream(template=original)
+                        _copy_stream_properties(original, clone)
                         mapping[original.index] = clone
                     else:
                         raise MediaError('この動画にはコピーできない追加ストリームがあります。音声のみを選択してください。')
@@ -383,8 +446,13 @@ def mux(path, audio, rate, audio_key, source_path=None, track=0, video_format=''
             streams = [copied] + [audio_packets(s, data, rate, sr, start, cancel)
                                   for s, data, sr, start in replacements]
             def timed(packets):
+                # A missing DTS precedes the next known decode timestamp.
+                # Do not sort B-frames by PTS or change the packet itself.
+                moment = float('-inf')
                 for packet in packets:
-                    yield (Fraction(packet.dts or 0) * packet.time_base, next(sequence), packet)
+                    if packet.dts is not None:
+                        moment = packet.dts * packet.time_base
+                    yield (moment, next(sequence), packet)
             sequence = itertools.count()
             for _, _, packet in heapq.merge(*(timed(packets) for packets in streams)):
                 output.mux(packet)
@@ -413,7 +481,7 @@ def _compatible_video_formats(path, stamp):
                 mux(Path(folder) / ('check.' + suffix), samples, 48000, spec.key,
                     path, 'all', key, preview=True)
                 allowed.append(key)
-            except (MediaError, ValueError, av.AVError):
+            except (MediaError, ValueError, av.error.FFmpegError):
                 continue
     return tuple(allowed)
 

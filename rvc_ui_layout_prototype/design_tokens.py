@@ -19,11 +19,12 @@ PURPLE_DARK = "#E9EDF3"
 PURPLE_TEXT = PRIMARY
 WHITE = "#FFFFFF"
 
+import sys as _sys
 from rvc_ui_layout_prototype.app_environment import PROFILE
-APP_VERSION = "3.1.3"
+APP_VERSION = "4.0"
 # Product name on the program-settings info page (unchanged by the window titles below).
 PRODUCT_NAME = "Blackwhale RVCv2 Client"
-DEV_SUFFIX = f" [DEV v{APP_VERSION}]" if PROFILE.development else ""
+DEV_SUFFIX = f" [DEV v{APP_VERSION} Py{_sys.version_info.major}.{_sys.version_info.minor}]" if PROFILE.development else ""
 # Shared caption version; package metadata and development identity stay separate.
 WINDOW_TITLE = PRODUCT_NAME + DEV_SUFFIX
 REALTIME_TITLE = FILE_TITLE = WINDOW_TITLE

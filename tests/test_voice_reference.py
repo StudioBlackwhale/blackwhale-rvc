@@ -1,4 +1,5 @@
 """Text to RVC reference storage, capture, and audition without opening hardware."""
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import sys
 import tempfile
@@ -21,6 +22,21 @@ from ui_i18n import set_language, retranslate_tree
 MIC = dict(name='Input', index=5, hostapi_name='Windows WASAPI')
 PHONES = dict(name='Phones', index=7, hostapi_name='Windows WASAPI')
 OUTPUT = dict(name='Broadcast', index=9, hostapi_name='Windows WASAPI')
+
+
+@contextmanager
+def mock_sounddevice(device):
+    # A full sys.modules restore also unloads newly imported NumPy extensions.
+    absent = object()
+    previous = sys.modules.get('sounddevice', absent)
+    sys.modules['sounddevice'] = device
+    try:
+        yield device
+    finally:
+        if previous is absent:
+            sys.modules.pop('sounddevice', None)
+        else:
+            sys.modules['sounddevice'] = previous
 
 
 def hardware():
@@ -77,7 +93,7 @@ class VoiceTests(unittest.TestCase):
 
     def test_hard_stop_and_overflow_no_playback(self):
         sd = hardware()
-        with patch.dict(sys.modules, sounddevice=sd):
+        with mock_sounddevice(sd):
             take = audio.Recording(MIC)
             samples = take.run(threading.Event())
             self.assertEqual(len(samples), 10*audio.RATE)
@@ -91,7 +107,7 @@ class VoiceTests(unittest.TestCase):
 
     def test_guard_mute_stale_endpoint_and_routes(self):
         sd = hardware()
-        with patch.dict(sys.modules, sounddevice=sd):
+        with mock_sounddevice(sd):
             for v in ({}, OUTPUT, dict(OUTPUT, index=7), dict(PHONES, missing=True),
                       dict(PHONES, hostapi_name='MME'), dict(PHONES, name='Replaced'),
                       dict(PHONES, name='CABLE In 16ch (VB-Audio Virtual Cable)')):
@@ -130,9 +146,10 @@ class ReferenceUiTests(unittest.TestCase):
                 combo.addItem(item['name'], item)
         w.monitor_mute_button.setChecked(False)
         self.sd = hardware()
-        for p in (patch.dict(sys.modules, sounddevice=self.sd), patch.object(ui, 'notice')):
-            p.start()
-            self.addCleanup(p.stop)
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(mock_sounddevice(self.sd))
+        stack.enter_context(patch.object(ui, 'notice'))
 
     def wait_until(self, ready):
         end = time.monotonic() + 6
@@ -206,6 +223,45 @@ class ReferenceUiTests(unittest.TestCase):
         self.assertFalse(p.request()['reference'])
         self.assertFalse(dialog.apply_button.isEnabled())
         ui.notice.assert_not_called()
+
+    def test_bad_retake_requires_explicit_restore_or_new_recording(self):
+        d = ui.ReferenceDialog(self.panel)
+        self.addCleanup(d.reject)
+        d.show()
+        first = np.full(audio.RATE, .2, dtype='float32')
+        second = np.full(audio.RATE, .6, dtype='float32')
+        def take():
+            d.record.click()
+            self.wait_until(lambda: d.job.result is None)
+        with patch.object(audio.Recording, 'run', side_effect=[
+                first, audio.VoiceError(audio.SILENT), None, None, second]):
+            take()
+            self.assertIs(d.samples, first)
+            take()
+            ui.notice.assert_called_once_with(d, audio.SILENT)
+            self.assertIsNone(d.samples)
+            self.assertFalse(d.apply_button.isEnabled())
+            self.assertFalse(d.preview.isEnabled())
+            self.assertTrue(d.restore_take.isVisible())
+            with patch.object(self.panel.library, 'save') as save:
+                d.apply()
+                save.assert_not_called()
+            take()  # Stop before any frames. Preserve only the recoverable take.
+            self.assertIsNone(d.samples)
+            self.assertFalse(d.apply_button.isEnabled())
+            d.restore_take.click()
+            self.assertIs(d.samples, first)
+            self.assertTrue(d.apply_button.isEnabled())
+            self.assertTrue(d.preview.isEnabled())
+            self.assertFalse(d.restore_take.isVisible())
+            take()
+            take()
+            self.assertIs(d.samples, second)
+            self.assertIsNone(d.previous_take)
+            self.assertFalse(d.restore_take.isVisible())
+            self.assertTrue(d.apply_button.isEnabled())
+        self.sd.InputStream.assert_not_called()
+        self.sd.OutputStream.assert_not_called()
 
     def test_finish_early_and_cancel_during_retake(self):
         p = self.panel

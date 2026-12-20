@@ -29,16 +29,21 @@ class WindowPressFeedbackTests(unittest.TestCase):
         self.app.processEvents()
         settle_deferred_deletes()  # Timed checks below must not absorb earlier tests' cleanup.
 
-    def test_short_click_action_is_immediate_but_color_lasts(self):
+    # Atomic writes can take longer than the press itself under sustained I/O.
+    # The settings tests exercise real saves. Here we measure the button's timer.
+    @patch("main_window._atomic_write_json")
+    def test_short_click_action_is_immediate_but_color_lasts(self, write):
         button = self.window.save_settings_button
         for dark in (False, True):
             set_dark(dark)
             self.hover(button, True)
             calls = []
             callback = lambda: calls.append(True)
+            write.reset_mock()
             button.clicked.connect(callback)
             button.click()
             self.assertEqual(calls, [True])
+            write.assert_called_once()
             self.assertFalse(button.isDown())
             self.assertTrue(button._press_feedback.held)
             self.assertEqual(self.color_at(button), current()['BUTTON_PRESSED'].upper())
@@ -64,13 +69,15 @@ class WindowPressFeedbackTests(unittest.TestCase):
         QTest.keyRelease(button, Qt.Key_Space)
         self.assertEqual(calls, [True])
 
-    def test_repeat_click_restarts_visual_timer_and_disable_clears(self):
+    @patch("main_window._atomic_write_json")
+    def test_repeat_click_restarts_visual_timer_and_disable_clears(self, write):
         button=self.window.save_settings_button
         button.click()
         QTest.qWait(70)
         button.click()
         QTest.qWait(70)
         self.assertTrue(button._press_feedback.held)
+        self.assertEqual(write.call_count, 2)
         button.setEnabled(False)
         self.assertFalse(button._press_feedback.held)
 

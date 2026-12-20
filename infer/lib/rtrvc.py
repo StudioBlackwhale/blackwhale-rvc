@@ -4,11 +4,12 @@ import sys
 import traceback
 from infer.lib import jit
 from infer.lib.feature_protect import protect_features
-from infer.lib.model_identity import model_file_signature
+from infer.lib.model_identity import model_file_signature, normalize_sample_rate
+from infer.lib.index_blend import blend_index_features, VoiceIndexError
 from infer.lib.jit.get_synthesizer import get_synthesizer
 from time import time as ttime
 import queue
-import fairseq
+from infer.lib.hubert import extract_hubert_features, load_hubert
 import numpy as np
 import parselmouth
 import pyworld
@@ -50,22 +51,7 @@ def printt(strr, *args):
 
 
 def _extract_hubert_features(model, source, version):
-    output_layer = 9 if version == "v1" else 12
-
-    def forward(input_source):
-        logits = model.extract_features(
-            source=input_source,
-            padding_mask=None,
-            output_layer=output_layer,
-        )[0]
-        return model.final_proj(logits) if version == "v1" else logits
-
-    return run_cuda_graph(
-        model,
-        "fairseq-hubert-%s-layer-%s" % (version, output_layer),
-        forward,
-        source,
-    )
+    return extract_hubert_features(model, source, version, realtime=True)
 
 
 # config.device=torch.device("cpu")########强制cpu测试
@@ -85,19 +71,13 @@ class RVC:
         last_rvc=None,
         adaptive_f0_runtime=None,
         adaptive_residual_pitch=0.0,
+        *,
+        winml_binding=None,
     ) -> None:
         """
         初始化
         """
         try:
-            if config.dml == True:
-
-                def forward_dml(ctx, x, scale):
-                    ctx.scale = scale
-                    res = x.clone().detach()
-                    return res
-
-                fairseq.modules.grad_multiply.GradMultiply.forward = forward_dml
             # global config
             self.config = config
             self.inp_q = inp_q
@@ -118,15 +98,12 @@ class RVC:
             self.is_half = config.is_half
             self.index_path = index_path
 
+            self.index_rate = 0
             if index_rate != 0:
-                self.index = read_faiss_index(index_path)
-                if hasattr(self.index, "nprobe"):
-                    self.index.nprobe = max(int(self.index.nprobe), 2)
-                self.big_npy = self.index.reconstruct_n(0, self.index.ntotal)
+                self.change_index_rate(index_rate)
                 printt("Index search enabled")
             self.pth_path: str = pth_path
             self._model_file_signature = model_file_signature(pth_path)
-            self.index_rate = index_rate
             self.cache_pitch: torch.Tensor = torch.zeros(
                 1024, device=self.device, dtype=torch.long
             )
@@ -137,19 +114,20 @@ class RVC:
 
             self.resample_kernel = {}
 
+            if winml_binding is not None:
+                # The owning engine constructs all three sessions before starting
+                # PortAudio. Keep the existing pitch history, Index and output DSP.
+                self._winml_binding = winml_binding
+                self.model = winml_binding.hubert
+                self.model_rmvpe = winml_binding.pitch
+                self.net_g = winml_binding.synth
+                self.tgt_sr = normalize_sample_rate(self.net_g.sample_rate)
+                self.if_f0, self.version = 1, "v2"
+                self._prepare_formant_kernel(int(pow(2, formant / 12) * self.tgt_sr // 100))
+                return
+
             if last_rvc is None:
-                models, _, _ = fairseq.checkpoint_utils.load_model_ensemble_and_task(
-                    ["assets/hubert/hubert_base.pt"],
-                    suffix="",
-                )
-                hubert_model = models[0]
-                hubert_model = hubert_model.to(self.device)
-                if self.is_half:
-                    hubert_model = hubert_model.half()
-                else:
-                    hubert_model = hubert_model.float()
-                hubert_model.eval()
-                self.model = hubert_model
+                self.model = load_hubert(config)
             else:
                 self.model = last_rvc.model
 
@@ -157,7 +135,7 @@ class RVC:
 
             def set_default_model():
                 self.net_g, cpt = get_synthesizer(self.pth_path, self.device)
-                self.tgt_sr = cpt["config"][-1]
+                self.tgt_sr = normalize_sample_rate(cpt["config"][-1])
                 cpt["config"][-3] = cpt["weight"]["emb_g.weight"].shape[0]
                 self.if_f0 = cpt.get("f0", 1)
                 self.version = cpt.get("version", "v1")
@@ -190,7 +168,7 @@ class RVC:
                         is_half=self.is_half,
                     )
 
-                self.tgt_sr = cpt["config"][-1]
+                self.tgt_sr = normalize_sample_rate(cpt["config"][-1])
                 self.if_f0 = cpt.get("f0", 1)
                 self.version = cpt.get("version", "v1")
                 self.net_g = torch.jit.load(
@@ -200,7 +178,7 @@ class RVC:
                 self.net_g.eval().to(self.device)
 
             def set_synthesizer():
-                if self.use_jit and not config.dml:
+                if self.use_jit:
                     if self.is_half and "cpu" in str(self.device):
                         printt(
                             "Use default Synthesizer model. \
@@ -217,7 +195,7 @@ class RVC:
                     or getattr(last_rvc, "_model_file_signature", None) != self._model_file_signature):
                 set_synthesizer()
             else:
-                self.tgt_sr = last_rvc.tgt_sr
+                self.tgt_sr = normalize_sample_rate(last_rvc.tgt_sr)
                 self.if_f0 = last_rvc.if_f0
                 self.version = last_rvc.version
                 self.is_half = last_rvc.is_half
@@ -238,7 +216,17 @@ class RVC:
     def change_key(self, new_key):
         self.f0_up_key = new_key
 
+    def _prepare_formant_kernel(self, upp_res):
+        if upp_res != self.tgt_sr // 100 and upp_res not in self.resample_kernel:
+            self.resample_kernel[upp_res] = Resample(
+                orig_freq=upp_res,
+                new_freq=self.tgt_sr // 100,
+                dtype=torch.float32,
+            ).to(self.device)
+
     def change_formant(self, new_formant):
+        if hasattr(self, "_winml_binding") and new_formant != self.formant_shift:
+            raise ValueError("Prepare a new ONNX graph before changing formant")
         self.formant_shift = new_formant
 
     def change_adaptive_f0_runtime(self, runtime, residual_pitch=0.0):
@@ -252,10 +240,8 @@ class RVC:
     def prepare_index_rate(self, new_index_rate):
         """Build new index data without mutating the model used by audio."""
         if new_index_rate != 0 and self.index_rate == 0:
-            index = read_faiss_index(self.index_path)
-            if hasattr(index, "nprobe"):
-                index.nprobe = max(int(index.nprobe), 2)
-            return index, index.reconstruct_n(0, index.ntotal)
+            from infer.lib.index_blend import load_voice_index
+            return load_voice_index(self.index_path, read_faiss_index, realtime=True)
         return None
 
     def apply_index_rate(self, new_index_rate, prepared):
@@ -371,12 +357,6 @@ class RVC:
         return self.get_f0_post(f0bak)
 
     def get_f0_crepe(self, x, f0_up_key):
-        if "privateuseone" in str(
-            self.device
-        ):  ###不支持dml，cpu又太慢用不成，拿fcpe顶替
-            from configs.compute_backend import UNSUPPORTED_CREPE
-            raise ValueError(UNSUPPORTED_CREPE)
-        # printt("using crepe,device:%s"%self.device)
         import torchcrepe
         f0, pd = torchcrepe.predict(
             x.unsqueeze(0).float(),
@@ -386,7 +366,6 @@ class RVC:
             self.f0_max,
             "full",
             batch_size=512,
-            # device=self.device if self.device.type!="privateuseone" else "cpu",###crepe不用半精度全部是全精度所以不愁###cpu延迟高到没法用
             device=self.device,
             return_periodicity=True,
         )
@@ -446,6 +425,8 @@ class RVC:
         return_length,
         f0method,
     ) -> np.ndarray:
+        if hasattr(self, "_winml_binding") and f0method != "rmvpe":
+            raise ValueError("ONNX GPU realtime currently requires RMVPE")
         infer_count = getattr(self, "infer_count", 0)
         report_status = infer_count < 3 or infer_count % 100 == 0
         self.infer_count = infer_count + 1
@@ -465,39 +446,20 @@ class RVC:
         if (self.if_f0 == 1 and protect < 0.5 and hasattr(self, "index")
                 and self.index_rate != 0):
             protect_feats = feats.clone()
-        try:
-            if hasattr(self, "index") and self.index_rate != 0:
-                npy = feats[0][skip_head // 2 :].cpu().numpy().astype("float32")
-                score, ix = self.index.search(npy, k=8)
-                valid = ix >= 0
-                weight = np.where(valid, np.square(1 / np.maximum(score, 1e-6)), 0)
-                weight_sum = weight.sum(axis=1, keepdims=True)
-                valid_rows = weight_sum.squeeze(1) > 0
-                if valid_rows.any():
-                    safe_ix = np.maximum(ix, 0)
-                    weight[valid_rows] /= weight_sum[valid_rows]
-                    indexed_npy = npy.copy()
-                    indexed_npy[valid_rows] = np.sum(
-                        self.big_npy[safe_ix[valid_rows]]
-                        * np.expand_dims(weight[valid_rows], axis=2),
-                        axis=1,
-                    )
-                    npy = indexed_npy
-                    if self.config.is_half:
-                        npy = npy.astype("float16")
-                    feats[0][skip_head // 2 :] = (
-                        torch.from_numpy(npy).unsqueeze(0).to(self.device)
-                        * self.index_rate
-                        + (1 - self.index_rate) * feats[0][skip_head // 2 :]
-                    )
-                else:
-                    printt("Index search returned no valid neighbors")
-            else:
-                if report_status:
-                    printt("Index search FAILED or disabled")
-        except:
-            traceback.print_exc()
-            printt("Index search FAILED")
+        if self.index_rate != 0:
+            if getattr(self, "index", None) is None or getattr(self, "big_npy", None) is None:
+                raise VoiceIndexError()
+            selected = feats[0, skip_head // 2 :]
+            npy = selected.cpu().numpy().astype("float32")
+            npy = blend_index_features(npy, self.index, self.big_npy)
+            if self.config.is_half:
+                npy = npy.astype("float16")
+            selected[:] = (
+                torch.from_numpy(npy).to(self.device) * self.index_rate
+                + (1 - self.index_rate) * selected
+            )
+        elif report_status:
+            printt("Index search disabled")
         t3 = ttime()
         p_len = input_wav.shape[0] // 160
         factor = pow(2, self.formant_shift / 12)
@@ -609,11 +571,7 @@ class RVC:
         upp_res = int(np.floor(factor * self.tgt_sr // 100))
         if upp_res != self.tgt_sr // 100:
             if upp_res not in self.resample_kernel:
-                self.resample_kernel[upp_res] = Resample(
-                    orig_freq=upp_res,
-                    new_freq=self.tgt_sr // 100,
-                    dtype=torch.float32,
-                ).to(self.device)
+                self._prepare_formant_kernel(upp_res)
             resample_input = infered_audio[:, : return_length_value * upp_res]
             infered_audio = run_cuda_graph(
                 self.resample_kernel[upp_res],

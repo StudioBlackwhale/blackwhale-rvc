@@ -15,7 +15,7 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyProduct("Blackwhale RVCv2 Client")]
 [assembly: AssemblyCompany("Studio Blackwhale")]
 [assembly: AssemblyCopyright("© 2026 Studio Blackwhale · MIT-licensed code")]
-[assembly: AssemblyVersion("3.1.3.0")]
+[assembly: AssemblyVersion("4.0.0.0")]
 
 // One approval, one connection, bounded operations. Never accepts a shell command,
 // arbitrary executable, Python script or registry path from the unelevated UI.
@@ -65,8 +65,11 @@ static class SetupAdmin {
                             if(command=="configure"){
                                 if(config!=null)throw new Exception("Already configured");
                                 config=Json.Deserialize<Dictionary<string,object>>(payload);target=Destination(Required(config,"destination"));
+                                if(Flag(config,"resume")&&!Flag(config,"update"))throw new Exception("Invalid recovery options");
+                                if(Flag(config,"update")&&(!Flag(config,"machine")||Flag(config,"cable")||Flag(config,"alias")))throw new Exception("Invalid update options");
                             }else{
                                 if(config==null)throw new Exception("Not configured");
+                                if(Flag(config,"update")&&command!="engine")throw new Exception("Updates keep current audio settings");
                                 string directory=Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
                                 if(command=="engine"){
                                     if(!Flag(config,"machine")||engineUsed)throw new Exception("Engine operation not allowed");engineUsed=true;
@@ -74,7 +77,11 @@ static class SetupAdmin {
                                     string cancel=Required(config,"cancelEvent");if(!cancel.StartsWith("Global\\BlackwhaleSetupCancel-")||cancel.Length>100)throw new Exception("Invalid cancel event");
                                     long hwnd=long.Parse(Required(config,"hwnd"));
                                     string engine=Path.Combine(directory,"engine.exe");
-                                    using(Verified(engine,"engine.sha256"))code=Run(engine,"/VERYSILENT /SUPPRESSMSGBOXES /SP- /NORESTART /RESTARTEXITCODE=3010 /MANAGED=1 /ALLUSERS /CLIENTLANG="+language+" /CANCELEVENT="+Quote(cancel)+" /PROGRESSHWND="+hwnd+" /LOG="+Quote(Path.Combine(directory,"engine.log"))+" /DIR="+Quote(target)+" /TASKS="+Quote(Flag(config,"desktop")?"desktopicon":""));
+#if SINGLE_SLICE
+                                    engine=Path.Combine(directory,"Blackwhale-RVCv2-Client-4.0-Setup.exe");
+                                    using(Verified(Path.Combine(directory,"Blackwhale-RVCv2-Client-4.0-Setup-1.bin"),"slice.sha256"))
+#endif
+                                    using(Verified(engine,"engine.sha256"))code=Run(engine,"/VERYSILENT /SUPPRESSMSGBOXES /SP- /NORESTART /RESTARTEXITCODE=3010 /MANAGED=1 /ALLUSERS /BWUPDATE="+(Flag(config,"update")?"1":"0")+" /BWRESUME="+(Flag(config,"resume")?"1":"0")+" /CLIENTLANG="+language+" /CANCELEVENT="+Quote(cancel)+" /PROGRESSHWND="+hwnd+" /LOG="+Quote(Path.Combine(directory,"engine.log"))+" /DIR="+Quote(target)+" /TASKS="+Quote(Flag(config,"desktop")?"desktopicon":""));
                                 }else if(command=="vendor"){
                                     if(!Flag(config,"cable")||vendorUsed)throw new Exception("Driver operation not allowed");vendorUsed=true;
                                     string vendor=Path.Combine(target,"vendor","VB-CABLE","VBCABLE_Setup_x64.exe");

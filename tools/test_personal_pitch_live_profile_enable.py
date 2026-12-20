@@ -312,7 +312,7 @@ def run_live_enable(
                     "limitations": [
                         "Profiles contain synthetic quantiles and do not satisfy real-profile acceptance.",
                         "No loopback capture was made, so audible click and end-to-end latency are not assessed.",
-                        "The actual kaori model and RMVPE checkpoint were hashed and validated.",
+                        "The selected voice model and RMVPE checkpoint were hashed and validated.",
                     ],
                 }
             )

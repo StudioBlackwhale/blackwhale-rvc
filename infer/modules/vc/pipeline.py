@@ -17,7 +17,8 @@ import torch.nn.functional as F
 import torchcrepe
 from scipy import signal
 from infer.lib.path_compat import read_faiss_index
-from infer.lib.index_blend import blend_index_features
+from infer.lib.hubert import extract_hubert_features
+from infer.lib.index_blend import blend_index_features, load_voice_index
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
@@ -55,11 +56,11 @@ def change_rms(data1, sr1, data2, sr2, rate):  # 1是输入音频，2是输出�
     rms2 = F.interpolate(
         rms2.unsqueeze(0), size=data2.shape[0], mode="linear"
     ).squeeze()
-    rms2 = torch.max(rms2, torch.zeros_like(rms2) + 1e-6)
-    data2 *= (
-        torch.pow(rms1, torch.tensor(1 - rate))
-        * torch.pow(rms2, torch.tensor(rate - 1))
-    ).numpy()
+    # Interpolation allocated private, output-length arrays. Reuse them here.
+    rms2.clamp_min_(1e-6)
+    rms1.pow_(torch.tensor(1 - rate))
+    rms2.pow_(torch.tensor(rate - 1))
+    data2 *= rms1.mul_(rms2).numpy()
     return data2
 
 
@@ -158,13 +159,11 @@ class Pipeline(object):
                     "%s/rmvpe.pt" % os.environ["rmvpe_root"],
                     is_half=self.is_half,
                     device=self.device,
+                    # Each file has its own length. Avoid retaining a CUDA graph
+                    # and its working buffers for every distinct pitch input.
+                    use_cuda_graph=False,
                 )
             f0 = self.model_rmvpe.infer_from_audio(x, thred=0.03)
-
-            if "privateuseone" in str(self.device):  # clean ortruntime memory
-                del self.model_rmvpe.model
-                del self.model_rmvpe
-                logger.info("Cleaning ortruntime memory")
 
         f0 *= pow(2, f0_up_key / 12)
         # with open("test.txt","w")as f:f.write("\n".join([str(i)for i in f0.tolist()]))
@@ -215,17 +214,9 @@ class Pipeline(object):
             feats = feats.mean(-1)
         assert feats.dim() == 1, feats.dim()
         feats = feats.view(1, -1)
-        padding_mask = torch.BoolTensor(feats.shape).to(self.device).fill_(False)
-
-        inputs = {
-            "source": feats.to(self.device),
-            "padding_mask": padding_mask,
-            "output_layer": 9 if version == "v1" else 12,
-        }
+        feats = feats.to(self.device)
         t0 = ttime()
-        with torch.no_grad():
-            logits = model.extract_features(**inputs)
-            feats = model.final_proj(logits[0]) if version == "v1" else logits[0]
+        feats = extract_hubert_features(model, feats, version)
         if protect < 0.5 and pitch is not None and pitchf is not None:
             feats0 = feats.clone()
         if (
@@ -275,7 +266,7 @@ class Pipeline(object):
             arg = (feats, p_len, pitch, pitchf, sid) if hasp else (feats, p_len, sid)
             audio1 = (net_g.infer(*arg)[0][0, 0]).data.cpu().float().numpy()
             del hasp, arg
-        del feats, p_len, padding_mask
+        del feats, p_len
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         t2 = ttime()
@@ -305,22 +296,9 @@ class Pipeline(object):
         f0_file=None,
         float_output=False,
     ):
-        if (
-            file_index != ""
-            # and file_big_npy != ""
-            # and os.path.exists(file_big_npy) == True
-            and os.path.exists(file_index)
-            and index_rate != 0
-        ):
-            try:
-                index = read_faiss_index(file_index)
-                # big_npy = np.load(file_big_npy)
-                big_npy = index.reconstruct_n(0, index.ntotal)
-            except:
-                traceback.print_exc()
-                index = big_npy = None
-        else:
-            index = big_npy = None
+        index = big_npy = None
+        if index_rate != 0:
+            index, big_npy = load_voice_index(file_index, read_faiss_index)
         audio = signal.filtfilt(bh, ah, audio)
         audio_pad = np.pad(audio, (self.window // 2, self.window // 2), mode="reflect")
         opt_ts = []
@@ -337,9 +315,10 @@ class Pipeline(object):
                         == audio_sum[t - self.t_query : t + self.t_query].min()
                     )[0][0]
                 )
+            del audio_sum
+        del audio_pad
         s = 0
         audio_opt = []
-        t = None
         t1 = ttime()
         audio_pad = np.pad(audio, (self.t_pad, self.t_pad), mode="reflect")
         p_len = audio_pad.shape[0] // self.window
@@ -379,83 +358,36 @@ class Pipeline(object):
         times[1] += t2 - t1
         if progress:
             progress(0.20)
-        for t in opt_ts:
+        # Retain the original HuBERT input and pitch windows. Its 20 ms hop
+        # means the generated duration can be a frame or two shorter than
+        # the padded input. Use the already synthesized right context instead
+        # of cutting a fixed tail and losing time at every 10 ms boundary.
+        produced = 0
+        cuts = [t // self.window * self.window for t in opt_ts]
+        for t in [*cuts, len(audio)]:
+            if t <= s:
+                continue
             if self.segment_hook is not None:
                 self.segment_hook()
-            t = t // self.window * self.window
-            if if_f0 == 1:
-                audio_opt.append(
-                    self.vc(
-                        model,
-                        net_g,
-                        sid,
-                        audio_pad[s : t + self.t_pad2 + self.window],
-                        pitch[:, s // self.window : (t + self.t_pad2) // self.window],
-                        pitchf[:, s // self.window : (t + self.t_pad2) // self.window],
-                        times,
-                        index,
-                        big_npy,
-                        index_rate,
-                        version,
-                        protect,
-                    )[self.t_pad_tgt : -self.t_pad_tgt]
-                )
-            else:
-                audio_opt.append(
-                    self.vc(
-                        model,
-                        net_g,
-                        sid,
-                        audio_pad[s : t + self.t_pad2 + self.window],
-                        None,
-                        None,
-                        times,
-                        index,
-                        big_npy,
-                        index_rate,
-                        version,
-                        protect,
-                    )[self.t_pad_tgt : -self.t_pad_tgt]
-                )
+            end = t + self.t_pad2
+            pitch_slice = slice(s // self.window, end // self.window)
+            segment = self.vc(
+                model, net_g, sid,
+                audio_pad[s : end + self.window],
+                pitch[:, pitch_slice] if pitch is not None else None,
+                pitchf[:, pitch_slice] if pitchf is not None else None,
+                times, index, big_npy, index_rate, version, protect,
+            )
+            target = round(t * tgt_sr / self.sr)
+            stop = self.t_pad_tgt + target - produced
+            if len(segment) < stop:
+                raise RuntimeError("RVC output shorter than the requested interval")
+            audio_opt.append(segment[self.t_pad_tgt : stop])
+            produced = target
             s = t
-            if progress:
-                progress(0.20 + 0.75 * s / max(1, len(audio)))
-        if self.segment_hook is not None:
-            self.segment_hook()
-        if if_f0 == 1:
-            audio_opt.append(
-                self.vc(
-                    model,
-                    net_g,
-                    sid,
-                    audio_pad[t:],
-                    pitch[:, t // self.window :] if t is not None else pitch,
-                    pitchf[:, t // self.window :] if t is not None else pitchf,
-                    times,
-                    index,
-                    big_npy,
-                    index_rate,
-                    version,
-                    protect,
-                )[self.t_pad_tgt : -self.t_pad_tgt]
-            )
-        else:
-            audio_opt.append(
-                self.vc(
-                    model,
-                    net_g,
-                    sid,
-                    audio_pad[t:],
-                    None,
-                    None,
-                    times,
-                    index,
-                    big_npy,
-                    index_rate,
-                    version,
-                    protect,
-                )[self.t_pad_tgt : -self.t_pad_tgt]
-            )
+            if progress and s < len(audio):
+                progress(0.20 + 0.75 * s / len(audio))
+        del audio_pad
         if progress:
             progress(0.95)
         audio_opt = np.concatenate(audio_opt)
@@ -465,6 +397,12 @@ class Pipeline(object):
             audio_opt = librosa.resample(
                 audio_opt, orig_sr=tgt_sr, target_sr=resample_sr
             )
+            # The native and destination rates round duration independently.
+            target = round(len(audio) * resample_sr / self.sr)
+            if len(audio_opt) < target:
+                audio_opt = np.pad(audio_opt, (0, target - len(audio_opt)), mode="edge")
+            else:
+                audio_opt = audio_opt[:target]
         audio_max = np.abs(audio_opt).max() / 0.99
         if float_output:
             # Same peak limit, but full precision for 24-bit / float files; the

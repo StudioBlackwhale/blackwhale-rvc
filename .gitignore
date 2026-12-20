@@ -83,3 +83,10 @@ htmlcov/
 /rvc_ui_layout_prototype/samples/*/
 /packaging/assets/
 /tools/measure_rvc_cold_start_ab.py
+
+# Dependency locks for the unified Windows runtime
+!packaging/runtime-314.lock
+!packaging/runtime-314-chatterbox.lock
+/assets/
+/runtime-*/
+/vendor/

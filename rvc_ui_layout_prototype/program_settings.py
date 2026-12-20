@@ -399,7 +399,7 @@ class ProgramSettingsDialog(QDialog):
         # 40 px is what the dialog style gives every button (min-height 38 + border); asking for less
         # left the button taller than its row, so it sat lower than the text beside it.
         self.compute_button = button('変更', 'DialogOutlined', fixed_width=92, fixed_height=COMPUTE_ROW_HEIGHT)
-        self.compute_button.setToolTip('音声変換の計算に使うデバイス（CUDA / DirectML / CPU）を選びます。変更にはアプリの再起動が必要です。')
+        self.compute_button.setToolTip('音声変換に使うデバイス（NVIDIA CUDA / AMD MIGraphX / Intel OpenVINO / CPU）を選びます。変更は再起動後に適用されます。')
         self.compute_button.clicked.connect(self._open_compute_settings)
         compute_row = QHBoxLayout()
         compute_row.setSpacing(12)

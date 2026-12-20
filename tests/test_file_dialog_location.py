@@ -1,6 +1,7 @@
 """The file picker address field supports normal Windows clipboard navigation."""
 from pathlib import Path
 import tempfile
+import time
 import unittest
 
 from PySide6.QtCore import QCoreApplication, QDir, QEvent, Qt, QTimer
@@ -77,14 +78,26 @@ class FileDialogLocationTests(unittest.TestCase):
             path = self.child / ('파일 02' + suffix)
             path.touch()
             observed = []
+            # Window activation can lag behind QFileDialog.show(). Wait for the application's
+            # own initial focus without setting it from the test or sending a shortcut.
+            timer = QTimer(form)
+            deadline = time.monotonic() + 2.0
 
             def browse():
                 dialog = self.app.activeModalWidget()
+                if dialog is None:
+                    return
+                combo = dialog.findChild(QComboBox, 'lookInCombo')
+                edit = combo.findChild(QLineEdit, 'locationEdit') if combo else None
+                ready = edit is not None and edit.hasFocus() and edit.selectedText() == edit.text()
+                if not ready and time.monotonic() < deadline:
+                    return
+                timer.stop()
                 try:
-                    combo = dialog.findChild(QComboBox, 'lookInCombo')
-                    edit = combo.findChild(QLineEdit, 'locationEdit')
-                    observed.append(edit.hasFocus() and edit.selectedText() == edit.text())
-                    observed.append(combo.childAt(3, 3) is edit)
+                    observed.append(ready)
+                    observed.append(combo is not None and combo.childAt(3, 3) is edit)
+                    if not ready:
+                        return
                     self.app.clipboard().setText('"' + str(path) + '"')
                     QTest.keyClick(self.app.focusWidget(), Qt.Key_V, Qt.ControlModifier)
                     QTest.keyClick(self.app.focusWidget(), Qt.Key_Return)
@@ -94,9 +107,14 @@ class FileDialogLocationTests(unittest.TestCase):
                     if dialog.isVisible():
                         dialog.reject()
 
-            QTimer.singleShot(50, browse)
-            form.edits[key].choose_button.click()
-            self.assertEqual(observed, [True, True])
+            timer.timeout.connect(browse)
+            timer.start(10)
+            try:
+                form.edits[key].choose_button.click()
+            finally:
+                timer.stop()
+                timer.deleteLater()
+            self.assertEqual(observed, [True, True], key)
             self.assertEqual(Path(form.data()[key]), path)
             QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
             gc.collect()

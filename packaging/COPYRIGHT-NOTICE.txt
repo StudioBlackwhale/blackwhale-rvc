@@ -1,4 +1,4 @@
-Blackwhale RVCv2 Client 3.1.3
+Blackwhale RVCv2 Client 4.0
 © 2026 Studio Blackwhale
 
 Studio Blackwhale이 작성하고 권리를 보유한 프로그램 코드에는 MIT 라이선스가 적용됩니다.
@@ -67,15 +67,14 @@ Studio Blackwhale의 상표·로고·캐릭터·아이콘·일러스트는 MIT �
 
 저작권 및 라이선스 안내
 
-DirectML 베타 런타임
-torch-directml 0.2.5.dev240914 / onnxruntime-directml 1.19.2
-https://github.com/microsoft/DirectML
+ONNX Runtime
 https://github.com/microsoft/onnxruntime
-DirectML.dll 및 해당 패키지의 원본 라이선스·제3자 고지는 설치 폴더의
-licenses/directml-runtime/ 아래에 원문 그대로 동봉됩니다.
-이 런타임에서 사용하는 PyTorch 2.4.1, torchaudio 2.4.1, torchvision 0.19.1의
-원본 고지도 같은 폴더에 포함됩니다. 파일별 위치와 해시는 index.json에 기록됩니다.
-패키지 및 포함된 구성요소에는 각각 원문에 기재된 조건이 적용됩니다.
+공식 onnxruntime 1.32.0 패키지와 여기에 포함된 공유 라이브러리를 사용합니다.
+AMD GPU에는 MIGraphX를, Intel GPU에는 OpenVINO를 사용합니다.
+ONNX Runtime의 라이선스와 제3자 고지는 아래 파일에 있습니다.
+runtime/Lib/site-packages/onnxruntime/LICENSE
+runtime/Lib/site-packages/onnxruntime/ThirdPartyNotices.txt
+각 구성요소에는 해당 권리자가 정한 조건이 적용됩니다.
 
 つくよみちゃん — RVC 모델
 https://tyc.rei-yumesaki.net/work/software/rvc/terms/
@@ -487,7 +486,10 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
-Python 3.9
+Python 3.14
+https://docs.python.org/3.14/license.html
+
+이전 호환 구성의 Python 3.9
 https://docs.python.org/3.9/license.html
 
 A. HISTORY OF THE SOFTWARE
@@ -2289,3 +2291,13 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
+
+Chatterbox Multilingual v3, Resemble AI
+https://huggingface.co/ResembleAI/chatterbox/tree/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18
+Model card included in assets/chatterbox/README.md.
+The local Chatterbox and S3Tokenizer builds use adjusted dependency metadata.
+Original software licenses are retained with the packages in runtime/Lib/site-packages.
+Speech synthesis includes the upstream Perth watermark.
+
+The Chatterbox Chinese tokenizer reads Cangjie and spacy_ontonotes from local files.
+See licenses/chatterbox for third-party notices, provenance and the offline changes.

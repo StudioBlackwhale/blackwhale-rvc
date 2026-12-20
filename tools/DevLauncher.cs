@@ -13,8 +13,8 @@ using System.Threading;
 [assembly: AssemblyCompany("Studio Blackwhale")]
 [assembly: AssemblyProduct("Blackwhale RVCv2 Client [DEV]")]
 [assembly: AssemblyCopyright("© 2026 Studio Blackwhale · MIT-licensed code")]
-[assembly: AssemblyVersion("3.1.3.0")]
-[assembly: AssemblyFileVersion("3.1.3.0")]
+[assembly: AssemblyVersion("4.0.0.0")]
+[assembly: AssemblyFileVersion("4.0.0.0")]
 
 internal static class Launcher
 {
@@ -51,15 +51,10 @@ internal static class Launcher
                 throw new FileNotFoundException("Development profile rvc-build.json is missing. Release settings will not be opened.");
             if (args.Length == 0) running = new Mutex(false, "BlackwhaleRVCv2Client-Development");
             string runtime = Path.Combine(root, "runtime");
-            // [BETA] DirectML lives in its own runtime. The app decides (configs/compute_backend.py)
-            // and restarts with this variable; child processes inherit it and load the same runtime.
-            if (string.Equals(Environment.GetEnvironmentVariable("BLACKWHALE_RUNTIME"), "dml", StringComparison.OrdinalIgnoreCase))
-            {
-                string alternate = Path.Combine(root, "runtime-dml");
-                if (File.Exists(Path.Combine(alternate, "python39.dll"))) runtime = alternate;
-                else Environment.SetEnvironmentVariable("BLACKWHALE_RUNTIME", null);
-            }
-            string dll = Path.Combine(runtime, "python39.dll");
+            string dll = Path.Combine(runtime, "python314.dll");
+            // Development always uses the bundled Python 3.14 runtime.
+            Environment.SetEnvironmentVariable("BLACKWHALE_RUNTIME_LAYOUT", "unified");
+            Environment.SetEnvironmentVariable("BLACKWHALE_RUNTIME", null);
             if (!File.Exists(dll)) throw new FileNotFoundException("The bundled runtime is missing. Please reinstall the client.", dll);
             Directory.SetCurrentDirectory(root);
             if (!SetDllDirectory(runtime)) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -68,7 +63,8 @@ internal static class Launcher
             foreach (string value in new[] { executable, runtime }) allocations.Add(Marshal.StringToHGlobalUni(value));
             Function<PythonSetString>(library, "Py_SetProgramName")(allocations[0]);
             Function<PythonSetString>(library, "Py_SetPythonHome")(allocations[1]);
-            var command = new List<string> { executable };
+            // Keep the bundled interpreter independent of PYTHONPATH and user site packages.
+            var command = new List<string> { executable, "-E", "-s", "-B" };
             // Preserve Python's command-line protocol for multiprocessing spawn.
             if (args.Length > 0) command.AddRange(args);
             else command.Add(Path.Combine(root, "rvc_ui_layout_prototype", "app.py"));

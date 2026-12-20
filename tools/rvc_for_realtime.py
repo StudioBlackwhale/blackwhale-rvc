@@ -7,7 +7,7 @@ from infer.lib import jit
 from infer.lib.jit.get_synthesizer import get_synthesizer
 from infer.lib.path_compat import read_faiss_index
 from time import time as ttime
-import fairseq
+from infer.lib.hubert import extract_hubert_features, load_hubert
 import numpy as np
 import parselmouth
 import pyworld
@@ -61,14 +61,6 @@ class RVC:
         初始化
         """
         try:
-            if config.dml == True:
-
-                def forward_dml(ctx, x, scale):
-                    ctx.scale = scale
-                    res = x.clone().detach()
-                    return res
-
-                fairseq.modules.grad_multiply.GradMultiply.forward = forward_dml
             # global config
             self.config = config
             self.inp_q = inp_q
@@ -99,18 +91,7 @@ class RVC:
             )
 
             if last_rvc is None:
-                models, _, _ = fairseq.checkpoint_utils.load_model_ensemble_and_task(
-                    ["assets/hubert/hubert_base.pt"],
-                    suffix="",
-                )
-                hubert_model = models[0]
-                hubert_model = hubert_model.to(self.device)
-                if self.is_half:
-                    hubert_model = hubert_model.half()
-                else:
-                    hubert_model = hubert_model.float()
-                hubert_model.eval()
-                self.model = hubert_model
+                self.model = load_hubert(config)
             else:
                 self.model = last_rvc.model
 
@@ -160,7 +141,7 @@ class RVC:
                 self.net_g.eval().to(self.device)
 
             def set_synthesizer():
-                if self.use_jit and not config.dml:
+                if self.use_jit:
                     if self.is_half and "cpu" in str(self.device):
                         printt(
                             "Use default Synthesizer model. \
@@ -287,11 +268,6 @@ class RVC:
         return self.get_f0_post(f0bak)
 
     def get_f0_crepe(self, x, f0_up_key):
-        if "privateuseone" in str(
-            self.device
-        ):  ###不支持dml，cpu又太慢用不成，拿fcpe顶替
-            return self.get_f0(x, f0_up_key, 1, "fcpe")
-        # printt("using crepe,device:%s"%self.device)
         f0, pd = torchcrepe.predict(
             x.unsqueeze(0).float(),
             16000,
@@ -300,7 +276,6 @@ class RVC:
             self.f0_max,
             "full",
             batch_size=512,
-            # device=self.device if self.device.type!="privateuseone" else "cpu",###crepe不用半精度全部是全精度所以不愁###cpu延迟高到没法用
             device=self.device,
             return_periodicity=True,
         )
@@ -330,10 +305,7 @@ class RVC:
             from torchfcpe import spawn_bundled_infer_model
 
             printt("Loading fcpe model")
-            if "privateuseone" in str(self.device):
-                self.device_fcpe = "cpu"
-            else:
-                self.device_fcpe = self.device
+            self.device_fcpe = self.device
             self.model_fcpe = spawn_bundled_infer_model(self.device_fcpe)
         f0 = self.model_fcpe.infer(
             x.to(self.device_fcpe).unsqueeze(0).float(),
@@ -358,16 +330,7 @@ class RVC:
                 feats = input_wav.half().view(1, -1)
             else:
                 feats = input_wav.float().view(1, -1)
-            padding_mask = torch.BoolTensor(feats.shape).to(self.device).fill_(False)
-            inputs = {
-                "source": feats,
-                "padding_mask": padding_mask,
-                "output_layer": 9 if self.version == "v1" else 12,
-            }
-            logits = self.model.extract_features(**inputs)
-            feats = (
-                self.model.final_proj(logits[0]) if self.version == "v1" else logits[0]
-            )
+            feats = extract_hubert_features(self.model, feats, self.version)
             feats = torch.cat((feats, feats[:, -1:, :]), 1)
         t2 = ttime()
         try:

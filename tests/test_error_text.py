@@ -66,6 +66,11 @@ class ErrorTextTests(unittest.TestCase):
         self.assertEqual(describe_error(OSError("復旧用コピーを確認できませんでした。")), "復旧用コピーを確認できませんでした。")
         self.assertEqual(describe_error(RuntimeError("CUDA out of memory. Tried to allocate 2.00 GiB")), GPU_OUT_OF_MEMORY)
 
+    def test_unsupported_gpu_voice_has_an_actionable_message(self):
+        from error_text import GPU_MODEL_REQUIRED, describe_error
+        self.assertEqual(describe_error(ValueError("ONNX GPU requires a v2 F0 model")), GPU_MODEL_REQUIRED)
+        self.assertIn("v2 F0", GPU_MODEL_REQUIRED)
+
     def test_every_emitted_message_is_translated(self):
         import ui_i18n
         from error_text import catalog_sources

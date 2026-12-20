@@ -4,6 +4,7 @@ import hashlib
 import math
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -228,11 +229,16 @@ class DpdfNetInputEnhancer:
         expected_sha256: Optional[str] = None,
         enhancer_factory: Optional[Callable[[], object]] = None,
         resampler_factory: Optional[Callable[[int, int], object]] = None,
+        cuda_device: Optional[str] = None,
     ):
         self.model_path = Path(model_path).resolve() if model_path is not None else None
         self.model = str(model)
         self.max_callback_frames = max(1, int(max_callback_frames))
         self.expected_sha256 = expected_sha256.lower() if expected_sha256 else None
+        self._cuda_device = cuda_device
+        self._cuda_session = None
+        self._cuda_init_error = None
+        self._backend_warning_sent = False
         self._enhancer_factory = enhancer_factory
         self._resampler_factory = resampler_factory
         self._requested_mix = self._clamp_mix(wet_mix)
@@ -287,6 +293,23 @@ class DpdfNetInputEnhancer:
         return self._last_error
 
     @property
+    def backend(self) -> str:
+        return self._cuda_session.backend if self._cuda_session is not None else "cpu"
+
+    @property
+    def backend_warning(self) -> Optional[str]:
+        if self._cuda_session is not None:
+            return self._cuda_session.warning
+        return self._cuda_init_error
+
+    def take_backend_warning(self) -> Optional[str]:
+        warning = self.backend_warning
+        if not warning or self._backend_warning_sent:
+            return None
+        self._backend_warning_sent = True
+        return warning
+
+    @property
     def processing_time_ms(self) -> float:
         return float(self._timings.snapshot()["latest_ms"])
 
@@ -322,6 +345,8 @@ class DpdfNetInputEnhancer:
         result.update(
             {
                 "ready": self.is_ready,
+                "backend": self.backend,
+                "backend_warning": self.backend_warning,
                 "failed": self.failed,
                 "latency_samples": self.latency_samples,
                 "delivery_latency_samples": self.delivery_latency_samples,
@@ -470,6 +495,18 @@ class DpdfNetInputEnhancer:
                         f"active providers: {providers}"
                     )
 
+            if self._cuda_device is not None:
+                try:
+                    from tools.dpdfnet_cuda import CudaFrameSession
+
+                    # Keep the CPU session ready for a seamless retry. Only the
+                    # frame inference changes, never the STFT or overlap buffers.
+                    cuda = CudaFrameSession(runtime, self.model_path, self._cuda_device)
+                    self._enhancer._runtime = replace(runtime, session=cuda)
+                    self._cuda_session = cuda
+                except Exception as exc:
+                    self._cuda_init_error = f"{type(exc).__name__}: {exc}"
+
             self.model_signal_delay_samples = self._measure_model_signal_delay_samples()
 
             model_frames_for_callback = int(
@@ -566,6 +603,7 @@ class DpdfNetInputEnhancer:
             self._set_error(exc)
             self._initialized = False
             self._enhancer = None
+            self._cuda_session = None
             return False
 
     def _reset_fifos(self) -> None:
@@ -614,6 +652,9 @@ class DpdfNetInputEnhancer:
         self._initialized = False
         self._stream_failed = False
         self._enhancer = None
+        self._cuda_session = None
+        self._cuda_init_error = None
+        self._backend_warning_sent = False
         self._input_resampler = None
         self._output_resampler = None
         self._model_input_fifo = None
@@ -798,6 +839,7 @@ def create_dpdfnet_input_enhancer(
     enabled: bool = True,
     enhancer_factory: Optional[Callable[[], object]] = None,
     resampler_factory: Optional[Callable[[int, int], object]] = None,
+    cuda_device: Optional[str] = None,
 ) -> Optional[DpdfNetInputEnhancer]:
     if not enabled:
         return None
@@ -809,6 +851,7 @@ def create_dpdfnet_input_enhancer(
         expected_sha256=expected_sha256,
         enhancer_factory=enhancer_factory,
         resampler_factory=resampler_factory,
+        cuda_device=cuda_device,
     )
     if sample_rate is not None:
         enhancer.initialize(sample_rate)

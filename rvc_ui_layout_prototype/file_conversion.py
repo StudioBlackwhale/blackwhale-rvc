@@ -2,7 +2,7 @@
 
 The realtime engine is not used here: a whole file goes through
 infer.modules.vc.pipeline.Pipeline (the RVC WebUI "single inference" path).
-Heavy imports (torch, fairseq, the pipeline) happen on the worker thread the
+Heavy imports (torch, HuBERT, the pipeline) happen on the worker thread the
 first time a conversion runs, so opening the file mode stays instant.
 """
 from dataclasses import dataclass
@@ -17,6 +17,7 @@ import tempfile
 from PySide6.QtCore import QObject, QThread, Signal
 
 from configs import compute_backend
+from infer.lib.model_identity import model_file_signature
 
 from file_media import (MediaCancelled, audio_formats, check_cancel, decode, fingerprint, input_suffixes,
                         output_suffix, preflight, validate_destination, write_result)
@@ -24,7 +25,7 @@ from file_media import (MediaCancelled, audio_formats, check_cancel, decode, fin
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-HUBERT_PATH = "assets/hubert/hubert_base.pt"  # relative to PROJECT_ROOT, like the realtime engine
+HUBERT_PATH = None  # Explicit override for the isolated hardware checker.
 RMVPE_ROOT = "assets/rmvpe"
 
 # The file pipeline implements these four; fcpe exists only in the realtime engine.
@@ -58,6 +59,7 @@ def strength_to_protect(value):
     return round(0.5 - max(0, min(100, int(value))) / 200.0, 3)
 # Realtime model parameters that mean the same thing in the file pipeline.
 SHARED_PARAMETERS = ("ピッチ", "Index使用率", "音量バランス")
+MISSING_INDEX = 'Indexファイルが見つかりません。ファイルを選び直すか、Index使用率を0にしてください。'
 
 
 class FileConversionError(Exception):
@@ -90,6 +92,8 @@ class FileJob:
     source: str
     target: str
     audio_track: object = None
+    # The UI planned the filename from this version of the source.
+    source_stamp: tuple | None = None
 
 
 def file_algorithm(name):
@@ -148,7 +152,7 @@ def _resample(audio, source_sr, target_sr):
         return np.asarray(audio, dtype=np.float32)
     from scipy.signal import resample_poly
     divisor = gcd(int(source_sr), int(target_sr))
-    return resample_poly(audio, target_sr // divisor, source_sr // divisor).astype(np.float32)
+    return resample_poly(audio, target_sr // divisor, source_sr // divisor).astype(np.float32, copy=False)
 
 
 def _decode_with_av(path, sr, cancel=None):
@@ -208,9 +212,18 @@ class FileConversionAborted(Exception):
 class FileConversionEngine:
     """Loads HuBERT, the voice model and the pipeline once and reuses them across files."""
 
-    def __init__(self):
+    def __init__(self, *, windows_ml=None, winml_progress=None):
+        # The app resolves its explicit device choice in prepare(), on the worker.
+        # Diagnostics can also inject an isolated backend directly.
+        self._injected_winml = windows_ml is not None
+        self.prepare_cancel = None
+        self.prepare_stage = None
+        self.windows_ml = windows_ml
+        self.winml_progress = winml_progress
+        self._winml_pitch = None
         # Set by the worker while it runs. abort_event is set when the app quits; abort_check raises
-        # FileConversionAborted then. Plain 停止 never sets them, so the current file is still saved.
+        # FileConversionAborted then. 停止 can interrupt initial ONNX GPU preparation,
+        # but once conversion starts it still finishes the current file.
         self.abort_check = None
         self.abort_event = None
         self.config = None
@@ -223,6 +236,7 @@ class FileConversionEngine:
         self.version = "v2"
         self._run = 0
         self.progress_callback = None
+        self.dpdfnet_cpu_fallback = False
         self._track_index = 0
         self._track_count = 1
 
@@ -245,17 +259,14 @@ class FileConversionEngine:
     def _ensure_hubert(self):
         if self.hubert is not None:
             return
-        from fairseq import checkpoint_utils
-        models, _, _ = checkpoint_utils.load_model_ensemble_and_task([HUBERT_PATH], suffix="")
-        model = models[0].to(self.config.device)
-        self.hubert = (model.half() if self.config.is_half else model.float()).eval()
+        from infer.lib.hubert import load_hubert
+        self.hubert = load_hubert(self.config, HUBERT_PATH)
 
     def _ensure_model(self, model_path):
         path = Path(model_path)
-        if not path.is_file():
+        key = model_file_signature(path)
+        if key is None:
             raise FileConversionError("モデルファイルが見つかりません。")
-        stat = path.stat()
-        key = (os.path.normcase(str(path.resolve())), stat.st_mtime_ns, stat.st_size)
         if key == self.model_key:
             return
         import torch
@@ -263,6 +274,7 @@ class FileConversionEngine:
             SynthesizerTrnMs256NSFsid, SynthesizerTrnMs256NSFsid_nono,
             SynthesizerTrnMs768NSFsid, SynthesizerTrnMs768NSFsid_nono)
         from infer.lib.path_compat import torch_load
+        from infer.lib.model_identity import normalize_sample_rate
         from infer.modules.vc.pipeline import Pipeline
         # The previous model is dropped first (VRAM); forget its key too, so a failed load
         # never leaves "already loaded" pointing at a model that is gone.
@@ -271,15 +283,18 @@ class FileConversionEngine:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         checkpoint = torch_load(str(path), map_location="cpu")
-        self.target_sr = checkpoint["config"][-1]
-        checkpoint["config"][-3] = checkpoint["weight"]["emb_g.weight"].shape[0]
+        if model_file_signature(path) != key:
+            raise FileConversionError("検査中に入力ファイルが変更されました。再検査してください。")
+        config = list(checkpoint["config"])
+        self.target_sr = config[-1] = normalize_sample_rate(config[-1])
+        config[-3] = checkpoint["weight"]["emb_g.weight"].shape[0]
         self.if_f0 = checkpoint.get("f0", 1)
         self.version = checkpoint.get("version", "v1")
         synthesizer = {
             ("v1", 1): SynthesizerTrnMs256NSFsid, ("v1", 0): SynthesizerTrnMs256NSFsid_nono,
             ("v2", 1): SynthesizerTrnMs768NSFsid, ("v2", 0): SynthesizerTrnMs768NSFsid_nono,
         }.get((self.version, self.if_f0), SynthesizerTrnMs256NSFsid)
-        net_g = synthesizer(*checkpoint["config"], is_half=self.config.is_half)
+        net_g = synthesizer(*config, is_half=self.config.is_half)
         del net_g.enc_q
         net_g.load_state_dict(checkpoint["weight"], strict=False)
         net_g.eval().to(self.config.device)
@@ -290,8 +305,92 @@ class FileConversionEngine:
             self.pipeline.model_rmvpe = previous.model_rmvpe  # same pitch model for every voice model
         self.model_key = key
 
+    def _prepare_windows_ml(self, settings):
+        from concurrent.futures import CancelledError
+        from infer.modules.vc.pipeline import Pipeline
+        if settings.f0method != "rmvpe":
+            raise FileConversionError(compute_backend.UNSUPPORTED_WINML)
+        path = Path(settings.model_path).resolve(strict=True)
+        key = model_file_signature(path)
+        if key is None:
+            raise FileConversionError("モデルファイルが見つかりません。")
+
+        def cancelled():
+            return ((self.abort_event is not None and self.abort_event.is_set())
+                    or (self.prepare_cancel is not None and self.prepare_cancel.is_set()))
+
+        def progress(stage):
+            if self.winml_progress is not None:
+                self.winml_progress(stage)
+            if self.prepare_stage is not None:
+                component = stage.partition("/")[0]
+                self.prepare_stage(component)
+
+        self._abort_point()
+        if self.model_key == key:
+            return  # Already prepared, so a regular stop still saves the current file.
+        try:
+            if cancelled():
+                raise CancelledError()
+            if self.hubert is None:
+                self.config = self.windows_ml.file_config()
+                self.hubert, self._winml_pitch = self.windows_ml.prepare_shared(
+                    PROJECT_ROOT / "assets", cancel=cancelled, progress=progress)
+            if cancelled():
+                raise CancelledError()
+            self.model_key = None
+            if self.net_g is not None:
+                self.net_g.close()
+            self.net_g = self.pipeline = None
+            voice = self.windows_ml.prepare_file(path, cancel=cancelled, progress=progress)
+            try:
+                if cancelled():
+                    raise CancelledError()
+                if model_file_signature(path) != key:
+                    raise FileConversionError("検査中に入力ファイルが変更されました。再検査してください。")
+                devices = [component.session.device for component in
+                           (voice, self.hubert, self._winml_pitch)]
+                if any(device != devices[0] for device in devices):
+                    raise compute_backend.ComputeUnavailableError("ONNX GPU device changed. Reopen the engine.")
+                pipeline = Pipeline(voice.sample_rate, self.config)
+                pipeline.model_rmvpe = self._winml_pitch
+            except BaseException:
+                voice.close()
+                raise
+            self.target_sr, self.if_f0, self.version = voice.sample_rate, 1, "v2"
+            self.net_g, self.pipeline, self.model_key = voice, pipeline, key
+        except CancelledError as exc:
+            raise FileConversionAborted() from exc
+        finally:
+            if self.prepare_stage is not None:
+                self.prepare_stage("")
+
     def prepare(self, settings):
-        compute_backend.require_algorithm(settings.f0method)
+        try:
+            if not self._injected_winml:
+                compute_backend.require_algorithm(settings.f0method)
+                if compute_backend.active_backend() == compute_backend.WINDOWS_ML:
+                    from rvc_ui_layout_prototype.winml_selection import selected_windows_ml
+                    from infer.modules.onnx.winml_session import device_info
+                    # A controller survives multiple batches. Validate before any
+                    # model-key shortcut, including the same DXGI slot after reset.
+                    selected = selected_windows_ml()
+                    if selected is None or (self.windows_ml is not None and self.windows_ml != selected):
+                        raise compute_backend.ComputeUnavailableError(compute_backend.UNAVAILABLE)
+                    if self.hubert is not None:
+                        current = device_info(selected.device_id)["LUID"]
+                        for component in (self.hubert, self._winml_pitch, self.net_g):
+                            if component is not None and component.session.device.get("LUID") != current:
+                                raise compute_backend.ComputeUnavailableError(compute_backend.UNAVAILABLE)
+                    self.windows_ml = selected
+                elif self.windows_ml is not None:
+                    self.release()
+            if self.windows_ml is not None:
+                return self._prepare_windows_ml(settings)
+        except compute_backend.ComputeUnavailableError:
+            if self.windows_ml is not None:
+                self.release()
+            raise
         self._ensure_runtime()
         self._ensure_hubert()
         self._ensure_model(settings.model_path)
@@ -300,13 +399,28 @@ class FileConversionEngine:
         if self.abort_check is not None:
             self.abort_check()
 
+    def _dpdfnet_fallback(self, reason):
+        # Don't keep retrying a failed graph for every track in the same batch.
+        self.dpdfnet_cpu_fallback = True
+        logger.warning("DPDFNet continuing on CPU: %s", reason)
+
     def _prepare_input_audio(self, audio, rate, settings):
         if not settings.dpdfnet_enabled:
             return audio
         from file_denoise import denoise_input, INPUT_ERROR
+        options = {}
+        if (not self.dpdfnet_cpu_fallback and self.windows_ml is None
+                and compute_backend.dpdfnet_cuda_requested()):
+            # Denoising runs before model preparation, including on the first track.
+            try:
+                self._ensure_runtime()
+            except Exception as exc:
+                raise ModelPreparationError(str(exc)) from exc
+            options.update(cuda_device=compute_backend.dpdfnet_cuda_device(self.config),
+                           on_fallback=self._dpdfnet_fallback)
         try:
             enhanced = denoise_input(audio, rate,
-                PROJECT_ROOT / 'assets' / 'dpdfnet' / 'dpdfnet2_48khz_hr.onnx', self._abort_point)
+                PROJECT_ROOT / 'assets' / 'dpdfnet' / 'dpdfnet2_48khz_hr.onnx', self._abort_point, **options)
         except (FileConversionAborted, MediaCancelled):
             raise
         except Exception as exc:
@@ -328,13 +442,15 @@ class FileConversionEngine:
 
     def _convert(self, job, settings):
         import numpy as np
-        if job.audio_track == 'all':
-            return self._convert_all(job, settings)
         cancel = self.abort_event
         inspection = preflight(job.source, settings.output_format, settings.resample_sr,
                                settings.video_format, job.audio_track, cancel=cancel)
         if inspection.error:
             raise FileConversionError(inspection.error)
+        if job.source_stamp is not None and job.source_stamp != inspection.info.stamp:
+            raise FileConversionError("検査中に入力ファイルが変更されました。再検査してください。")
+        if job.audio_track == 'all':
+            return self._convert_all(job, settings, inspection.info)
         self._progress(.03)
         # Decode the ENTIRE selected audio before loading HuBERT/the voice model.
         # Keep the established soundfile downmix/resampler for ordinary audio files.
@@ -354,11 +470,12 @@ class FileConversionEngine:
         self._progress(.10)
         audio = self._prepare_input_audio(audio, decode_rate, settings)
         converted, output_sr = self._infer_audio(audio, job.source, settings)
+        del audio
         self._progress(.90)
         self._abort_point()  # quit during the last segment: drop the result instead of saving it
         if settings.video_format:
             count = round(duration * output_sr)
-            converted = np.pad(converted[:count], (0, max(0, count - len(converted))))
+            converted = converted[:count] if len(converted) >= count else np.pad(converted, (0, count - len(converted)))
         try:
             if fingerprint(job.source) != inspection.info.stamp:
                 raise FileConversionError("検査中に入力ファイルが変更されました。再検査してください。")
@@ -367,6 +484,7 @@ class FileConversionEngine:
         except (FileConversionAborted, MediaCancelled):
             raise  # quitting: no recovery file
         except Exception as exc:
+            self._abort_point()
             recovery = plan_targets([job.target], Path(job.target).parent, "recovered", "wav")[0]
             try:
                 write_audio(recovery, converted, output_sr, "wav")
@@ -383,6 +501,8 @@ class FileConversionEngine:
             self._track_progress(.06)
             self.prepare(settings)
             self._track_progress(.16)
+        except FileConversionAborted:
+            raise
         except Exception as exc:
             raise ModelPreparationError(str(exc)) from exc
         if self.abort_check is not None:
@@ -394,14 +514,19 @@ class FileConversionEngine:
         self._run += 1
         # Harvest results are cached by this key; a unique key per run keeps an edited file fresh.
         cache_key = "%s#%d" % (source, self._run)
-        index_path = settings.index_path if settings.index_path and Path(settings.index_path).is_file() else ""
+        # A preset without an Index may retain a nonzero slider default. Never
+        # downgrade a requested Index to that mode if its file disappeared.
+        index_rate = float(settings.index_rate) if settings.index_path else 0.0
+        index_path = settings.index_path if index_rate > 0 else ""
+        if index_path and not Path(index_path).is_file():
+            raise FileConversionError(MISSING_INDEX)
         self.pipeline.progress_hook = lambda value: self._track_progress(.16 + .74 * value)
         self.pipeline.segment_hook = self.abort_check  # checked between inference segments
         try:
             converted = self.pipeline.pipeline(
                 self.hubert, self.net_g, 0, audio, cache_key, [0, 0, 0],
                 int(settings.pitch), file_algorithm(settings.f0method), index_path,
-                float(settings.index_rate), self.if_f0, int(settings.filter_radius),
+                index_rate, self.if_f0, int(settings.filter_radius),
                 self.target_sr, int(settings.resample_sr), float(settings.rms_mix_rate),
                 self.version, float(settings.protect), None, float_output=True)
         finally:
@@ -409,6 +534,9 @@ class FileConversionEngine:
             self.pipeline.progress_hook = None
             pipeline_module.input_audio_path2wav.pop(cache_key, None)
             pipeline_module.cache_harvest_f0.cache_clear()
+        # Reject bad synthesis before storing tracks or attempting a recovery WAV.
+        if not np.size(converted) or not np.isfinite(converted).all():
+            raise FileConversionError("音声データが空か、壊れています。")
         resample_sr = int(settings.resample_sr)
         output_sr = resample_sr if self.target_sr != resample_sr >= 16000 else self.target_sr
         self._track_progress(.90)
@@ -426,26 +554,25 @@ class FileConversionEngine:
                 converted *= 0.99 / peak
         return converted, output_sr
 
-    def _convert_all(self, job, settings):
+    def _convert_all(self, job, settings, info):
         """One inference per track, one shared model; disk-backed results limit RAM."""
         import numpy as np
         cancel = self.abort_event
-        inspection = preflight(job.source, settings.output_format, settings.resample_sr,
-                               settings.video_format, 'all', cancel=cancel)
-        if inspection.error:
-            raise FileConversionError(inspection.error)
-        info = inspection.info
         self._track_count = max(1, len(info.tracks))
         self._progress(.03)
         video = settings.video_format if info.video_codecs else ''
         targets = [job.target] if video else plan_track_targets(job.target, len(info.tracks))
-        reserve = int(max(info.duration, 1) * 48000 * 12 * len(info.tracks))
+        # Input and output .npy files remain on the destination volume during
+        # muxing. Budget another float32 stream per track for the published files.
+        decode_rate = 48000 if settings.dpdfnet_enabled else 16000
+        output_rate = max(48000, int(settings.resample_sr))
+        bytes_per_second = max(48000 * 12, 4 * (decode_rate + 2 * output_rate))
+        reserve = int(max(info.duration, 1) * bytes_per_second * len(info.tracks))
         for target in targets:
             validate_destination(target, reserve + (info.stamp[0] if video else 0))
         results = {}
         with tempfile.TemporaryDirectory(prefix='.rvc-tracks-', dir=Path(job.target).parent) as folder:
             # Decode every track before loading models, including late decode failures.
-            decode_rate = 48000 if settings.dpdfnet_enabled else 16000
             for i, track in enumerate(info.tracks):
                 data = (decode_audio(job.source, decode_rate, cancel=cancel) if not info.video_codecs and track.ordinal == 0
                         else decode(job.source, track.ordinal, rate=decode_rate, cancel=cancel))
@@ -453,7 +580,6 @@ class FileConversionEngine:
                 del data
                 self._progress(.03 + .07 * (i + 1) / self._track_count)
                 self._abort_point()
-            written = []
             try:
                 for i, track in enumerate(info.tracks):
                     self._track_index = i
@@ -467,7 +593,7 @@ class FileConversionEngine:
                     self._abort_point()
                     if video:
                         count = round(count / decode_rate * output_sr)
-                        converted = np.pad(converted[:count], (0, max(0, count - len(converted))))
+                        converted = converted[:count] if len(converted) >= count else np.pad(converted, (0, count - len(converted)))
                     path = Path(folder) / f'output-{track.ordinal}.npy'
                     np.save(path, converted)
                     del converted
@@ -479,24 +605,19 @@ class FileConversionEngine:
                     write_result(job.target, results, output_sr, settings.output_format,
                                  job.source, 'all', video, cancel=cancel)
                 else:
-                    for target, data in zip(targets, results.values()):
+                    for number, (target, data) in enumerate(zip(targets, results.values()), 1):
                         self._abort_point()
                         write_result(target, data, output_sr, settings.output_format, cancel=cancel)
-                        written.append(target)
-                        self._progress(.90 + .09 * len(written) / len(targets))
+                        self._progress(.90 + .09 * number / len(targets))
                 return '\n'.join(targets)
             except (FileConversionAborted, MediaCancelled):
-                # Quitting: no recovery files, and tracks already saved from this file are removed,
-                # so the file is either complete or absent. The temporary folder is removed below.
-                for target in written:
-                    try:
-                        os.unlink(target)
-                    except OSError:
-                        logger.exception('could not remove a partly saved track: %s', target)
+                # Each completed track is already public and may have been
+                # replaced by the user. Only discard our private temporary files.
                 raise
             except Exception as exc:
                 recovered = []
                 for ordinal, data in results.items():
+                    self._abort_point()
                     path = plan_targets([job.target], Path(job.target).parent,
                                         f'recovered_track{ordinal + 1}', 'wav')[0]
                     try:
@@ -512,8 +633,18 @@ class FileConversionEngine:
                     data._mmap.close()
 
     def release(self):
+        had_windows_ml = self.windows_ml is not None
+        if had_windows_ml:
+            for component in (self.net_g, self._winml_pitch, self.hubert):
+                if component is not None:
+                    component.close()
+            self._winml_pitch = self.config = None
+            if not self._injected_winml:
+                self.windows_ml = None
         self.hubert = self.net_g = self.pipeline = None
         self.model_key = None
+        if had_windows_ml:
+            return
         try:
             import torch
             if torch.cuda.is_available():
@@ -524,6 +655,7 @@ class FileConversionEngine:
 
 class FileConversionWorker(QThread):
     progress = Signal(int)
+    preparing = Signal(str)
     started_file = Signal(int, int, str)   # index, total, source
     file_finished = Signal(int, str, str)  # index, target ("" on failure), error ("" on success)
     failed = Signal(str)                   # the model or runtime could not be loaded
@@ -553,6 +685,10 @@ class FileConversionWorker(QThread):
         from error_text import describe_error
         self.engine.abort_check = self._abort_check
         self.engine.abort_event = self.abort_event
+        if isinstance(self.engine, FileConversionEngine):
+            self.engine.prepare_cancel = self.cancel_event
+            self.engine.prepare_stage = self.preparing.emit
+            self.engine.dpdfnet_cpu_fallback = False
         try:
             total = len(self.jobs)
             for index, job in enumerate(self.jobs):
@@ -569,7 +705,7 @@ class FileConversionWorker(QThread):
                 try:
                     target = self.engine.convert(job, self.settings)
                 except FileConversionAborted:
-                    logger.info("file conversion: aborted while closing: %s", job.source)
+                    logger.info("file conversion: cancelled during preparation or shutdown: %s", job.source)
                     break
                 except ModelPreparationError as exc:
                     compute_backend.record_device_failure(exc.__cause__ or exc)
@@ -588,12 +724,15 @@ class FileConversionWorker(QThread):
             self.engine.progress_callback = None
             self.engine.abort_check = None
             self.engine.abort_event = None
+            if isinstance(self.engine, FileConversionEngine):
+                self.engine.prepare_cancel = self.engine.prepare_stage = None
             self.completed.emit(self.cancel_event.is_set())
 
 
 class FileConversionController(QObject):
     """Owns one worker thread at a time; the engine (and its loaded models) is kept between runs."""
     progress = Signal(int)
+    preparing = Signal(str)
     started_file = Signal(int, int, str)
     file_finished = Signal(int, str, str)
     failed = Signal(str)
@@ -618,6 +757,7 @@ class FileConversionController(QObject):
         self._abort = threading.Event()
         worker = (worker_type or FileConversionWorker)(self.engine, jobs, settings, self._cancel, self._abort)
         worker.progress.connect(self.progress)
+        worker.preparing.connect(self.preparing)
         worker.started_file.connect(self.started_file)
         worker.file_finished.connect(self.file_finished)
         worker.failed.connect(self.failed)
@@ -645,7 +785,7 @@ class FileConversionController(QObject):
         self.finished.emit(self._last_cancelled)
 
     def cancel(self):
-        """停止 button: stops after the file being converted (that file is still saved)."""
+        """Stop model preparation, or finish and save a file already being converted."""
         self._cancel.set()
 
     def abort(self):

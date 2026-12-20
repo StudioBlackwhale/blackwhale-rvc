@@ -129,11 +129,22 @@ class MonitorReviewTests(unittest.TestCase):
         self.addCleanup(m.close)
         m.set_enabled(True)
         with m._lock:
-            for _ in range(20):
-                m.feed(np.ones(m._capacity * 2, dtype=np.float32))
-        self.assertEqual(len(m._pending), 3)
+            for i in range(20):
+                m.feed(np.full(m._capacity * 2, i / 32, dtype=np.float32))
+        queued = m._pending.queue
+        self.assertEqual((len(queued), queued.maxlen), (3, 3))
+        for i, (_, _, samples) in enumerate(queued, start=17):
+            self.assertTrue(samples.flags.owndata)
+            self.assertEqual(len(samples), m._capacity)
+            np.testing.assert_array_equal(samples, i / 32)
+        # Evictions are confirmed by the consumer using sequence numbers.
+        out = np.empty((480, 2), dtype=np.float32)
+        m._callback(out, 480, None, None)
+        self.assertFalse(queued)
         self.assertEqual(m.dropped_blocks, 17)
-        self.assertTrue(all(len(samples) <= m._capacity for _, samples in m._pending))
+        self.assertEqual(m.queue_dropped_samples, 17 * m._capacity)
+        self.assertEqual(m.dropped_samples, 2 * m._capacity)
+        np.testing.assert_array_equal(out, 19 / 32)
 
     def test_disabling_monitor_discards_deferred_audio(self):
         m = MonitorOutput(FakeAudio(), 1, 48000, 480, low_latency=True)

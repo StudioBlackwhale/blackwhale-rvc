@@ -119,13 +119,18 @@ class EngineCallTests(unittest.TestCase):
                                     pitch=12, f0method="fcpe", index_rate=0.5, rms_mix_rate=0.25,
                                     protect=0.2, filter_radius=4, resample_sr=0, output_format="wav")
             target = Path(folder) / "out.wav"
+            with self.assertRaisesRegex(file_conversion.FileConversionError, "Index"):
+                engine.convert(FileJob(str(source), str(target)), settings)
+            engine.pipeline.pipeline.assert_not_called()
+            self.assertFalse(target.exists())
+            Path(settings.index_path).write_bytes(b"test index stub")
             engine.convert(FileJob(str(source), str(target)), settings)
             args = engine.pipeline.pipeline.call_args.args
             self.assertEqual(args[:3], ("H", "G", 0))
             self.assertEqual(args[3].shape, (16000,))
             self.assertLessEqual(float(np.abs(args[3]).max()), 0.95 + 1e-6)  # normalized like vc_single
             self.assertTrue(args[4].startswith(str(source) + "#"))
-            self.assertEqual(args[5:], ([0, 0, 0], 12, "rmvpe", "", 0.5, 1, 4, 40000, 0, 0.25, "v2", 0.2, None))
+            self.assertEqual(args[5:], ([0, 0, 0], 12, "rmvpe", settings.index_path, 0.5, 1, 4, 40000, 0, 0.25, "v2", 0.2, None))
             self.assertNotIn(args[4], fake_module.input_audio_path2wav)
             fake_module.cache_harvest_f0.cache_clear.assert_called_once()
             self.assertEqual(sf.info(str(target)).samplerate, 40000)
@@ -430,6 +435,7 @@ class FileModeWindowTests(unittest.TestCase):
                          (7, 0.2, "harvest", 5))
         self.assertEqual((settings.output_format, settings.resample_sr), ("flac", 48000))
         self.assertEqual(Path(job.target), export / "one_A.flac")
+        self.assertEqual(job.source_stamp, file_conversion.fingerprint(job.source))
         self.assertEqual([window.file_list.item(i).data(file_mode.STATUS_ROLE) for i in range(2)],
                          ["done", "failed"])
         self.assertEqual(self.dialogs.call_args.args[0], "一部のファイルを変換できませんでした")
@@ -453,6 +459,26 @@ class FileModeWindowTests(unittest.TestCase):
         paths = self.audio_files("one.wav")
         self.assertEqual(window.add_files(paths + paths + [str(self.folder / "missing.wav")]), 1)
         self.assertEqual(window.file_list.count(), 1)
+
+    def test_missing_encoder_keeps_saved_choice_until_user_replaces_it(self):
+        formats = tuple(s for s in file_mode.audio_formats() if s.key != 'ogg')
+        keys = tuple(s.key for s in formats)
+        self.window.ui_state[file_mode.FILE_STATE_KEY] = {'output_format': 'ogg'}
+        with patch.object(file_mode, 'OUTPUT_FORMATS', keys), \
+                patch.object(file_mode, 'audio_formats', return_value=formats):
+            window = self.enter()
+            combo = window.file_format_combo
+            self.assertEqual(window._file_output_format(), 'ogg')
+            self.assertFalse(combo.model().item(combo.currentIndex()).isEnabled())
+            window.file_rate_combo.setCurrentIndex(1)
+            self.assertEqual(window._file_saved_state()['output_format'], 'ogg')
+            window.add_files(self.audio_files('voice.wav'))
+            self.assertFalse(window.file_convert_button.isEnabled())
+            self.assertIn('ogg', window._file_problem())
+            combo.setCurrentIndex(combo.findData('flac'))
+            self.wait_checked()
+            self.assertEqual(window._file_saved_state()['output_format'], 'flac')
+            self.assertEqual(combo.findData('ogg'), -1)
 
     def test_output_preferences_survive_restart(self):
         window = self.enter()

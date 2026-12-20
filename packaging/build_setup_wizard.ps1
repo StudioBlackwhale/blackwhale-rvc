@@ -2,10 +2,14 @@ param(
     [string]$Scratch = (Join-Path $env:TEMP 'Blackwhale-RVC-build'),
     [string]$Engine,
     [string]$Output,
+    [string]$Slice,
+    [switch]$AutoUpgrade,
+    [switch]$UnsignedLocal,
     [switch]$Preview
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$source = if (Test-Path -LiteralPath "$root\source\rvc_ui_layout_prototype\app_icon_outlined.ico") { "$root\source" } else { $root }
 $work = Join-Path $Scratch 'setup-wizard-build'
 $null = New-Item -ItemType Directory -Force -Path $work
 # Derive the displayed minimum and preflight guard from this exact payload.
@@ -15,42 +19,51 @@ $payloadBytes = [long](Get-ChildItem -LiteralPath "$Scratch\stage" -Recurse -Fil
 if ($payloadBytes -le 0) { throw 'Installer payload is empty' }
 $requiredBytes = [long][Math]::Ceiling(($payloadBytes + [Math]::Max(1GB, $payloadBytes * 0.1)) / 100000000) * 100000000
 $requiredGB = ($requiredBytes / 1000000000.0).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)
+$sliceBytes = if ($Slice) { (Get-Item -LiteralPath $Slice).Length } else { 0L }
+$tempGB = ([Math]::Ceiling(($sliceBytes + 120000000) / 100000000) / 10.0).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)
 $spaceSource = Join-Path $work 'PayloadSpace.cs'
-$spaceCode = 'internal static class SetupPayloadInfo { public const long PayloadBytes=' + $payloadBytes + 'L; public const long RequiredBytes=' + $requiredBytes + 'L; public const string RequiredGB="' + $requiredGB + '"; }'
+$spaceCode = 'internal static class SetupPayloadInfo { public const long SliceBytes=' + $sliceBytes + 'L; public const string TempGB="' + $tempGB + '"; public const long PayloadBytes=' + $payloadBytes + 'L; public const long RequiredBytes=' + $requiredBytes + 'L; public const string RequiredGB="' + $requiredGB + '"; }'
 [IO.File]::WriteAllText($spaceSource, $spaceCode, [Text.UTF8Encoding]::new($false))
 @{payload_bytes=$payloadBytes;required_bytes=$requiredBytes;display_gb=$requiredGB} | ConvertTo-Json | Set-Content -LiteralPath "$work\payload-space.json" -Encoding UTF8
 $vendorHash = (Get-FileHash -LiteralPath "$Scratch\stage\vendor\VB-CABLE\VBCABLE_Setup_x64.exe" -Algorithm SHA256).Hash
 [IO.File]::WriteAllText("$work\vendor.sha256", $vendorHash, [Text.Encoding]::ASCII)
 $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-if (-not $Engine) {$Engine = Join-Path $Scratch 'setup-engine\Blackwhale-RVCv2-Client-3.1.3-Setup.exe'}
+if (-not $Engine) {$Engine = Join-Path $Scratch 'setup-engine\Blackwhale-RVCv2-Client-4.0-Setup.exe'}
 $engineHash = (Get-FileHash -LiteralPath $Engine -Algorithm SHA256).Hash
 [IO.File]::WriteAllText("$work\engine.sha256", $engineHash, [Text.Encoding]::ASCII)
+$extra = @()
+if ($Slice) {
+    $sliceHash = (Get-FileHash -LiteralPath $Slice -Algorithm SHA256).Hash
+    [IO.File]::WriteAllText("$work\slice.sha256", $sliceHash, [Text.Encoding]::ASCII)
+    $extra += @('/define:SINGLE_SLICE', "/resource:$work\slice.sha256,slice.sha256")
+}
+if ($AutoUpgrade) { $extra += '/define:AUTO_UPGRADE' }
 $adminArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$work\SetupAdmin.exe",
-    "/win32icon:$root\source\rvc_ui_layout_prototype\app_icon_outlined.ico", "/win32manifest:$PSScriptRoot\launcher.manifest",
+    "/win32icon:$source\rvc_ui_layout_prototype\app_icon_outlined.ico", "/win32manifest:$PSScriptRoot\launcher.manifest",
     '/reference:System.Core.dll','/reference:System.Web.Extensions.dll',
     "/resource:$work\engine.sha256,engine.sha256", "/resource:$work\vendor.sha256,vendor.sha256")
-& $compiler @adminArgs "$PSScriptRoot\SetupAdmin.cs"
+& $compiler @adminArgs @extra "$PSScriptRoot\SetupAdmin.cs"
 if ($LASTEXITCODE -ne 0) {throw 'Approved worker compilation failed'}
-& "$root\sign.ps1" -File "$work\SetupAdmin.exe"
+if (!$UnsignedLocal -and !$Preview) { & "$root\sign.ps1" -File "$work\SetupAdmin.exe" }
 $stub = Join-Path $work $(if ($Preview) {'SetupPreview.exe'} else {'SetupStub.exe'})
 $arguments = @('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$stub",
-    "/win32icon:$root\source\rvc_ui_layout_prototype\app_icon_outlined.ico", "/win32manifest:$PSScriptRoot\launcher.manifest",
+    "/win32icon:$source\rvc_ui_layout_prototype\app_icon_outlined.ico", "/win32manifest:$PSScriptRoot\launcher.manifest",
     '/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Core.dll','/reference:System.Web.Extensions.dll',
     "/resource:$work\SetupAdmin.exe,setup-admin.exe",
-    "/resource:$root\source\rvc_ui_layout_prototype\app_icon.png,character.png",
+    "/resource:$source\rvc_ui_layout_prototype\app_icon.png,character.png",
     "/resource:$PSScriptRoot\assets\character-sad-v1.png,character-sad.png",
-    "/resource:$root\source\rvc_ui_layout_prototype\app_icon_outlined.ico,app.ico",
-    "/resource:$root\source\tools\audio_setup_messages.json,audio_setup_messages.json",
+    "/resource:$source\rvc_ui_layout_prototype\app_icon_outlined.ico,app.ico",
+    "/resource:$source\tools\audio_setup_messages.json,audio_setup_messages.json",
     "/resource:$PSScriptRoot\COPYRIGHT-NOTICE.txt,license.txt", "/resource:$work\vendor.sha256,vendor.sha256")
 if ($Preview) {$arguments += '/define:PREVIEW'}
-& $compiler @arguments "$PSScriptRoot\SetupWizard.cs" $spaceSource
+& $compiler @arguments @extra "$PSScriptRoot\SetupWizard.cs" $spaceSource
 if ($LASTEXITCODE -ne 0) {throw 'Setup wizard compilation failed'}
 if ($Preview) {Get-Item -LiteralPath $stub | Select-Object FullName,Length; return}
 if (-not $Engine -or -not $Output) {throw 'Engine and Output are required'}
 $engineFile = Get-Item -LiteralPath $Engine
 if ($engineFile.Length -lt 10000) {throw 'Engine payload is invalid'}
 if ([IO.Path]::GetFullPath($Output) -eq $engineFile.FullName) {throw 'Output must differ from Engine'}
-$hash = (Get-FileHash -LiteralPath $Engine -Algorithm SHA256).Hash
+$hash = $engineHash
 $stream = [IO.File]::Open($Output,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
 try {
     $input = [IO.File]::OpenRead($stub)

@@ -19,8 +19,9 @@ from design_tokens import BORDER, FIELD, FILE_TITLE, PRIMARY, PURPLE_DARK, REALT
 from file_conversion import (FILE_ALGORITHMS, FILE_GENERAL_ROWS, FILE_PERFORMANCE_ROWS, INPUT_SUFFIXES,
                              OUTPUT_FORMATS, OUTPUT_SAMPLE_RATES, SHARED_PARAMETERS, FileConversionController,
                              FileJob, FileSettings, file_algorithm, plan_targets, FILTER_SIZES,
-                             protect_to_strength, strength_to_protect)
-from file_media import VIDEO_FORMATS, audio_formats, audio_format, encoder_rate, container_audio_formats, video_muxer, MediaError
+                             protect_to_strength, strength_to_protect, MISSING_INDEX)
+from file_media import (FORMAT_CANDIDATES, VIDEO_FORMATS, audio_formats, container_audio_formats,
+                        video_muxer, MediaError)
 from file_preflight import PreflightController
 from file_denoise import NOISE_CONTROLS
 from model_settings import restore_settings
@@ -318,9 +319,10 @@ class FileModeActions:
             values.update({key: control.isChecked() for key, control in self.file_noise_checks.items()})
         return {'version': 1, 'values': values}
 
-    def _saved_file_settings(self):
+    def _saved_file_settings(self, preset=None):
         # Resolve this model only. Do not seed one mode from unsaved edits in another.
-        preset = self._selected_preset() or {}
+        if preset is None:
+            preset = self._selected_preset() or {}
         keys = ('file_settings', 'text_settings') if getattr(self, '_text_mode', False) else ('file_settings',)
         settings = {}
         for key in keys:
@@ -361,8 +363,9 @@ class FileModeActions:
             self._set_file_export_dir(export_dir if isinstance(export_dir, str) else "")
             # Missing values mean the defaults (e.g. a restored backup without this section).
             output_format = saved.get("output_format")
-            self.file_format_combo.setCurrentIndex(
-                self.file_format_combo.findData(output_format) if output_format in OUTPUT_FORMATS else 0)
+            if not any(s.key == output_format for s in FORMAT_CANDIDATES):
+                output_format = OUTPUT_FORMATS[0]
+            self._set_file_audio_formats(audio_formats(), output_format)
             rate = saved.get("sample_rate")
             self.file_rate_combo.setCurrentIndex(
                 OUTPUT_SAMPLE_RATES.index(rate) if rate in OUTPUT_SAMPLE_RATES and not isinstance(rate, bool) else 0)
@@ -374,32 +377,43 @@ class FileModeActions:
             # Old values 3..7 all meant a 3-point filter. Preserve that sound.
             level = FILTER_SIZES.index(radius) if saved.get('filter_version') == 2 and radius in FILTER_SIZES else int(radius >= 3)
             _set_exact(self._file_row('音高の平滑化'), level)
+            # A live restore changes the fallback for models without a file snapshot.
+            self._file_parameter_defaults = {row.title: row.value_box.value() for row in self._file_rows()
+                                             if row.title not in SHARED_PARAMETERS}
         finally:
             self._restoring_file_state = False
+
+    def _resolved_file_settings(self, preset):
+        """Resolve one model for both offline controls and exports without switching models."""
+        saved = self._saved_file_settings(preset)
+        # Only the three shared controls are seeded from a saved realtime snapshot.
+        defaults = {'parameters': {row[0]: row[5] for row in FILE_GENERAL_ROWS}}
+        realtime = restore_settings(preset.get('settings'), defaults)['parameters']
+        values = saved.get('parameters', {})
+        parameters = {}
+        for title, kind, minimum, maximum, step, default, _, decimals in FILE_GENERAL_ROWS + FILE_PERFORMANCE_ROWS:
+            fallback = (realtime.get(title, default) if title in SHARED_PARAMETERS
+                        else self._file_parameter_defaults.get(title, default))
+            value = _clamp(values.get(title, fallback), minimum, maximum, fallback, kind)
+            parameters[title] = round(minimum + round((value - minimum) / step) * step, decimals)
+        if not str(preset.get('index_path') or '').strip():
+            parameters['Index使用率'] = 0.0
+        resolved = dict(parameters=parameters, algorithm=file_algorithm(saved.get('algorithm', 'rmvpe')))
+        resolved.update({key: saved.get(key) is True for key in self.file_noise_checks})
+        return resolved
 
     def _sync_file_settings_from_model(self):
         """File snapshots are independent; realtime snapshots seed unsaved models only."""
         if getattr(self, "file_card_frame", None) is None:
             return
-        saved = self._saved_file_settings()
-        # Seed only these three values from the model's persisted snapshot, never
-        # from unsaved realtime edits or another model's current controls.
-        defaults = {'parameters': {row[0]: row[5] for row in FILE_GENERAL_ROWS}}
-        realtime_state = restore_settings((self._selected_preset() or {}).get('settings'), defaults)
-        parameters = saved.get('parameters', {})
-        if not isinstance(parameters, dict):
-            parameters = {}
+        resolved = self._resolved_file_settings(self._selected_preset() or {})
         self._restoring_file_state = True
         try:
-            for title, kind, minimum, maximum, step, default, suffix, decimals in FILE_GENERAL_ROWS + FILE_PERFORMANCE_ROWS:
-                fallback = (realtime_state['parameters'].get(title, default) if title in SHARED_PARAMETERS
-                            else self._file_parameter_defaults.get(title, default))
-                _set_exact(self._file_row(title), _clamp(parameters.get(title, fallback), minimum, maximum, fallback, kind))
-            algorithm = file_algorithm(saved.get('algorithm', 'rmvpe'))
-            self.file_algorithm_radios[algorithm].setChecked(True)
-            # Missing/corrupt fields preserve the previous file-mode sound (off).
+            for title, value in resolved['parameters'].items():
+                _set_exact(self._file_row(title), value)
+            self.file_algorithm_radios[resolved['algorithm']].setChecked(True)
             for key, control in self.file_noise_checks.items():
-                control.setChecked(saved.get(key) is True)
+                control.setChecked(resolved[key])
             # Rebuild before restoring: the previous model may have a narrower container filter.
             self._populate_video_formats(VIDEO_FORMATS, self.file_video_combo.currentData())
             self._refresh_file_formats()
@@ -418,9 +432,9 @@ class FileModeActions:
         row = self._file_row("Index使用率")
         if row is None:
             return
-        available = bool(path and Path(path).is_file())
-        row.setEnabled(available)
-        if not available:
+        # Distinguish an indexless model from a configured file that moved.
+        row.setEnabled(bool(path))
+        if not path:
             _set_exact(row, 0.0)
         self._sync_file_protect()
 
@@ -433,18 +447,27 @@ class FileModeActions:
             row.setProperty('i18n_toolTip', reason)
             row.setToolTip(tr(reason))
 
-    def _sync_file_filter_radius(self, *args):
-        del args
+        if not getattr(self, '_restoring_file_state', False) and self._file_mode_active():
+            self._sync_offline_action()
+
+    def _sync_offline_action(self):
+        self._sync_file_controls()
+
+    def _sync_file_filter_radius(self, button=None, checked=True):
+        if not checked:
+            return
         with QSignalBlocker(self.file_algorithm_combo):
             self.file_algorithm_combo.setPlaceholderText(tr('アルゴリズムを選択'))
             self.file_algorithm_combo.setCurrentIndex(self.file_algorithm_combo.findText(self._file_algorithm()))
-        if self._file_algorithm() == 'crepe' and compute_backend.feature_hidden('crepe'):
-            self.statusBar().showMessage(tr(compute_backend.UNSUPPORTED_CREPE))
+        if compute_backend.active_backend() == compute_backend.WINDOWS_ML and self._file_algorithm() != 'rmvpe':
+            self.statusBar().showMessage(tr(compute_backend.UNSUPPORTED_WINML), 6000)
         row = self._file_row("音高の平滑化")
         if row is not None:
             row.setEnabled(self._file_algorithm() == "harvest")
             row.setProperty('i18n_toolTip', PARAMETER_TOOLTIPS['音高の平滑化'])
             row.setToolTip(tr(PARAMETER_TOOLTIPS['音高の平滑化']))
+        if not getattr(self, '_restoring_file_state', False) and self._file_mode_active():
+            self._sync_offline_action()
 
     # ----- building ----------------------------------------------------------------------
     def _ensure_file_mode_widgets(self):
@@ -459,6 +482,7 @@ class FileModeActions:
         self.file_conversion = FileConversionController(self)
         self._conversion_percent = 0
         self.file_conversion.progress.connect(self._on_conversion_progress)
+        self.file_conversion.preparing.connect(self._on_conversion_preparing)
         self.file_conversion.started_file.connect(self._on_file_started)
         self.file_conversion.file_finished.connect(self._on_file_finished)
         self.file_conversion.failed.connect(self._on_file_conversion_failed)
@@ -471,8 +495,6 @@ class FileModeActions:
             section.hide()
         self._build_file_footer()
         self._restore_file_state()
-        self._file_parameter_defaults = {row.title: row.value_box.value() for row in self._file_rows()
-                                        if row.title not in SHARED_PARAMETERS}
         for combo in (self.file_video_combo, self.file_format_combo, self.file_rate_combo):
             combo.setFixedWidth(220)
             combo.setProperty('matchPopupWidth', True)
@@ -612,6 +634,11 @@ class FileModeActions:
         layout.setContentsMargins(*CARD_MARGINS)
         layout.setSpacing(6)
         self.file_algorithm_combo = combo_box(list(FILE_ALGORITHMS), 92)
+        if compute_backend.active_backend() == compute_backend.WINDOWS_ML:
+            # Keep stored choices visible, but don't offer unsupported F0 methods.
+            for index, name in enumerate(FILE_ALGORITHMS):
+                if name != 'rmvpe':
+                    self.file_algorithm_combo.model().item(index).setEnabled(False)
         self.file_algorithm_combo.setFixedHeight(28)
         self.file_algorithm_combo.setStyleSheet('QComboBox { padding-right: 4px; }')
         self.file_algorithm_combo.setProperty('matchPopupWidth', True)
@@ -632,8 +659,7 @@ class FileModeActions:
             if row in FILE_PERFORMANCE_ROWS:
                 item.value_box.valueChanged.connect(self._store_file_state)
             if row[0] == 'Index使用率':
-                item.value_box.valueChanged.connect(self._sync_file_protect)
-                item.slider.valueChanged.connect(self._sync_file_protect)
+                item.value_applied.connect(self._sync_file_protect)
             if row[0] in PARAMETER_TOOLTIPS:
                 item.title_label.setToolTip(PARAMETER_TOOLTIPS[row[0]])
                 item.setToolTip(PARAMETER_TOOLTIPS[row[0]])
@@ -655,7 +681,6 @@ class FileModeActions:
             self.file_algorithm_radios[name] = item
             algo.addWidget(item, 0, Qt.AlignVCenter)
         algo.addStretch(1)
-        self.file_algorithm_group.buttonClicked.connect(self._sync_file_filter_radius)
         self.file_algorithm_group.buttonToggled.connect(self._sync_file_filter_radius)
         algo_widget.hide()
         self.file_algorithm_combo.currentTextChanged.connect(
@@ -914,15 +939,27 @@ class FileModeActions:
             for muxer in muxers:
                 allowed = {spec.key for spec in container_audio_formats(muxer)}
                 formats = tuple(spec for spec in formats if spec.key in allowed)
-        keys = [spec.key for spec in formats]
-        if keys != [self.file_format_combo.itemData(i) for i in range(self.file_format_combo.count())]:
-            with QSignalBlocker(self.file_format_combo):
-                self.file_format_combo.clear()
-                for spec in formats:
-                    self.file_format_combo.addItem(spec.label, spec.key)
-                preferred = selected if selected in keys else ('m4a' if 'm4a' in keys else 'opus')
-                self.file_format_combo.setCurrentIndex(max(0, self.file_format_combo.findData(preferred)))
+        self._set_file_audio_formats(formats, selected)
         return selected != self._file_output_format()
+
+    def _set_file_audio_formats(self, formats, selected):
+        # An encoder can disappear with a different FFmpeg build. Keep the
+        # saved choice visible until the user explicitly selects a replacement.
+        if selected not in OUTPUT_FORMATS:
+            formats += tuple(spec for spec in FORMAT_CANDIDATES if spec.key == selected)
+        keys = [spec.key for spec in formats]
+        combo = self.file_format_combo
+        with QSignalBlocker(combo):
+            if keys != [combo.itemData(i) for i in range(combo.count())]:
+                combo.clear()
+                for spec in formats:
+                    if spec.key in OUTPUT_FORMATS:
+                        combo.addItem(spec.label, spec.key)
+                    else:
+                        combo.addItem(f"{spec.label} ({tr(STATUS_TEXT['unsupported'])})", spec.key)
+                        combo.model().item(combo.count() - 1).setEnabled(False)
+            preferred = selected if selected in keys else ('m4a' if 'm4a' in keys else 'opus')
+            combo.setCurrentIndex(max(0, combo.findData(preferred)))
 
     def _file_preflight_settled(self):
         if not self._file_mode_active() or getattr(self, '_file_shutting_down', False):
@@ -1019,13 +1056,17 @@ class FileModeActions:
     def _file_model_problem(self):
         if os.environ.get(compute_backend.ENV_BLOCKED):
             return compute_backend.UNAVAILABLE
-        if self._file_algorithm() == 'crepe' and compute_backend.feature_hidden('crepe'):
-            return compute_backend.UNSUPPORTED_CREPE
+        if compute_backend.active_backend() == compute_backend.WINDOWS_ML and self._file_algorithm() != 'rmvpe':
+            return compute_backend.UNSUPPORTED_WINML
         preset = self._selected_preset()
         if preset is None:
             return "モデルを選択してください。"
         if not Path(str(preset.get("model_path") or "")).is_file():
             return "モデルファイルが見つかりません。"
+        index_path = str(preset.get("index_path") or "").strip()
+        if (index_path and self._file_row("Index使用率").value_box.value() > 0
+                and not Path(index_path).is_file()):
+            return MISSING_INDEX
         return ""
 
     def _file_problem(self):
@@ -1036,6 +1077,8 @@ class FileModeActions:
             return "変換するファイルを追加してください。"
         if not self._file_export_dir:
             return "書き出し先を選択してください。"
+        if self._file_output_format() not in OUTPUT_FORMATS:
+            return "出力音声形式に対応していません: " + self._file_output_format()
         if not self.file_format_combo.count():
             return "対応する音声形式がありません。"
         if self.file_preflight.is_running:
@@ -1080,7 +1123,9 @@ class FileModeActions:
         self._file_cancelling = False
         self._file_failure = ""
         self._conversion_percent = 0
-        if not self.file_conversion.start([FileJob(s, t, 'all') for s, t in zip(sources, targets)], settings):
+        jobs = [FileJob(source, target, 'all', source_stamp=self._file_inspections[source].info.stamp)
+                for source, target in zip(sources, targets)]
+        if not self.file_conversion.start(jobs, settings):
             return
         self._refresh_file_items()
         self._render_file_status()
@@ -1129,8 +1174,18 @@ class FileModeActions:
                              tr("{failed} 件のファイルを変換できませんでした。ファイルにカーソルを合わせると理由を確認できます。").format(
                                  failed=results["failed"]), self).exec()
         else:
-            self.statusBar().showMessage(
-                tr("{done} 件のファイルを書き出しました").format(done=results["done"]), 6000)
+            summary = tr("{done} 件のファイルを書き出しました").format(done=results["done"])
+            # The footer shows progress instead of notifications while a batch runs.
+            if getattr(self.file_conversion.engine, "dpdfnet_cpu_fallback", False) is True:
+                self._on_dpdfnet_fallback(summary)
+            else:
+                self.statusBar().showMessage(summary, 6000)
+
+    def _on_conversion_preparing(self, component):
+        if not self.file_conversion.is_running or getattr(self, '_file_shutting_down', False):
+            return
+        self._conversion_model = {'hubert': 'HuBERT', 'rmvpe': 'RMVPE', 'synth': 'RVC'}.get(component, '')
+        self._show_conversion_progress()
 
     def _on_conversion_progress(self, percent):
         if not self.file_conversion.is_running or getattr(self, '_file_shutting_down', False):
@@ -1148,6 +1203,8 @@ class FileModeActions:
             done = results['done'] + results['failed']
             percent = max(percent, 100 * done // total)
             stage = f'{max(1, self._file_current)} / {total}'
+        if getattr(self, '_conversion_model', ''):
+            stage = self._conversion_model + ' ' + tr('読み込み中…')
         self.file_progress_label.setText(f'{stage}    ·    {percent}%')
         self.file_progress_bar.setValue(percent)
 
@@ -1194,9 +1251,9 @@ class FileModeActions:
         self.file_remove_button.setEnabled(not running and bool(self.file_list.selectedItems()))
         self.file_clear_button.setEnabled(not running and self.file_list.count() > 0)
         self.file_convert_button.setText("キャンセル" if running else "変換開始")
-        self.file_convert_button.setToolTip("ファイル変換を中止します。" if running else "ファイル変換を開始します。")
-        self.file_convert_button.setEnabled(not getattr(self, "_file_cancelling", False)
-                                           and (running or not self._file_problem()))
+        problem = "" if running else self._file_problem()
+        self.file_convert_button.setToolTip(problem or ("ファイル変換を中止します。" if running else "ファイル変換を開始します。"))
+        self.file_convert_button.setEnabled(not getattr(self, "_file_cancelling", False) and not problem)
         self.file_convert_button.setProperty("buttonKind", "Outlined" if running else "Primary")
         self.file_convert_button.style().unpolish(self.file_convert_button)
         self.file_convert_button.style().polish(self.file_convert_button)

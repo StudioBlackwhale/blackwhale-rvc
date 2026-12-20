@@ -237,13 +237,10 @@ class SharedWasapiTests(unittest.TestCase):
         self.sd.WasapiSettings.assert_not_called()
         self.sd.OutputStream.assert_not_called()
 
-    def test_bundled_portaudio_legacy_flag_only_on_mismatch(self):
-        self.sd.__version__ = '0.4.6'
-        self.sd.get_portaudio_version.return_value = (0x130700, '19.7')
-        self.sd.WasapiSettings.side_effect = lambda: SimpleNamespace(_streaminfo=SimpleNamespace(flags=0))
-        inp, out = self.engine._validate_stream_settings()
-        self.assertIsNone(inp)
-        self.assertEqual(out._streaminfo.flags, 64)
+    def test_rate_conversion_uses_the_standard_wasapi_flag_only_on_mismatch(self):
+        self.engine._validate_stream_settings()
+        self.sd.WasapiSettings.assert_called_once_with(auto_convert=True)
+        self.sd.get_portaudio_version.assert_not_called()
 
     def test_exclusive_and_asio_streams_do_not_gain_shared_flags(self):
         self.rates[1] = 192000

@@ -102,11 +102,49 @@ def voice_instruction(settings):
     return ' '.join(hint for hint in hints if hint)
 
 
+# Only opaque status values cross the process boundary. Never include text,
+# voice names, paths or library tracebacks in the error channel.
+BUNDLE_ERROR = 72
+DEVICE_ERROR = 73
+GPU_MEMORY_ERROR = 74
+
+
+class DeviceSelectionError(RuntimeError):
+    pass
+
+
+def select_device(torch, selection):
+    backend = selection.get('backend', 'auto')
+    if backend == 'cpu':
+        return 'cpu'
+    if backend == 'auto':
+        if not torch.cuda.is_available():
+            return 'cpu'
+    elif backend != 'cuda' or not torch.cuda.is_available():
+        raise DeviceSelectionError('Selected TTS device is unavailable')
+    gpu = selection.get('gpu')
+    if gpu or torch.cuda.device_count() > 1:
+        # Same selection rules as the RVC process, using this worker's
+        # visible devices. Never import host packages into a separate venv.
+        import runpy
+        devices = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'configs' /
+                                     'compute_backend.py'))
+        if gpu:
+            names = [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())]
+            index = devices['match_device'](names, gpu)
+        else:
+            index = devices['first_compatible_cuda'](torch.cuda)
+        if index is None:
+            raise DeviceSelectionError('Selected TTS GPU is unavailable')
+        torch.cuda.set_device(index)
+    return 'cuda'
+
+
 def load(request):
     import torch
     torch.set_num_threads(4)
     engine = request['engine']
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    device = select_device(torch, request.get('compute', {}))
     if engine == 'melo':
         # Keep the Korean dictionary separate from Japanese MeCab on Windows.
         sys.path.insert(0, str(Path(request['root']) / 'melo-korean-backend'))
@@ -134,7 +172,7 @@ def load(request):
     elif engine in ('qwen', 'qwen17'):
         from qwen_tts import Qwen3TTSModel
         dtype = torch.bfloat16 if device == 'cuda' and torch.cuda.is_bf16_supported() else torch.float32
-        model = Qwen3TTSModel.from_pretrained(request['model'], device_map='cuda:0' if device == 'cuda' else 'cpu',
+        model = Qwen3TTSModel.from_pretrained(request['model'], device_map=f'cuda:{torch.cuda.current_device()}' if device == 'cuda' else 'cpu',
                                               dtype=dtype, attn_implementation='sdpa')
 
         instruct = voice_instruction(request['delivery']) if engine == 'qwen17' else ''
@@ -147,7 +185,20 @@ def load(request):
             return wavs[0], rate
     elif engine == 'chatterbox':
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
-        model = ChatterboxMultilingualTTS.from_local(request['model'], device, t3_model='v3')
+        # Chatterbox 0.1.7 restores s3gen.pt and conds.pt to the GPU saved in
+        # the checkpoint (cuda:0) unless from_local is explicitly given 'cpu'.
+        # Resolve the worker's selected ordinal before loading any weights.
+        target = f'cuda:{torch.cuda.current_device()}' if device == 'cuda' else 'cpu'
+        model = ChatterboxMultilingualTTS.from_local(request['model'], 'cpu', t3_model='v3')
+        if target != 'cpu':
+            # The multilingual wrapper is not an nn.Module. Its default voice
+            # and the device used for new reference tensors must move as well.
+            model.ve.to(target)
+            model.t3.to(target)
+            model.s3gen.to(target)
+            if model.conds is not None:
+                model.conds.to(target)
+            model.device = target
         if any(lang == 'zh' for lang, _ in language_runs(request['text'], request['language'])):
             ensure_chinese_dictionary(model.tokenizer.cangjie_converter, request['model'])
         if request['reference']:
@@ -223,7 +274,36 @@ def parent_watch():
     os._exit(2)
 
 
+def run_worker(request, path):
+    try:
+        synthesize(request, path)
+    except DeviceSelectionError:
+        return DEVICE_ERROR
+    except RuntimeError as exc:
+        # Keep library details private, including paths or text in the traceback.
+        detail = str(exc).casefold()
+        if (type(exc).__name__ == 'OutOfMemoryError' or 'cuda out of memory' in detail
+                or 'cuda error: out of memory' in detail):
+            return GPU_MEMORY_ERROR
+        if type(exc).__name__ == 'AcceleratorError' or any(marker in detail for marker in (
+                'cuda error:', 'cuda driver', 'cuda is not available', 'no nvidia driver',
+                'cublas_status_', 'cudnn_status_')):
+            return DEVICE_ERROR
+        raise
+    except ImportError:
+        return BUNDLE_ERROR
+    except FileNotFoundError as exc:
+        # A missing user recording or output directory isn't a broken bundle.
+        if exc.filename:
+            file = Path(exc.filename).resolve()
+            for root in (request.get('model'), sys.prefix):
+                if root and file.is_relative_to(Path(root).resolve()):
+                    return BUNDLE_ERROR
+        raise
+    return 0
+
+
 if __name__ == '__main__':
     request = json.loads(sys.stdin.buffer.readline())
     threading.Thread(target=parent_watch, daemon=True).start()
-    synthesize(request, sys.argv[1])
+    sys.exit(run_worker(request, sys.argv[1]))

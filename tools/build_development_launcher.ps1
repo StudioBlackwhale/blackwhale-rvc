@@ -1,4 +1,8 @@
-param([string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot))
+param(
+    [string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot),
+    [ValidateSet('unified')]
+    [string]$Layout='unified'
+)
 $ErrorActionPreference='Stop'
 $root=[IO.Path]::GetFullPath($ProjectRoot)
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'

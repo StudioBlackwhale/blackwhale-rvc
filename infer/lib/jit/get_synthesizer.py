@@ -1,5 +1,6 @@
 import torch
 from infer.lib.path_compat import torch_load
+from infer.lib.model_identity import normalize_sample_rate
 
 
 def get_synthesizer(pth_path, device=torch.device("cpu")):
@@ -11,7 +12,7 @@ def get_synthesizer(pth_path, device=torch.device("cpu")):
     )
 
     cpt = torch_load(pth_path, map_location=torch.device("cpu"))
-    # tgt_sr = cpt["config"][-1]
+    cpt["config"][-1] = normalize_sample_rate(cpt["config"][-1])
     cpt["config"][-3] = cpt["weight"]["emb_g.weight"].shape[0]
     if_f0 = cpt.get("f0", 1)
     version = cpt.get("version", "v1")

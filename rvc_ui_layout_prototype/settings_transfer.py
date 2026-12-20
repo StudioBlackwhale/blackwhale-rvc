@@ -62,3 +62,58 @@ def encode_transfer(state):
     document = {"format": FORMAT, "version": 1, "settings": encode_settings(state)}
     decode_transfer(document)
     return document
+
+
+OFFLINE_FORMAT = "newrvc-offline-settings"
+
+
+def _validate_offline(values, text):
+    from file_conversion import FILE_ALGORITHMS, FILE_GENERAL_ROWS, FILE_PERFORMANCE_ROWS
+
+    invalid = "モデル設定ファイルの形式または値が正しくありません。"
+    flags = set() if text else {"dpdfnet_enabled", "output_noise_cancel"}
+    if (not isinstance(values, dict) or values.keys() != flags | {"parameters", "algorithm"}
+            or not isinstance(values["parameters"], dict) or values["algorithm"] not in FILE_ALGORITHMS
+            or any(type(values[k]) is not bool for k in flags)):
+        raise ValueError(invalid)
+    rows = FILE_GENERAL_ROWS + FILE_PERFORMANCE_ROWS
+    if values["parameters"].keys() != {row[0] for row in rows}:
+        raise ValueError(invalid)
+    for name, _, lo, hi, step, *_ in rows:
+        n = values["parameters"][name]
+        if type(n) not in (int, float) or not lo <= n <= hi:
+            raise ValueError("モデル設定の値が範囲外です。")
+        ticks = (n - lo) / step
+        if abs(ticks - round(ticks)) > 1e-6:
+            raise ValueError("モデル設定の値が範囲外です。")
+
+
+def encode_offline_transfer(values, *, text):
+    _validate_offline(values, text)
+    return {"format": OFFLINE_FORMAT, "version": 1, "mode": "text" if text else "file",
+            "settings": {"version": 1, "values": deepcopy(values)}}
+
+
+def merge_offline_transfer(document, current, *, text):
+    """Read a matching offline snapshot, or seed shared controls from a legacy realtime export."""
+    from file_conversion import SHARED_PARAMETERS
+
+    invalid = "モデル設定ファイルの形式または値が正しくありません。"
+    if not isinstance(document, dict):
+        raise ValueError(invalid)
+    if document.get("format") == FORMAT:
+        legacy = decode_transfer(document, partial=True)["values"].get("parameters", {})
+        shared = {key: legacy[key] for key in SHARED_PARAMETERS if key in legacy}
+        if not shared:
+            raise ValueError(invalid)
+        values = deepcopy(current)
+        values["parameters"].update(shared)
+    else:
+        saved = document.get("settings")
+        if (document.get("format") != OFFLINE_FORMAT or document.get("mode") != ("text" if text else "file")
+                or type(document.get("version")) is not int or document["version"] != 1
+                or not isinstance(saved, dict) or type(saved.get("version")) is not int or saved["version"] != 1):
+            raise ValueError(invalid)
+        values = saved.get("values")
+    _validate_offline(values, text)
+    return {"version": 1, "values": deepcopy(values)}

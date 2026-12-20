@@ -193,11 +193,31 @@ class ModelSettingsUiTests(unittest.TestCase):
         self.assertTrue(row.isEnabled())
         self.assertEqual(row.value_box.value(), 0.65)
 
-    def test_deleted_index_is_disabled_on_runtime_snapshot(self):
-        Path(self.window.presets[0]["index_path"]).unlink()
+    def test_deleted_index_requires_relink_or_an_explicit_zero_rate(self):
+        from realtime_backend import BackendError, RealtimeSettings
+
+        model = self.root / "a.pth"
+        model.touch()
+        preset = self.window.presets[0]
+        preset["model_path"] = str(model)
+        index = Path(preset["index_path"])
+        row = self.index_row()
+        row.value_box.setValue(.65)
+        valid = RealtimeSettings.from_state(self.window._collect_runtime_state())
+        self.assertEqual((valid.index_path, valid.index_rate), (str(index), .65))
+
+        index.unlink()
         state = self.window._collect_runtime_state()
-        self.assertEqual(state["parameters"]["Index使用率"], 0.0)
-        self.assertFalse(self.index_row().isEnabled())
+        self.assertEqual(state["parameters"]["Index使用率"], .65)
+        self.assertEqual(state["index_path"], str(index))
+        self.assertTrue(row.isEnabled())
+        with self.assertRaisesRegex(BackendError, "Indexファイル"):
+            RealtimeSettings.from_state(state)
+
+        row.value_box.setValue(0.0)
+        disabled = RealtimeSettings.from_state(self.window._collect_runtime_state())
+        self.assertEqual((disabled.index_path, disabled.index_rate), ("", 0.0))
+        self.assertEqual(preset["index_path"], str(index))
 
     def test_first_indexless_model_does_not_erase_indexed_factory_default(self):
         self.presets[0]["index_path"] = ""

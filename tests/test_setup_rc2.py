@@ -1,4 +1,5 @@
 import copy
+import py_compile
 import json
 from pathlib import Path
 import tempfile
@@ -107,18 +108,19 @@ class CleanUninstallTests(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
         self.base=Path(tmp.name);self.root=self.base/'install';self.data=self.base/'NewRVCv2 Realtime Client'
-        for p in (self.root/'tools',self.root/'configs/inuse',self.root/'pkg/__pycache__',self.data/'logs',self.data/'backups'):
+        for p in (self.root/'tools',self.root/'configs/inuse',self.data/'logs',self.data/'backups'):
             p.mkdir(parents=True,exist_ok=True)
-        for p in (self.root/'tools/clean_uninstall.py',self.root/'.env',self.root/'configs/inuse/x.json',
-            self.root/'pkg/__pycache__/x.pyc',self.data/'ui_state.json',self.data/'logs/test.log',self.data/'backups/cable-names-old.json'):
+        for p in (self.root/'tools/clean_uninstall.py',self.root/'.env',self.root/'configs/inuse/config.json',
+            self.data/'ui_state.json',self.data/'logs/realtime_backend.log',self.data/'backups/cable-names-20261217-101010-01234567.json'):
             p.write_text('fixture')
+        py_compile.compile(str(self.root/'tools/clean_uninstall.py'), doraise=True)
 
     def test_clean_removes_state_logs_configs_and_cache(self):
         cleanup.clean(self.root,self.data)
         self.assertFalse(self.data.exists())
         self.assertFalse((self.root/'.env').exists())
-        self.assertFalse((self.root/'configs/inuse/x.json').exists())
-        self.assertFalse((self.root/'pkg/__pycache__').exists())
+        self.assertFalse((self.root/'configs/inuse/config.json').exists())
+        self.assertFalse((self.root/'tools/__pycache__').exists())
 
     def test_clean_removes_rotated_logs_numba_cache_and_audio_marker(self):
         (self.data/'cache/numba/pkg').mkdir(parents=True)
@@ -190,7 +192,7 @@ class CleanUninstallTests(unittest.TestCase):
 
     def test_running_other_installation_preserves_data(self):
         from PySide6.QtCore import QLockFile
-        lock=QLockFile(str(self.data/'NewRVCv2-running.lock'))
+        lock=QLockFile(str(self.data/'NewRVCv2-0123456789abcdef01234567.lock'))
         self.assertTrue(lock.tryLock(0))
         try:
             with self.assertRaises(RuntimeError):cleanup.clean(self.root,self.data)

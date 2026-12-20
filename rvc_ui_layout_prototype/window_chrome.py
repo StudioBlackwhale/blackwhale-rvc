@@ -9,7 +9,7 @@ from design_tokens import BG, TEXT, FIELD, BORDER_2, BUTTON_HOVER, BUTTON_PRESSE
 from file_dialog_style import NavigationIcon
 from ui_i18n import LocalButton, tr
 from widgets import RoundedMenu
-from rvc_ui_layout_prototype import app_environment
+from text_mode import text_mode_available
 
 TITLE_HEIGHT = 42
 BUTTON_WIDTH = 46
@@ -163,7 +163,7 @@ class TitleBar(QWidget):
         self.mode_menu = ModeMenu(self.file_button)
         self.mode_menu.installEventFilter(self)
         self.modes = MODES
-        if app_environment.PROFILE.development:
+        if text_mode_available():
             self.modes += (('text', 'Text to RVC'),)
         self.mode_actions = {}
         for mode, text in self.modes:

@@ -1,6 +1,7 @@
 """Real PyAV media tests, with RVC replaced only at the inference boundary."""
 from fractions import Fraction
 import hashlib
+import io
 import sys
 import tempfile
 import threading
@@ -18,7 +19,7 @@ import file_conversion as conversion
 
 
 def make_video(path, audio=True, offset=Fraction(0), audio_key='m4a', video_codec='mpeg4', audio_tracks=2,
-               frames=50):
+               frames=50, playback_flags=False):
     with av.open(str(path), 'w') as out:
         video = out.add_stream(video_codec, rate=25)
         video.codec_context.thread_count = 1
@@ -35,9 +36,20 @@ def make_video(path, audio=True, offset=Fraction(0), audio_key='m4a', video_code
             for index in range(audio_tracks):
                 stream, rate = media.add_audio(out, media.audio_format(audio_key), 48000)
                 stream.metadata['title'] = 'silence' if index == 0 else 'voice'
+                if playback_flags:
+                    stream.disposition = int(index == 1)  # the second audio track is default
                 data = np.zeros(48000, dtype='float32') if index == 0 else (
                     np.sin(np.arange(48000) * 2 * np.pi * 440 / 48000) * .2).astype('float32')
                 packets.extend(media.audio_packets(stream, data, 48000, rate, offset))
+        if playback_flags:
+            text = b'1\n00:00:00,150 --> 00:00:00,900\nTEXT\n\n'
+            with av.open(io.BytesIO(text), format='srt') as subs:
+                stream = out.add_stream_from_template(subs.streams[0])
+                stream.disposition = 0x40  # forced subtitle
+                for packet in subs.demux(subs.streams[0]):
+                    if packet.size:
+                        packet.stream = stream
+                        packets.append(packet)
         packets.sort(key=lambda p: Fraction(p.dts or 0) * p.time_base)
         for packet in packets:
             out.mux(packet)
@@ -151,6 +163,48 @@ class MediaTests(unittest.TestCase):
         self.assertTrue(media.preflight(source, 'opus', video_format='webm').error)
         self.assertTrue(media.preflight(source, 'wav', video_format='mp4').error)
 
+    def test_mp4_pcm_policy_covers_menu_selected_and_retained_tracks(self):
+        source = self.root / 'pcm.mkv'
+        make_video(source, audio_key='wav')
+        self.assertFalse(any(s.codec.startswith('pcm_') for s in media.container_audio_formats('mp4')))
+        self.assertIn('wav', {s.key for s in media.container_audio_formats('mov')})
+        for key in ('wav', 'wav24', 'wavfloat'):
+            with self.subTest(key=key):
+                result = media.preflight(source, key, video_format='mp4', track='all')
+                self.assertTrue(result.error)
+        # A single AAC replacement would still leave PCM in the other track.
+        self.assertTrue(media.preflight(source, 'm4a', video_format='mp4', track=1).error)
+        self.assertFalse(media.preflight(source, 'm4a', video_format='mp4', track='all').error)
+        self.assertFalse(media.preflight(source, 'wav', video_format='mov', track='all').error)
+
+    def test_webm_vp8_opus_preserves_video_and_replaces_audio(self):
+        source, target = self.root / 'in.webm', self.root / 'out.webm'
+        # A positive offset avoids the legacy muxer's negative-PTS compensation.
+        make_video(source, offset=Fraction(1, 8), audio_tracks=1, audio_key='opus',
+                   video_codec='libvpx', frames=25)
+        result = media.preflight(source, 'opus', video_format='webm')
+        self.assertFalse(result.error, result.error)
+        tone = (np.sin(np.arange(48000) * .04) * .15).astype('float32')
+        media.write_result(target, tone, 48000, 'opus', source, 0, 'webm')
+        self.assertEqual(packet_bytes(source, 'video'), packet_bytes(target, 'video'))
+        self.assertGreater(np.std(media.decode(target)), .05)
+
+    def test_webm_opus_does_not_count_decoder_pre_skip_as_silence_or_audio_offset(self):
+        for offset in (Fraction(0), Fraction(1, 8)):
+            with self.subTest(offset=offset):
+                source = self.root / 'source.webm'
+                make_video(source, offset=offset, audio_tracks=1, audio_key='opus',
+                           video_codec='libvpx', frames=25)
+                with media.open_input(source) as src:
+                    first = next(src.decode(audio=0))
+                    audible_start = first.pts * first.time_base
+                audio = media.decode(source, rate=48000)
+                # Matroska timecodes are quantized to milliseconds.
+                self.assertAlmostEqual(len(audio), 48000, delta=48)
+                with patch.object(media, 'audio_packets', wraps=media.audio_packets) as encoder:
+                    media.mux(self.root / 'out.webm', audio, 48000, 'opus', source, 0, 'webm')
+                self.assertEqual(encoder.call_args.args[4], audible_start)
+
     def test_h264_mp4_copy_remains_decodable_and_preserves_packets(self):
         source, target = self.root / 'h264.mp4', self.root / 'output.mp4'
         make_video(source, video_codec='libx264')
@@ -183,6 +237,8 @@ class MediaTests(unittest.TestCase):
     def test_explicit_attached_picture_disposition_takes_precedence(self):
         stream = types.SimpleNamespace(disposition=0x401)
         self.assertTrue(media.is_cover_art(stream, 'matroska,webm'))
+        stream.disposition = types.SimpleNamespace(value=0x400)  # PyAV 17.0 Flag
+        self.assertTrue(media.is_cover_art(stream, 'matroska,webm'))
         stream.disposition = 1  # default video, no attached-picture bit
         self.assertFalse(media.is_cover_art(stream, 'mp3'))
 
@@ -209,7 +265,10 @@ class MediaTests(unittest.TestCase):
         self.assertIn(duration_id, data)
         path.write_bytes(data.replace(duration_id, bytes.fromhex('23 e3 84'), 1))
         with media.open_input(path) as src:
-            self.assertIsNone(src.streams.video[0].average_rate)
+            # FFmpeg's unknown 0/0 rate is exposed as None or AVRational.
+            rate = src.streams.video[0].average_rate
+            if rate is not None:
+                self.assertEqual((rate.numerator, rate.denominator), (0, 0))
         self.assertEqual(media.probe(path).video_codecs, ('mjpeg',))
         self.assertFalse(media.preflight(path, 'flac', video_format='mkv').error)
 
@@ -230,6 +289,26 @@ class MediaTests(unittest.TestCase):
         sf.write(str(source), np.zeros(1600), 16000)
         with patch.object(media, 'fingerprint', side_effect=[(1, 1), (1, 2)]):
             self.assertIn('変更', media.preflight(source).error)
+
+    def test_default_audio_and_forced_subtitle_survive_track_replacement(self):
+        source = self.root / 'flags.mkv'
+        make_video(source, audio_key='flac', playback_flags=True)
+        target = self.root / 'out.mkv'
+        data = {i: np.zeros(48000, dtype='float32') for i in range(2)}
+        media.write_result(target, data, 48000, 'flac', source, 'all', 'mkv')
+        for path in (source, target):
+            with media.open_input(path) as container:
+                self.assertEqual([s.disposition.value & 1 for s in container.streams.audio], [0, 1])
+                self.assertTrue(container.streams.subtitles[0].disposition.value & 0x40)
+
+    def test_nonfinite_audio_rejected_before_publication(self):
+        source = np.zeros(16000, dtype='float32')
+        target = self.root / 'out.wav'
+        for value in (np.nan, np.inf, -np.inf):
+            source[-1] = value  # already encoded one chunk before finding a bad sample
+            with self.assertRaises(media.MediaError):
+                media.write_result(target, source, 16000, 'wavfloat')
+            self.assertEqual(list(self.root.iterdir()), [])
 
     def test_cancel_and_write_failure_leave_no_partial_or_overwritten_file(self):
         target = self.root / 'out.wav'
@@ -269,6 +348,42 @@ class PreparationOrderTests(unittest.TestCase):
             engine.convert(conversion.FileJob(str(source), str(self.root / 'out.webm')),
                            conversion.FileSettings('fake', output_format='opus', video_format='webm'))
         engine.prepare.assert_not_called()
+
+    def test_waiting_job_rejects_source_replaced_after_output_was_planned(self):
+        source = self.root / 'pending.mkv'
+        make_video(source, audio_tracks=1, audio_key='flac')
+        prior = media.probe(source)
+        target = self.root / 'out.mkv'
+        job = conversion.FileJob(str(source), str(target), 'all', source_stamp=prior.stamp)
+        # Replace video with a playable audio-only file after the UI chose MKV.
+        replacement = self.root / 'new.flac'
+        sf.write(str(replacement), np.zeros(16000), 16000)
+        replacement.replace(source)
+        engine = conversion.FileConversionEngine()
+        engine.prepare = MagicMock()
+        with self.assertRaisesRegex(conversion.FileConversionError, '再検査'):
+            engine.convert(job, conversion.FileSettings('fake', video_format='mkv', output_format='flac'))
+        engine.prepare.assert_not_called()
+        self.assertFalse(target.exists())
+
+    def test_bad_synthesis_result_is_not_saved_or_recovered(self):
+        source = self.root / 'source.wav'
+        sf.write(str(source), np.zeros(16000), 16000)
+        module = types.ModuleType('infer.modules.vc')
+        module.pipeline = types.SimpleNamespace(input_audio_path2wav={}, cache_harvest_f0=MagicMock())
+        engine = conversion.FileConversionEngine()
+        engine.prepare = MagicMock()
+        engine.target_sr = 48000
+        engine.pipeline = MagicMock()
+        bad = np.zeros(48000, dtype='float32')
+        bad[20] = np.nan
+        engine.pipeline.pipeline.return_value = bad
+        with patch.dict(sys.modules, {'infer.modules.vc': module}):
+            for track in ('all', 0):
+                job = conversion.FileJob(str(source), str(self.root / 'out.wav'), track)
+                with self.assertRaisesRegex(conversion.FileConversionError, '音声データ'):
+                    engine.convert(job, conversion.FileSettings('mock', output_format='wavfloat'))
+                self.assertEqual(list(self.root.iterdir()), [source])
 
     def test_full_decode_failure_after_short_preview_prevents_model_loading(self):
         source = self.root / 'in.wav'

@@ -99,7 +99,7 @@ from widgets import (
     RoundedMenu,
     route_toggle_style,
 )
-from realtime_backend import RealtimeBackendController
+from realtime_backend import RealtimeBackendController, RealtimeSettings, _settings_to_state
 from device_selection import match_device
 from model_settings import (encode_settings, restore_settings, snapshot, factory_settings, factory_parameters,
                             migrate_parameters, GENERAL_PARAMETER_ROWS, PERFORMANCE_PARAMETER_ROWS)
@@ -116,7 +116,8 @@ from program_settings import preferences, recover_restore
 from global_hotkeys import GlobalHotkeys
 from hotkey_dialog import HotkeyDialog
 from preset_drag import DragPresetCard as PresetCard, PresetGrid
-from settings_transfer import encode_transfer, decode_transfer
+from settings_transfer import (encode_transfer, decode_transfer,
+                               encode_offline_transfer, merge_offline_transfer)
 from fade_modes import MODE_KEY, read_fade_modes
 from fade_controls import FadeControls
 from sample_models import is_sample, load_samples, sync_presets
@@ -338,6 +339,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         self.backend_controller.dpdfnet_status_changed.connect(
             self._on_dpdfnet_status_changed
         )
+        self.backend_controller.dpdfnet_fallback.connect(self._on_dpdfnet_fallback)
         self.backend_controller.monitor_status_changed.connect(self._on_monitor_status)
         self._apply_ui_state(self.ui_state)
         self._model_settings_defaults = snapshot(self._collect_runtime_state())
@@ -607,6 +609,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         saved_id = self.ui_state.get("preset_id") if isinstance(self.ui_state, dict) else None
         if saved_id and any(preset.get("id") == saved_id for preset in visible):
             return saved_id
+        if self.program_preferences["auto_start"]:
+            return None  # Never arm another voice when the last selection disappeared.
         return visible[0].get("id") if visible else None
 
     def _set_combo_text_if_present(self, combo, text):
@@ -1547,7 +1551,9 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         settings = getattr(self.backend_controller.engine, "settings", None)
         preset = self._selected_preset() or {}
         if settings is not None and preset.get("model_path") == settings.model_path:
-            self._confirmed_preset_id = preset.get("id")
+            # Presets can share the same .pth. A queued completion may belong to
+            # the previous selection, even when the model path still matches.
+            self._confirmed_preset_id = getattr(settings, "preset_id", None) or preset.get("id")
 
     def _restore_confirmed_selection(self):
         # Do not initiate another load (or resume audio) as a side effect of an
@@ -1557,6 +1563,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         engine = controller.engine
         if self.selected_preset_id is None and not controller.is_running:
             return  # An intentional idle deselection is not a failed switch.
+        running_algorithm = None
+        live = None
         # A worker may have completed before its success signal was delivered.
         # When audio is still running, its actual model is authoritative.
         if controller.is_running and not (controller.is_starting or controller.is_preloading):
@@ -1564,19 +1572,31 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             path = getattr(settings, "model_path", None)
             candidates = [p for p in self._visible_presets() if p.get("model_path") == path]
             if candidates:
-                match = next((p for p in candidates if p.get("id") == self.selected_preset_id), candidates[0])
+                preferred = getattr(settings, "preset_id", None) or confirmed
+                match = next((p for p in candidates if p.get("id") == preferred), candidates[0])
                 confirmed = self._confirmed_preset_id = match.get("id")
-        if confirmed is None or confirmed == self.selected_preset_id:
+                if isinstance(settings, RealtimeSettings):
+                    live = settings
+                if (compute_backend.active_backend() == compute_backend.WINDOWS_ML
+                        and getattr(settings, "f0method", None) == "rmvpe"):
+                    running_algorithm = settings.f0method
+        if confirmed is None or not self._is_visible_preset(confirmed):
             return
-        if not self._is_visible_preset(confirmed):
+        if (confirmed == self.selected_preset_id
+                and (running_algorithm is None or running_algorithm == self._selected_algorithm())):
             return
         previous_guard = self._applying_model_settings
         self._applying_model_settings = True
         try:
-            self.selected_preset_id = confirmed
-            self._sync_preset_selection()
-            self.update_current_model()
-            self._restore_selected_model_settings()
+            if confirmed != self.selected_preset_id:
+                self.selected_preset_id = confirmed
+                self._sync_preset_selection()
+                self.update_current_model()
+                self._restore_selected_model_settings(live)
+            # An unsupported preset can have been saved before ONNX GPU support
+            # was enabled. Reflect the live engine without changing that preset.
+            if running_algorithm is not None:
+                self.algorithm_radios[running_algorithm].setChecked(True)
             self.runtime_state = self._collect_runtime_state()
         finally:
             self._applying_model_settings = previous_guard
@@ -1632,11 +1652,14 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             self.select_preset(model_id)
             self._save_ui_state()
 
-    def _restore_selected_model_settings(self):
+    def _restore_selected_model_settings(self, live=None):
         preset = self._selected_preset()
         if preset is None:
             return
         state = restore_settings(preset.get("settings"), self._model_settings_defaults)
+        if live is not None:
+            # Include unsaved live edits. Device, gain and mute settings stay global.
+            state.update(snapshot(_settings_to_state(live)))
         previous_guard = self._applying_model_settings
         self._applying_model_settings = True
         try:
@@ -1665,8 +1688,6 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         controller = getattr(self, "backend_controller", None)
         if controller is None or not (controller.is_running or controller.is_starting or controller.is_preloading):
             self._on_dpdfnet_status_changed("enabled" if self.dpdfnet_toggle.isChecked() else "disabled")
-        if state.get('vocoder') and compute_backend.feature_hidden('vocoder'):
-            self.statusBar().showMessage(tr(compute_backend.VOCODER_NOTICE), 10000)
 
     def on_restore_settings_clicked(self):
         if self._file_mode_active():
@@ -2062,38 +2083,32 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         name = self.algorithm_combo.itemText(index)
         item = self.algorithm_radios.get(name)
         if item is not None and not item.isChecked():
+            if not item.isEnabled():
+                self._sync_algorithm_combo(None, True)
+                return
             item.click()  # Reuse the existing process-availability and backend update path.
 
     def _sync_algorithm_combo(self, button, checked):
         if checked:
             name = self._selected_algorithm()
-            if name == "crepe" and compute_backend.feature_hidden("crepe"):
-                name = ""  # retain the hidden radio's saved value, not a substitute
             with QSignalBlocker(self.algorithm_combo):
                 self.algorithm_combo.setPlaceholderText(tr('アルゴリズムを選択'))
                 self.algorithm_combo.setCurrentIndex(self.algorithm_combo.findText(name))
-            if not name:
-                self.statusBar().showMessage(tr(compute_backend.UNSUPPORTED_CREPE))
+            if compute_backend.active_backend() == compute_backend.WINDOWS_ML and name != "rmvpe":
+                self.statusBar().showMessage(tr(compute_backend.UNSUPPORTED_WINML), 6000)
 
     def _apply_compute_limits(self):
-        """[BETA] Hide what the active backend cannot do (DirectML). Saved values are kept.
+        """Prevent unsupported selections without rewriting saved model settings.
 
         Also called when the file-mode widgets are created; safe to repeat.
         """
-        hidden = compute_backend.feature_hidden
-        for feature, name in (("vocoder", "vocoder_check"),):
-            control = getattr(self, name, None)
-            if control is not None and hidden(feature):
-                control.hide()
-        if hidden("crepe"):
-            for combo in (getattr(self, "algorithm_combo", None), getattr(self, "file_algorithm_combo", None)):
-                index = combo.findText("crepe") if combo is not None else -1
-                if index >= 0:
-                    with QSignalBlocker(combo):
-                        combo.removeItem(index)
-            for radios in (getattr(self, "algorithm_radios", {}), getattr(self, "file_algorithm_radios", {})):
-                if "crepe" in radios:
-                    radios["crepe"].hide()
+        if compute_backend.active_backend() == compute_backend.WINDOWS_ML:
+            for name, radio in self.algorithm_radios.items():
+                if name != "rmvpe":
+                    radio.setEnabled(False)
+                    item = self.algorithm_combo.model().item(self.algorithm_combo.findText(name))
+                    if item is not None:
+                        item.setEnabled(False)
             self._sync_algorithm_combo(None, True)
 
     def _muted(self, name):
@@ -2138,8 +2153,10 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
                 continue
             if row.title != "Index使用率":
                 continue
-            row.setEnabled(available)
-            if not available:
+            # A missing configured Index must remain editable. Let the engine
+            # report it until the user relinks the file or chooses a zero blend.
+            row.setEnabled(bool(path))
+            if not path:
                 with QSignalBlocker(row.slider), QSignalBlocker(row.value_box):
                     row.slider.setValue(0)
                     row.value_box.setValue(0.0)
@@ -2246,6 +2263,12 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         controller = getattr(self, "backend_controller", None)
         if controller is not None and (controller.is_running or controller.is_starting or controller.is_preloading):
             controller.update(dict(self.runtime_state))
+            # A live switch can reuse the running engine without a new
+            # started/preloaded signal. Never confirm a pending restart here.
+            active = getattr(getattr(controller, "engine", None), "settings", None)
+            if (controller.is_running and isinstance(active, RealtimeSettings)
+                    and active.preset_id and active.preset_id == self.selected_preset_id):
+                self._confirmed_preset_id = active.preset_id
 
     def _on_dpdfnet_toggled(self, checked):
         if self._applying_model_settings:
@@ -2520,7 +2543,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         controller = getattr(self, "backend_controller", None)
         if controller is None:
             return
-        if self._selected_algorithm() == 'crepe' and compute_backend.feature_hidden('crepe'):
+        if compute_backend.active_backend() == compute_backend.WINDOWS_ML and self._selected_algorithm() != 'rmvpe':
             # Idle: allow editing the unsupported preset. Running: let validation reject
             # the switch and restore the model actually playing, never leave a false card.
             self._sync_runtime_state()
@@ -2618,6 +2641,10 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             file_notice.setText(self.statusBar().currentMessage())
             file_notice.setVisible(file_mode and bool(file_notice._full_text)
                                    and not self.file_conversion.is_running)
+
+    def _on_dpdfnet_fallback(self, summary=""):
+        message = tr("CUDAでAI入力ノイズ除去を実行できないため、CPUに切り替えました。")
+        self.statusBar().showMessage(f"{message}  {summary}".strip(), 12000)
 
     def _on_dpdfnet_status_changed(self, status):
         status = str(status or "disabled")
@@ -2826,9 +2853,22 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         self._set_edit_enabled(True)
         self.save_settings_button.show_saved()
 
+    def _offline_transfer_values(self, preset):
+        if preset["id"] == self.selected_preset_id:
+            return self._file_settings_snapshot()["values"]
+        values = self._resolved_file_settings(preset)
+        if getattr(self, "_text_mode", False):
+            for key in self.file_noise_checks:
+                values.pop(key, None)
+        return values
+
     def export_model_settings(self, path, model_id=None):
         preset = self._target_preset(model_id)
         if preset is None:
+            return
+        if self._file_mode_active():
+            values = self._offline_transfer_values(preset)
+            _atomic_write_json(Path(path), encode_offline_transfer(values, text=getattr(self, "_text_mode", False)))
             return
         state = (self._collect_runtime_state() if preset["id"] == self.selected_preset_id
                  else restore_settings(preset.get("settings"), self._model_settings_defaults))
@@ -2853,7 +2893,11 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             raw = stream.read(1024 * 1024 + 1)
         if len(raw) > 1024 * 1024:
             raise ValueError("モデル設定ファイルが大きすぎます。")
-        imported = decode_transfer(json.loads(raw.decode("utf-8-sig")), partial=True)["values"]
+        document = json.loads(raw.decode("utf-8-sig"))
+        if self._file_mode_active():
+            saved = merge_offline_transfer(document, self._offline_transfer_values(preset), text=getattr(self, "_text_mode", False))
+            return self._commit_import(preset, "text_settings" if getattr(self, "_text_mode", False) else "file_settings", saved)
+        imported = decode_transfer(document, partial=True)["values"]
         # Keys missing from the file keep the model's current values.
         base = (snapshot(self._collect_runtime_state()) if preset["id"] == self.selected_preset_id
                 else restore_settings(preset.get("settings"), self._model_settings_defaults))
@@ -2876,11 +2920,17 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             steps = (value - row.minimum) / row.step
             if abs(steps - round(steps)) > 1e-6:
                 raise ValueError("モデル設定の値が範囲外です。")
-        if not AppMessageDialog("モデル設定をインポート", "選択中のモデルの設定を置き換えて保存しますか？", self, confirm=True).exec():
+        return self._commit_import(preset, "settings", saved)
+
+    def _commit_import(self, preset, key, saved):
+        title = tr("モデル設定をインポート")
+        if key != "settings":
+            title += " · " + tr("Text to RVC" if key == "text_settings" else "ファイル変換")
+        if not AppMessageDialog(title, "選択中のモデルの設定を置き換えて保存しますか？", self, confirm=True).exec():
             return False
         updated = deepcopy(self.presets)
         selected = next(item for item in updated if item.get("id") == preset["id"])
-        selected["settings"] = saved
+        selected[key] = saved
         selected["updated_at"] = self._timestamp()
         _atomic_write_json(PRESETS_PATH, updated)
         self.presets = updated

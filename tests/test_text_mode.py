@@ -18,7 +18,8 @@ from rvc_ui_layout_prototype import app_environment
 
 class ReleaseModeTests(unittest.TestCase):
     def test_preview_hidden_and_no_direct_entry_in_release(self):
-        with patch.object(app_environment, 'PROFILE', app_environment.InstallationProfile()):
+        with patch('tts_bridge.bundled_chatterbox', return_value=False), \
+                patch.object(app_environment, 'PROFILE', app_environment.InstallationProfile()):
             fixtures.FileModeWindowTests.setUp(self)
             w = self.window
             self.assertEqual(set(w.title_bar.mode_actions), {'realtime', 'file'})
@@ -30,11 +31,99 @@ class ReleaseModeTests(unittest.TestCase):
             self.assertTrue(w.leave_file_mode())
 
 
+class BundledTextModeTests(unittest.TestCase):
+    '''Installed UI and the optional development engines share one editor.'''
+    def open_panel(self, development=False):
+        profile = patch.object(app_environment, 'PROFILE',
+                               app_environment.InstallationProfile(development=development))
+        bundle = patch('tts_bridge.bundled_chatterbox', return_value=True)
+        for option in (profile, bundle):
+            option.start()
+            self.addCleanup(option.stop)
+        self.addCleanup(set_language, 'ja_JP')
+        fixtures.FileModeWindowTests.setUp(self)
+        self.assertIn('text', self.window.title_bar.mode_actions)
+        return TextModeTests.enter(self)
+
+    def test_release_has_only_bundled_engine_and_uses_current_users_voice_library(self):
+        panel = self.open_panel()
+        self.assertEqual(panel.engine.count(), 1)
+        self.assertFalse(panel.engine.isEnabled())
+        self.assertEqual(panel.engine.currentText(), 'Chatterbox Multilingual')
+        self.assertTrue(panel.expression.isVisible())
+        self.assertTrue(panel.reference.isVisible())
+        self.assertFalse(panel.speed.isVisible())
+        self.assertEqual(panel.library.root, self.folder / 'voice_presets')
+        import numpy as np
+        voice = panel.library.save(np.ones(2400, dtype='float32') * .1, '합성용')
+        panel._set_reference(voice)
+        panel.expression.set_value(.7)
+        panel.set_folder(str(self.folder))
+        panel.editor.setPlainText('설치판 테스트')
+        with patch('text_mode.runtime_paths') as paths, \
+                patch.object(self.window.file_conversion, 'start', return_value=False) as start:
+            self.window.text_generate_button.click()
+        paths.assert_called_once_with('chatterbox', 'auto')
+        request, output = start.call_args.args[0][0]
+        self.assertEqual(request['engine'], 'chatterbox')
+        self.assertEqual(request['reference'], voice)
+        self.assertAlmostEqual(request['expression'], .7)
+        self.assertTrue(Path(output).name.startswith('Chatterbox Multilingual_'))
+
+    def test_release_missing_bundle_shows_localized_reinstall_without_starting_worker(self):
+        import tts_bridge
+        panel = self.open_panel()
+        panel.editor.setPlainText('설치 확인')
+        with patch('text_mode.runtime_paths',
+                   side_effect=tts_bridge.SynthesisError(tts_bridge.BUNDLE_INCOMPLETE)), \
+                patch('text_mode.AppMessageDialog') as error, \
+                patch.object(self.window.file_conversion, 'start') as start:
+            for locale in SUPPORTED_LANGUAGES:
+                set_language(locale)
+                retranslate_tree(self.window)
+                self.window.text_generate_button.click()
+                message = error.call_args.args[1]
+                self.assertEqual(message, tr(tts_bridge.BUNDLE_INCOMPLETE))
+                self.assertIn('Chatterbox', message)
+                if locale != 'ja_JP':
+                    self.assertNotEqual(message, tts_bridge.BUNDLE_INCOMPLETE)
+                if locale == 'ko_KR':
+                    self.assertIn('다시 설치', message)
+        self.assertEqual(error.call_count, len(SUPPORTED_LANGUAGES))
+        start.assert_not_called()
+
+    def test_developer_defaults_to_bundled_engine_preserving_session_selection(self):
+        panel = self.open_panel(development=True)
+        self.assertEqual(panel.request()['engine'], 'chatterbox')
+        self.assertTrue(panel.engine.isEnabled())
+        self.assertEqual(panel.engine.count(), 4)
+        for row, key in enumerate(('melo', 'qwen', 'chatterbox', 'qwen17')):
+            panel.engine.setCurrentIndex(row)
+            self.assertEqual(panel.request()['engine'], key)
+        self.assertTrue(self.window.enter_file_mode())
+        self.assertTrue(self.window.enter_text_mode())
+        self.assertEqual(panel.request()['engine'], 'qwen17')
+
+    def test_windows_ml_displays_tts_cpu_in_every_language(self):
+        from configs import compute_backend as cb
+        with patch.dict(os.environ, {cb.ENV_BACKEND: cb.WINDOWS_ML}):
+            panel = self.open_panel(development=True)
+            for locale in SUPPORTED_LANGUAGES:
+                set_language(locale)
+                retranslate_tree(self.window)
+                QApplication.processEvents()
+                self.assertIn('CPU', panel.engine_title.text())
+                self.assertLess(panel.engine_title.geometry().right(), panel.engine.geometry().left())
+
+
 class TextModeTests(unittest.TestCase):
     def setUp(self):
         profile = patch.object(app_environment, 'PROFILE', app_environment.InstallationProfile(development=True))
         profile.start()
         self.addCleanup(profile.stop)
+        bundle = patch("tts_bridge.bundled_chatterbox", return_value=False)
+        bundle.start()
+        self.addCleanup(bundle.stop)
         fixtures.FileModeWindowTests.setUp(self)
 
     def enter(self):

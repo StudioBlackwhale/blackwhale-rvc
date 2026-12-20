@@ -14,3 +14,6 @@ License 2.0 text is included in DPDFNet-LICENSE.txt in this directory.
 Bundled model path: assets/dpdfnet/dpdfnet2_48khz_hr.onnx
 Bundled model SHA-256:
 7f0575a5cec0ba4ffd8f8bd657e06d007e4ccdd955d76faab922b9d3291dc14b
+
+The application uses the upstream dpdfnet 0.6.0 package. An optional CUDA path
+in the application reads the same local model and runs it using PyTorch.

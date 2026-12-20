@@ -65,7 +65,8 @@ def to_jit_model(
     model = model.eval()
     model = model.half() if is_half else model.float()
     if mode == "trace":
-        assert not inputs_path
+        if not inputs_path:
+            raise ValueError("Tracing requires an input tensor file")
         inputs = load_inputs(inputs_path, device, is_half)
         model_jit = torch.jit.trace(model, example_kwarg_inputs=inputs)
     elif mode == "script":
