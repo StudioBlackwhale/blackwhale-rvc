@@ -121,7 +121,7 @@ class SharedWasapiTests(unittest.TestCase):
         self.sd.query_hostapis.side_effect = lambda index: {'name': self.host}
 
         def check(device, samplerate, extra_settings=None, **kwargs):
-            if samplerate != self.rates[device] and extra_settings is None:
+            if samplerate != self.rates[device] and not getattr(extra_settings, 'auto_convert', False):
                 raise FakePortAudioError('invalid rate', -9997)
 
         self.sd.check_input_settings.side_effect = check
@@ -212,7 +212,7 @@ class SharedWasapiTests(unittest.TestCase):
             with self.assertRaises(backend.BackendError) as caught:
                 self.engine._validate_stream_settings()
             self.assertTrue(self.engine._is_invalid_sample_rate(caught.exception))
-        self.sd.WasapiSettings.assert_not_called()
+        self.sd.WasapiSettings.assert_called_once_with(exclusive=True)
 
     def test_other_errors_do_not_enable_conversion(self):
         for code in (-9998, -9996, -9999):

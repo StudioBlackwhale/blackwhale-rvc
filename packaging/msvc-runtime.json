@@ -1,0 +1,224 @@
+{
+  "version": "14.52.37029.0",
+  "family": "Visual Studio Community 2026 Release",
+  "toolset": "VC145",
+  "redist": {
+    "concrt140.dll": {
+      "source": "Microsoft.VC145.CRT/concrt140.dll",
+      "sha256": "8efda0374a4b4df975feeefbea3d86cafdd36802a0144c3d261295bd268071c7",
+      "size": 368064
+    },
+    "msvcp140.dll": {
+      "source": "Microsoft.VC145.CRT/msvcp140.dll",
+      "sha256": "59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685",
+      "size": 652136
+    },
+    "msvcp140_1.dll": {
+      "source": "Microsoft.VC145.CRT/msvcp140_1.dll",
+      "sha256": "1c6522f4d005539109aa040f063659704bfda94a224142f50942573cfbcf7ec9",
+      "size": 35696
+    },
+    "msvcp140_2.dll": {
+      "source": "Microsoft.VC145.CRT/msvcp140_2.dll",
+      "sha256": "56318c983acc3914f8523be61f6b1f1c91e6c1ae4b6c531169882aa59baaec6b",
+      "size": 271800
+    },
+    "msvcp140_atomic_wait.dll": {
+      "source": "Microsoft.VC145.CRT/msvcp140_atomic_wait.dll",
+      "sha256": "8b10c6bd4c3c427ce7c8be96ef0fef0f8187bc236962be62a03caef834b37dcd",
+      "size": 58736
+    },
+    "msvcp140_codecvt_ids.dll": {
+      "source": "Microsoft.VC145.CRT/msvcp140_codecvt_ids.dll",
+      "sha256": "695dbb4921cc1536429d238488cbee73581357a2fa05bb5c87b0f6ae48efcaca",
+      "size": 31080
+    },
+    "vcamp140.dll": {
+      "source": "Microsoft.VC145.CXXAMP/vcamp140.dll",
+      "sha256": "5f8760c808e0e56b80d8884072007703ae48494e91f37e4ec986bcfd6632cff6",
+      "size": 426352
+    },
+    "vccorlib140.dll": {
+      "source": "Microsoft.VC145.CRT/vccorlib140.dll",
+      "sha256": "d247b63cf9b93a5769b5ac205e10fe29029c8ddce1b800159dc6061a36a1c149",
+      "size": 351600
+    },
+    "vcomp140.dll": {
+      "source": "Microsoft.VC145.OpenMP/vcomp140.dll",
+      "sha256": "294397f642d824a97de354aa625f993a97f34d729eca1bde56d5a897ae574888",
+      "size": 213864
+    },
+    "vcruntime140.dll": {
+      "source": "Microsoft.VC145.CRT/vcruntime140.dll",
+      "sha256": "eb1ee979bf02324712346e5bdbfc59c785388bc50d18cc2688aae4b0734915a0",
+      "size": 176488
+    },
+    "vcruntime140_1.dll": {
+      "source": "Microsoft.VC145.CRT/vcruntime140_1.dll",
+      "sha256": "a14b4a42a2c6df04d6d53a8340816023d953406f7f3d94996c7cab30c414ff63",
+      "size": 50544
+    },
+    "vcruntime140_threads.dll": {
+      "source": "Microsoft.VC145.CRT/vcruntime140_threads.dll",
+      "sha256": "44a0a0b925242699f2b31bf40a43b54ab3513584dfe7869521d1983e40ea1f06",
+      "size": 38840
+    }
+  },
+  "paths": {
+    "vcruntime140_1.dll": {
+      "name": "vcruntime140_1.dll",
+      "before": "a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e",
+      "dist": null
+    },
+    "vcruntime140.dll": {
+      "name": "vcruntime140.dll",
+      "before": "d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7",
+      "dist": null
+    },
+    "Lib/site-packages/faiss_cpu.libs/msvcp140.dll": {
+      "name": "msvcp140.dll",
+      "before": "a4c2229bdc2a2a630acdc095b4d86008e5c3e3bc7773174354f3da4f5beb9cde",
+      "dist": "faiss_cpu-1.16.1.dist-info"
+    },
+    "Lib/site-packages/faiss_cpu.libs/vcomp140.dll": {
+      "name": "vcomp140.dll",
+      "before": "f96f3a14d88d8846f31f3ab38a490304ce7d6e4f70fae4304c63e59c7aea2d30",
+      "dist": "faiss_cpu-1.16.1.dist-info"
+    },
+    "Lib/site-packages/llvmlite.libs/msvcp140-8f141b4454fa78db34bc1f28c571b4da.dll": {
+      "name": "msvcp140.dll",
+      "before": "8f141b4454fa78db34bc1f28c571b4da0e00cd2c43f7ad0e282f313036826aae",
+      "dist": "llvmlite-0.50.0.dist-info"
+    },
+    "Lib/site-packages/ml_dtypes.libs/msvcp140-a4c2229bdc2a2a630acdc095b4d86008.dll": {
+      "name": "msvcp140.dll",
+      "before": "a4c2229bdc2a2a630acdc095b4d86008e5c3e3bc7773174354f3da4f5beb9cde",
+      "dist": "ml_dtypes-0.7.0.dist-info"
+    },
+    "Lib/site-packages/numpy.libs/msvcp140-a4c2229bdc2a2a630acdc095b4d86008.dll": {
+      "name": "msvcp140.dll",
+      "before": "a4c2229bdc2a2a630acdc095b4d86008e5c3e3bc7773174354f3da4f5beb9cde",
+      "dist": "numpy-2.5.5.dist-info"
+    },
+    "Lib/site-packages/onnx.libs/msvcp140-a4c2229bdc2a2a630acdc095b4d86008.dll": {
+      "name": "msvcp140.dll",
+      "before": "a4c2229bdc2a2a630acdc095b4d86008e5c3e3bc7773174354f3da4f5beb9cde",
+      "dist": "onnx-1.23.2.dist-info"
+    },
+    "Lib/site-packages/PySide6/msvcp140_1.dll": {
+      "name": "msvcp140_1.dll",
+      "before": "bda93874952535bd1e6a0d681f0858a1876c5eccd5734b0b3ad6558a0009e682",
+      "dist": "pyside6_essentials-6.12.1.dist-info"
+    },
+    "Lib/site-packages/PySide6/msvcp140_2.dll": {
+      "name": "msvcp140_2.dll",
+      "before": "ce032ef5f4b479dce9ec5535660957b77ddd17087038c8074a2cce376ca34334",
+      "dist": "pyside6_essentials-6.12.1.dist-info"
+    },
+    "Lib/site-packages/PySide6/msvcp140.dll": {
+      "name": "msvcp140.dll",
+      "before": "2869f84e6de14c91502fddde24b2e5922bffa7fc5bcf15148f062bd689c5bc78",
+      "dist": "pyside6_essentials-6.12.1.dist-info"
+    },
+    "Lib/site-packages/PySide6/vcruntime140_1.dll": {
+      "name": "vcruntime140_1.dll",
+      "before": "8340fe33fa8de1a3173676bdaec686746affb8e6082d3b7201b2dc7492c0d552",
+      "dist": "pyside6_essentials-6.12.1.dist-info"
+    },
+    "Lib/site-packages/PySide6/vcruntime140.dll": {
+      "name": "vcruntime140.dll",
+      "before": "656637d48fd0a54d07dbde30db0a0c95fd78b6f5f14f152608e98fc437d5b4bf",
+      "dist": "pyside6_essentials-6.12.1.dist-info"
+    },
+    "Lib/site-packages/shiboken6/concrt140.dll": {
+      "name": "concrt140.dll",
+      "before": "4998ec35da28fcf2f4669159f5cc528fad0e8f5a73105f438c84eff91ee3d149",
+      "dist": "shiboken6-6.12.1.dist-info"
+    },
+    "Lib/site-packages/shiboken6/msvcp140_1.dll": {
+      "name": "msvcp140_1.dll",
+      "before": "9be10e9f6e97e16a0d8ab85dce76fa27e46ddb3a841eb01f9ad6314c8fe01a01",
+      "dist": "shiboken6-6.12.1.dist-info"
+    },
+    "Lib/site-packages/shiboken6/msvcp140_2.dll": {
+      "name": "msvcp140_2.dll",
+      "before": "29b06a2034f90bc236a05b035852ed7e94adad9b3c049cb7e2a1e3201b541f2e",
+      "dist": "shiboken6-6.12.1.dist-info"
+    },
+    "Lib/site-packages/shiboken6/msvcp140_codecvt_ids.dll": {
+      "name": "msvcp140_codecvt_ids.dll",
+      "before": "45cc272e12a20ad04dab75d68aeb8c8d00d5a0db7200c18ab92453846feee01b",
+      "dist": "shiboken6-6.12.1.dist-info"
+    },
+    "Lib/site-packages/shiboken6/msvcp140.dll": {
+      "name": "msvcp140.dll",
+      "before": "2fb24e1c0f24b4f151a9b1675438050f5c7e5e7c136d00405b49e94f1deead8a",
+      "dist": "shiboken6-6.12.1.dist-info"
+    },
+    "Lib/site-packages/shiboken6/vcamp140.dll": {
+      "name": "vcamp140.dll",
+      "before": "48544066cd47eb6eb1f09f187b1f770b76466f1b85cb68f8410a89209df97df7",
+      "dist": "shiboken6-6.12.1.dist-info"
+    },
+    "Lib/site-packages/shiboken6/vccorlib140.dll": {
+      "name": "vccorlib140.dll",
+      "before": "30d0e8a8a3e701797fcef63229379f9fce19d9dd2b3f68daf6b60f244d16aab5",
+      "dist": "shiboken6-6.12.1.dist-info"
+    },
+    "Lib/site-packages/shiboken6/vcomp140.dll": {
+      "name": "vcomp140.dll",
+      "before": "1850bab0c2da534b75109f30e5ea7715e62ec60ac0eb14fe5f49a4af46553204",
+      "dist": "shiboken6-6.12.1.dist-info"
+    },
+    "Lib/site-packages/shiboken6/vcruntime140_1.dll": {
+      "name": "vcruntime140_1.dll",
+      "before": "55261fe7c673bcbe4e0623f798bac4e45f2187f44387a8c2bf3208a3402e99e6",
+      "dist": "shiboken6-6.12.1.dist-info"
+    },
+    "Lib/site-packages/shiboken6/vcruntime140.dll": {
+      "name": "vcruntime140.dll",
+      "before": "4e58698afb96bdb81a954f55861238577331da333c0bcfdbb0b8b5d5bd722f7b",
+      "dist": "shiboken6-6.12.1.dist-info"
+    },
+    "Lib/site-packages/sklearn/.libs/msvcp140.dll": {
+      "name": "msvcp140.dll",
+      "before": "59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685",
+      "dist": "scikit_learn-1.10.0.dist-info"
+    },
+    "Lib/site-packages/sklearn/.libs/vcomp140.dll": {
+      "name": "vcomp140.dll",
+      "before": "294397f642d824a97de354aa625f993a97f34d729eca1bde56d5a897ae574888",
+      "dist": "scikit_learn-1.10.0.dist-info"
+    },
+    "Lib/site-packages/soxr.libs/msvcp140-a4c2229bdc2a2a630acdc095b4d86008.dll": {
+      "name": "msvcp140.dll",
+      "before": "a4c2229bdc2a2a630acdc095b4d86008e5c3e3bc7773174354f3da4f5beb9cde",
+      "dist": "soxr-1.2.0.dist-info"
+    },
+    "vcruntime140_threads.dll": {
+      "name": "vcruntime140_threads.dll",
+      "before": null,
+      "dist": null
+    },
+    "msvcp140.dll": {
+      "name": "msvcp140.dll",
+      "before": null,
+      "dist": null
+    },
+    "msvcp140_1.dll": {
+      "name": "msvcp140_1.dll",
+      "before": null,
+      "dist": null
+    },
+    "vcomp140.dll": {
+      "name": "vcomp140.dll",
+      "before": null,
+      "dist": null
+    },
+    "msvcp140_atomic_wait.dll": {
+      "name": "msvcp140_atomic_wait.dll",
+      "before": null,
+      "dist": null
+    }
+  }
+}

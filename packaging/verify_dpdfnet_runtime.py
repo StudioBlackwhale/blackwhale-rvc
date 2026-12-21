@@ -1,4 +1,4 @@
-"""Check DPDFNet on both CPU and CUDA and the ONNX pitch model on CPU."""
+"""Check DPDFNet on CPU and, when bundled, CUDA and the ONNX pitch model on CPU."""
 import argparse
 import importlib.metadata
 import os
@@ -84,18 +84,20 @@ def verify_rmvpe(root, ort, np):
 def main():
     # -I and the embedded Python ._pth file do not add the script directory.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from payload_manifest import LAYOUTS, PINS, runtime_packages
+    from payload_manifest import LAYOUTS, PINS, TORCH_VARIANTS, runtime_packages
     sys.path.pop(0)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--layout', choices=LAYOUTS, required=True)
-    layout = parser.parse_args().layout
+    parser.add_argument('--torch-variant', choices=TORCH_VARIANTS, default='cuda')
+    args = parser.parse_args()
+    layout = args.layout
     del sys.argv[1:]  # Config parses the client command line.
     runtime = Path(sys.executable).resolve().parent
     root = runtime.parent
     dll = f'python{sys.version_info.major}{sys.version_info.minor}.dll'
     if LAYOUTS[layout].get(runtime.name) != dll or sys.maxsize <= 2**32:
         raise RuntimeError(f'Unexpected build host: {sys.executable} ({dll})')
-    runtime_packages(root, layout)
+    runtime_packages(root, layout, torch_variant=args.torch_variant)
     version = PINS['runtime']['onnxruntime']
     os.chdir(root)
     sys.path.insert(0, str(root))
@@ -121,9 +123,15 @@ def main():
     if ort.__version__ != version:
         raise RuntimeError(f'ONNX Runtime metadata {version} differs from module {ort.__version__}')
     cpu = verify_dpdfnet(root, np)
-    gpu = verify_dpdfnet(root, np, 'cuda:0')
-    if not np.allclose(cpu, gpu, rtol=1e-3, atol=1e-4):
-        raise RuntimeError(f'DPDFNet CPU and CUDA output differ by {np.max(np.abs(cpu - gpu))}')
+    if torch.__version__ != TORCH_VARIANTS[args.torch_variant]:
+        raise RuntimeError(f'Unexpected torch runtime: {torch.__version__}')
+    if args.torch_variant == 'cpu':
+        if torch.version.cuda is not None or torch.backends.cuda.is_built() or torch.cuda.is_available():
+            raise RuntimeError('CUDA support present in CPU-only torch runtime')
+    else:
+        gpu = verify_dpdfnet(root, np, 'cuda:0')
+        if not np.allclose(cpu, gpu, rtol=1e-3, atol=1e-4):
+            raise RuntimeError(f'DPDFNet CPU and CUDA output differ by {np.max(np.abs(cpu - gpu))}')
     verify_rmvpe(root, ort, np)
 
 

@@ -315,8 +315,9 @@ class StatusUiTests(unittest.TestCase):
         self.window.update_current_model()
         self.assertEqual(self.window.footer_status_label.text(), "エラー")
         self.assertFalse(self.window.processing_detail_label.isHidden())
-        self.assertIn("input missing", self.window.processing_detail_label._full_text)
-        self.assertIn("Traceback", self.window.processing_detail_label.toolTip())
+        expected = main_window.tr("音声処理に失敗しました。詳細はログを確認してください。")
+        self.assertIn(expected, self.window.processing_detail_label._full_text)
+        self.assertEqual(self.window.processing_detail_label.toolTip(), expected)
 
     def test_monitor_status_cannot_overwrite_processing_failure(self):
         self.window._on_processing_status_changed("error", "input missing", False)

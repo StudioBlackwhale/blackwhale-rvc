@@ -77,6 +77,47 @@ class GeneralSettingsSpacingTests(unittest.TestCase):
                         self.assertEqual(len({self.rect(getattr(dialog, name)).x() for name in
                             ('dark_radio', 'close_tray_radio', 'startup_file_radio')}), 1)
 
+    def test_file_startup_preserves_but_disables_realtime_actions(self):
+        dialog = self.dialog
+        dialog.last_check.setChecked(True)
+        dialog.auto_check.setChecked(True)
+        dialog.preload_check.setChecked(True)
+        dialog.startup_file_radio.setChecked(True)
+        for index in range(dialog.language_combo.count()):
+            dialog.language_combo.setCurrentIndex(index)
+            self.app.processEvents()
+            self.assertTrue(dialog.startup_hint.isVisible())
+            for field in (dialog.auto_check, dialog.preload_check):
+                self.assertFalse(field.isEnabled())
+                self.assertTrue(field.isChecked())
+            self.assertGreaterEqual(dialog.startup_hint.height(),
+                                    dialog.startup_hint.heightForWidth(dialog.startup_hint.width()))
+        values = dialog._values()[0]
+        self.assertEqual(values['startup_mode'], 'file')
+        self.assertTrue(values['auto_start'] and values['preload'])
+        dialog.startup_realtime_radio.setChecked(True)
+        self.assertFalse(dialog.startup_hint.isVisible())
+        self.assertTrue(dialog.preload_check.isEnabled())
+        self.assertTrue(dialog.auto_check.isEnabled())
+        dialog.last_check.setChecked(False)
+        self.assertFalse(dialog.auto_check.isChecked())
+        self.assertFalse(dialog.auto_check.isEnabled())
+
+    def test_long_status_preserves_device_button_and_check_alignment(self):
+        dialog = self.dialog
+        dialog.resize(680, 655)
+        for index in range(dialog.language_combo.count()):
+            dialog.language_combo.setCurrentIndex(index)
+            status = 'AMD MIGraphX / Intel OpenVINO (Beta) - ' + 'not available' * 3
+            dialog.compute_summary.setText(status)
+            for _ in range(3):
+                self.app.processEvents()
+            self.assertEqual(dialog.auto_check.mapTo(dialog, QPoint()).x(),
+                             dialog.last_check.mapTo(dialog, QPoint()).x())
+            self.assertGreaterEqual(dialog.compute_button.width(), dialog.compute_button.sizeHint().width())
+            self.assertEqual(dialog.compute_summary.toolTip(), status)
+            self.assertIn('…', dialog.compute_summary.text())
+
     def test_existing_control_sizes_and_preferences_are_preserved(self):
         dialog = self.dialog
         before = dialog._values()

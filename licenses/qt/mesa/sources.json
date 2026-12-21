@@ -1,0 +1,58 @@
+{
+  "component": "PySide6/opengl32sw.dll",
+  "dll_sha256": "f1bc949f81f758f4c22357cf157e30409caf104d3c6b7293c15bd27c79434b9b",
+  "renderer": "Mesa 11.2.2 / LLVM 3.6.2",
+  "qt_archive": {
+    "url": "https://download.qt.io/development_releases/prebuilt/llvmpipe/windows/opengl32sw-64-mesa_11_2_2-signed_sha256.7z",
+    "sha256": "c61f801c1760aa24b02c7a8354323cddf368b86f8f5c34b50b3b224f7d728afd",
+    "dll_sha256": "b04de4541863bc7d8879040a78889c4849c1b1da2784c4630f734c146c2998ce",
+    "comparison": "All bytes are identical except the PE checksum, security directory entry and certificate table. The complete files have different signatures.",
+    "compared_bytes_sha256": "a496b680d909a7e195d1b8501f6bc2a9671d0646dcd9a27d424fe92f55b30f60"
+  },
+  "qt_attribution": {
+    "url": "https://doc.qt.io/qt-6.12/qt-attribution-llvmpipe.html",
+    "page_sha256": "55432a584d21f4c4c7e058a5244c5488bda97f94182504b723a668de203d210f"
+  },
+  "mesa_upstream": {
+    "url": "https://archive.mesa3d.org/older-versions/11.x/11.2.2/mesa-11.2.2.tar.xz",
+    "sha256": "40e148812388ec7c6d7b6657d5a16e2e8dabba8b97ddfceea5197947647bdfb4",
+    "reference": "https://docs.mesa3d.org/relnotes/11.2.2.html"
+  },
+  "llvm_upstream": {
+    "LLVM-3.6.2-LICENSE.txt": {
+      "url": "https://github.com/llvm/llvm-project/blob/llvmorg-3.6.2/llvm/LICENSE.TXT",
+      "git_blob": "922092b05217e160241de38926df358159417fa1",
+      "section": "full"
+    },
+    "LLVM-COPYRIGHT.regex.txt": {
+      "url": "https://github.com/llvm/llvm-project/blob/llvmorg-3.6.2/llvm/lib/Support/COPYRIGHT.regex",
+      "git_blob": "a6392fd37c3dff2412c308a51d3f171785c12939",
+      "section": "full"
+    },
+    "LLVM-MD5-cpp-NOTICE.txt": {
+      "url": "https://github.com/llvm/llvm-project/blob/llvmorg-3.6.2/llvm/lib/Support/MD5.cpp",
+      "git_blob": "ceab580984d436fb52a760609aea3f5568d0f64d",
+      "section": "opening license header only"
+    },
+    "LLVM-MD5-h-NOTICE.txt": {
+      "url": "https://github.com/llvm/llvm-project/blob/llvmorg-3.6.2/llvm/include/llvm/Support/MD5.h",
+      "git_blob": "f6e1e92c9fa82020862514ab2cb4977fbe671d17",
+      "section": "opening license header only"
+    },
+    "LLVM-ARM-LICENSE.txt": {
+      "url": "https://github.com/llvm/llvm-project/blob/llvmorg-3.6.2/llvm/lib/Target/ARM/LICENSE.TXT",
+      "git_blob": "68afea12ed44a79db2b4126fef910771d5b68673",
+      "section": "full"
+    }
+  },
+  "notices": {
+    "Mesa-llvmpipe.txt": "ca4eeeb4f8adc83e5cbef7c0cf802b1321f7fce102a9d8f0af7014822085a108",
+    "Mesa-11.2.2-LICENSE.txt": "bcba0444c8b216b0d4a9e17bc2dd9f339dd920aa954005dc13a34a74743ef384",
+    "Mesa-Gallium-NOTICES.txt": "93af2b6f927e929d85a0ed40aacd051dc6b0459ee900931b13ba84c348f879e5",
+    "LLVM-3.6.2-LICENSE.txt": "e3bc36440fc927c62d5cc24efeefe225a14d4e34ffeb0c92e430625cce9ee444",
+    "LLVM-COPYRIGHT.regex.txt": "0424e57d4303164dc59a8509c20dae0518b853692e5c2b0e98b11816fdbc97c7",
+    "LLVM-MD5-cpp-NOTICE.txt": "59a0d2fd71bea59e37b3284f962d2a5a7a0cb63290df174801a18212695b2130",
+    "LLVM-MD5-h-NOTICE.txt": "cf269ed6534da78a943d14b258f988b9ff81e84cf2f505d701878412c9463d75",
+    "LLVM-ARM-LICENSE.txt": "28cbd5f6dac844fc3d94e879dba83c3ca87328ece8e0d388284f8cec6a042a97"
+  }
+}

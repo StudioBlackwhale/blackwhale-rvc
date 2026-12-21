@@ -9,7 +9,7 @@ class VoiceIndexError(RuntimeError):
         super().__init__("Indexを適用できませんでした。モデルに対応するIndexを選び直すか、Index使用率を0にしてください。")
 
 
-def load_voice_index(path, reader, *, realtime=False):
+def load_voice_index(path, reader, *, realtime=False, version=None):
     """Read and reconstruct before publishing either part to the audio thread."""
     if not path:
         raise VoiceIndexError()
@@ -17,10 +17,23 @@ def load_voice_index(path, reader, *, realtime=False):
         index = reader(path)
         if index.ntotal <= 0:
             raise ValueError("Empty voice index")
+        # RVC weights squared L2 distances by their inverse square. Inner
+        # product scores rank in the opposite direction and may be negative.
+        if hasattr(index, "metric_type"):
+            from faiss import METRIC_L2
+            if index.metric_type != METRIC_L2:
+                raise ValueError("RVC retrieval requires a squared L2 index")
+        # Match the HuBERT projection before allocating the vector table or
+        # publishing a live Index edit to the audio callback.
+        if version is not None:
+            width = 256 if version == "v1" else 768
+            if index.d != width:
+                raise ValueError("Voice index does not match the model version")
         if realtime and hasattr(index, "nprobe"):
             index.nprobe = max(int(index.nprobe), 2)
         vectors = index.reconstruct_n(0, index.ntotal)
-        if vectors is None or len(vectors) != index.ntotal:
+        if (vectors is None or len(vectors) != index.ntotal
+                or (version is not None and vectors.shape != (index.ntotal, width))):
             raise ValueError("Incomplete index reconstruction")
         return index, vectors
     except OSError:

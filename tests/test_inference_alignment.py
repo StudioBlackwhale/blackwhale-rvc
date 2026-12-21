@@ -92,6 +92,59 @@ class IndexTests(unittest.TestCase):
         with patch.object(vc, "read_faiss_index", side_effect=AssertionError("unexpected read")):
             self.assertEqual(len(convert(pipe, np.ones(16000), name="unused.index")), 40000)
 
+    def test_wrong_index_width_fails_before_reconstruction(self):
+        for version, width in (("v1", 768), ("v2", 256)):
+            with self.subTest(version=version):
+                idx = SimpleNamespace(ntotal=2, d=width, reconstruct_n=Mock())
+                with self.assertRaises(VoiceIndexError):
+                    load_voice_index("test", lambda _: idx, version=version)
+                idx.reconstruct_n.assert_not_called()
+
+    def test_compatible_l2_index_and_incompatible_inner_product(self):
+        import faiss
+        for version, width in (("v1", 256), ("v2", 768)):
+            with self.subTest(version=version):
+                rows = np.zeros((2, width), dtype=np.float32)
+                rows[:, 0] = [1, -1]
+                index = faiss.IndexFlatL2(width)
+                index.add(rows)
+                loaded, vectors = load_voice_index("test", lambda _: index, version=version)
+                result = blend_index_features(rows[:1], loaded, vectors)
+                np.testing.assert_allclose(result, rows[:1], atol=1e-6)
+                # Inverse weighting of IP scores would select the opposite row.
+                ip = faiss.IndexFlatIP(width)
+                ip.add(rows)
+                with self.assertRaises(VoiceIndexError):
+                    load_voice_index("test", lambda _: ip, version=version)
+
+    def test_wrong_index_not_published_on_realtime_toggle(self):
+        obj = object.__new__(rtrvc.RVC)
+        obj.version, obj.index_rate, obj.index_path = "v2", 0, "mismatch.index"
+        idx = SimpleNamespace(ntotal=2, d=256, reconstruct_n=lambda *_: np.zeros((2, 256)))
+        with patch.object(rtrvc, "read_faiss_index", return_value=idx):
+            with self.assertRaises(VoiceIndexError):
+                obj.change_index_rate(.5)
+        self.assertEqual(obj.index_rate, 0)
+        self.assertIsNone(getattr(obj, "index", None))
+
+    def test_wrong_index_rejected_on_realtime_start_and_file(self):
+        config = SimpleNamespace(device="cpu", use_jit=False, is_half=False)
+        cpt = {"version": "v2", "config": [1, 1, 40000], "weight": {"emb_g.weight": torch.zeros(1)}}
+        prev = SimpleNamespace(model=object(), pth_path="")
+        ort = SimpleNamespace(hubert=object(), pitch=object(), synth=SimpleNamespace(sample_rate=40000))
+        idx = SimpleNamespace(ntotal=2, d=256, reconstruct_n=Mock())
+        with patch.object(rtrvc, "get_synthesizer", return_value=(Mock(), cpt)), \
+                patch.object(rtrvc, "read_faiss_index", return_value=idx), \
+                patch.object(rtrvc, "printt"):
+            for binding in (None, ort):
+                with self.assertRaises(VoiceIndexError):
+                    rtrvc.RVC(0, 0, "mock.pth", "bad.index", .2, 1, None, None, config,
+                              prev, winml_binding=binding)
+        with patch.object(vc, "read_faiss_index", return_value=idx):
+            with self.assertRaises(VoiceIndexError):
+                convert(engine(40000), np.ones(16000), name="bad.index", rate=.25)
+        idx.reconstruct_n.assert_not_called()
+
     def test_bad_reconstruction(self):
         for n in (0, 3):
             idx = SimpleNamespace(ntotal=n, reconstruct_n=lambda *a: np.zeros((2, 3)))

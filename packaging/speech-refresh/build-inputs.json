@@ -1,0 +1,26 @@
+{
+  "setuptools": {
+    "filename": "setuptools-80.10.2-py3-none-any.whl",
+    "location": "sources",
+    "sha256": "95b30ddfb717250edb492926c92b5221f7ef3fbcc2b07579bcd4a27da21d0173",
+    "size": 1064234,
+    "url": "https://files.pythonhosted.org/packages/94/b8/f1f62a5e3c0ad2ff1d189590bfa4c46b4f3b6e49cef6f26c6ee4e575394d/setuptools-80.10.2-py3-none-any.whl",
+    "version": "80.10.2"
+  },
+  "wheel": {
+    "filename": "wheel-0.45.1-py3-none-any.whl",
+    "location": "sources",
+    "sha256": "708e7481cc80179af0e556bbf0cc00b8444c7321e2700b8d8580231d13017248",
+    "size": 72494,
+    "url": "https://files.pythonhosted.org/packages/0b/2c/87f3254fd8ffd29e4c02732eee68a83a1d3c346ae39bc6822dcbcb697f2b/wheel-0.45.1-py3-none-any.whl",
+    "version": "0.45.1"
+  },
+  "s3tokenizer": {
+    "filename": "s3tokenizer-0.3.0.tar.gz",
+    "location": "sources",
+    "sha256": "786a5ff8b5ca023507e0a6a8c7793a6aa1b1550a73d7676851d1b8c8b12889c5",
+    "size": 227180,
+    "url": "https://files.pythonhosted.org/packages/94/4e/e64bb980309a22d186efedcd9e5f060a5b1cbffc5c19b356bb42dcc82e07/s3tokenizer-0.3.0.tar.gz",
+    "version": "0.3.0"
+  }
+}

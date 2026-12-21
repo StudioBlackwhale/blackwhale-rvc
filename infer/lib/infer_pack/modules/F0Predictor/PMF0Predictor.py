@@ -1,5 +1,5 @@
 import numpy as np
-import parselmouth
+from infer.lib.pitch_track import pitch_track
 
 from infer.lib.infer_pack.modules.F0Predictor.F0Predictor import F0Predictor
 
@@ -56,17 +56,7 @@ class PMF0Predictor(F0Predictor):
         else:
             assert abs(p_len - x.shape[0] // self.hop_length) < 4, "pad length error"
         time_step = self.hop_length / self.sampling_rate * 1000
-        f0 = (
-            parselmouth.Sound(x, self.sampling_rate)
-            .to_pitch_ac(
-                time_step=time_step / 1000,
-                voicing_threshold=0.6,
-                pitch_floor=self.f0_min,
-                pitch_ceiling=self.f0_max,
-            )
-            .selected_array["frequency"]
-        )
-
+        _, f0 = pitch_track(x, self.sampling_rate, time_step / 1000, self.f0_min, self.f0_max)
         pad_size = (p_len - len(f0) + 1) // 2
         if pad_size > 0 or p_len - len(f0) - pad_size > 0:
             f0 = np.pad(f0, [[pad_size, p_len - len(f0) - pad_size]], mode="constant")
@@ -80,17 +70,7 @@ class PMF0Predictor(F0Predictor):
         else:
             assert abs(p_len - x.shape[0] // self.hop_length) < 4, "pad length error"
         time_step = self.hop_length / self.sampling_rate * 1000
-        f0 = (
-            parselmouth.Sound(x, self.sampling_rate)
-            .to_pitch_ac(
-                time_step=time_step / 1000,
-                voicing_threshold=0.6,
-                pitch_floor=self.f0_min,
-                pitch_ceiling=self.f0_max,
-            )
-            .selected_array["frequency"]
-        )
-
+        _, f0 = pitch_track(x, self.sampling_rate, time_step / 1000, self.f0_min, self.f0_max)
         pad_size = (p_len - len(f0) + 1) // 2
         if pad_size > 0 or p_len - len(f0) - pad_size > 0:
             f0 = np.pad(f0, [[pad_size, p_len - len(f0) - pad_size]], mode="constant")

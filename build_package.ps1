@@ -1,8 +1,10 @@
-﻿param(
+param(
     [Parameter(Mandatory = $true)][ValidateSet('unified')][string]$Layout,
     [Parameter(Mandatory = $true)][string]$Scratch,
     [string]$PreviousManifest = $env:BLACKWHALE_PREVIOUS_MANIFEST,
+    [switch]$AsioRedistributionConfirmed,
     [switch]$SingleSlice,
+    [ValidateSet('cuda','cpu')][string]$TorchVariant = 'cuda',
     [string]$OnlineTag,
     [string]$OnlineDir,
     [string]$OnlineRepo = 'StudioBlackwhale/blackwhale-rvc'
@@ -33,7 +35,8 @@ $null = New-Item -ItemType Directory -Force -Path $release
 $installerOptions = @{}
 $hasChatterbox = Test-Path -LiteralPath "$stage\assets\chatterbox" -PathType Container
 $lockName = if ($hasChatterbox) { 'runtime-314-chatterbox.lock' } else { 'runtime-314.lock' }
-$lockArgs = @('--lock', (Join-Path "$root\packaging" $lockName))
+if ($TorchVariant -eq 'cpu') { $lockName = $lockName.Replace('.lock', '-cpu.lock') }
+$lockArgs = @('--torch-variant', $TorchVariant, '--lock', (Join-Path "$root\packaging" $lockName))
 if ($PreviousManifest) { $installerOptions.PreviousManifest = $PreviousManifest }
 if ($hasChatterbox) { $SingleSlice = $true }
 if ($SingleSlice) { $installerOptions.SingleSlice = $true }
@@ -72,4 +75,4 @@ foreach ($entry in $approved) {
         if ((Get-FileHash -LiteralPath (Join-Path $base $entry.path) -Algorithm SHA256).Hash -ne $entry.sha256) { throw "Source/payload changed since approval: $($entry.path)" }
     }
 }
-& "$root\packaging\compile_installer.ps1" -Scratch $Scratch -Layout $Layout @installerOptions @online
+& "$root\packaging\compile_installer.ps1" -Scratch $Scratch -Layout $Layout -TorchVariant $TorchVariant -AsioRedistributionConfirmed:$AsioRedistributionConfirmed @installerOptions @online

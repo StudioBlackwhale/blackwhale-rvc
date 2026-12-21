@@ -8,7 +8,8 @@ param(
     [switch]$Preview,
     [string]$OnlineTag,
     [string]$OnlineDir,
-    [string]$OnlineRepo = 'StudioBlackwhale/blackwhale-rvc'
+    [string]$OnlineRepo = 'StudioBlackwhale/blackwhale-rvc',
+    [string]$PayloadManifest
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -50,6 +51,16 @@ if (-not $Engine) {$Engine = Join-Path $Scratch 'setup-engine\Blackwhale-RVCv2-C
 $engineHash = (Get-FileHash -LiteralPath $Engine -Algorithm SHA256).Hash
 [IO.File]::WriteAllText("$work\engine.sha256", $engineHash, [Text.Encoding]::ASCII)
 $extra = @()
+if ($PayloadManifest -and $online.Count) {
+    # Bind this exact per-flavor staged manifest to the signed online wrapper.
+    # Only its SHA-256 and the build mode are embedded. Paired setup requires both.
+    $manifestHash = (Get-FileHash -LiteralPath $PayloadManifest -Algorithm SHA256).Hash
+    [IO.File]::WriteAllText("$work\payload-manifest.sha256", $manifestHash, [Text.Encoding]::ASCII)
+    $mode = if ($AutoUpgrade -and !$Preview) { 'upgrade-4.0' } else { 'standalone' }
+    [IO.File]::WriteAllText("$work\pair-mode.txt", $mode, [Text.Encoding]::ASCII)
+    $extra += @("/resource:$work\payload-manifest.sha256,payload-manifest.sha256",
+                "/resource:$work\pair-mode.txt,pair-mode.txt")
+}
 if ($online.Count -and !$Slice) { throw 'Online setup requires a data slice.' }
 if ($Slice) {
     $sliceHash = (Get-FileHash -LiteralPath $Slice -Algorithm SHA256).Hash
@@ -101,3 +112,4 @@ try {
     $writer.Write($bytes); $writer.Flush()
 } finally {$stream.Dispose()}
 Get-Item -LiteralPath $Output | Select-Object FullName,Length
+

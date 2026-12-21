@@ -193,7 +193,12 @@ class SettingsEditorTests(unittest.TestCase):
             past, future = rows['追加推論時間'], rows[LOOKAHEAD_KEY]
             self.assertEqual(past.value_box.toolTip(), tr('指定した秒数分の過去の音声を変換時に参照します。'))
             self.assertEqual(future.value_box.toolTip(), tr('指定した秒数分の未来の音声を変換時に参照します。'))
-            self.assertIn('RVC', past.toolTip())
+            # The help describes the actual setting instead of comparing third-party labels.
+            self.assertEqual(past.toolTip(), tr(main_window.PARAMETER_TOOLTIPS['追加推論時間']))
+            self.assertTrue(past.toolTip())
+            if language == 'ko_KR':
+                self.assertIn('이전 음성', past.toolTip())
+                self.assertNotIn('타 RVC', past.toolTip())
             self.assertIn('<br>', wrapped_tooltip(past.toolTip(), self.app.font()))
             dialog = self.dialog()
             for control in (dialog.auto_device_rate_check, dialog.exclusive_check,

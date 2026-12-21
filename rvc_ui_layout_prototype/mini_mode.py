@@ -3,9 +3,9 @@ from PySide6.QtCore import Qt, QTimer, QPoint, QRectF, QEvent, QSignalBlocker, Q
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QWidget, QLabel, QHBoxLayout, QVBoxLayout, QSizePolicy
 from press_feedback import FeedbackButton as QPushButton
-from widgets import IconAvatar, RoundedMenu, popup_menu_style, AppMessageDialog, route_toggle_style
+from widgets import IconAvatar, RoundedMenu, popup_menu_style, AppMessageDialog, route_toggle_style, show_route_check
 from click_volume import VolumeButton
-from ui_i18n import tr, font_family
+from ui_i18n import tr, font_family, backend_message_source
 from theme_manager import current, is_dark
 from window_presentation import PreparedDialog
 
@@ -107,6 +107,7 @@ class MiniWindow(PreparedDialog):
             button.setCheckable(True)
             if key in ('output', 'monitor'):
                 button.setProperty('routeToggle', True)
+                button.setIconSize(QSize(11, 11))
             button.setFixedHeight(30)
             button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
             button.clicked.connect(lambda checked=False, key=key: self.dispatch(key))
@@ -151,6 +152,7 @@ class MiniWindow(PreparedDialog):
                 QPushButton#MiniModel {{ background: transparent; border: none; text-align: left; padding: 0; font-size: 13px; font-weight: 600; }}
                 QPushButton#MiniMetric {{ background: transparent; border: none; padding: 0 4px; font-size: 11px; text-align: center; }}
                 {route_toggle_style()}
+                QPushButton[routeToggle="true"] {{ padding: 0 3px; }}
             ''')
             self.restore.setText(tr('全体モード'))
             self.restore.setFixedSize(self.restore.fontMetrics().horizontalAdvance(self.restore.text()) + 20, 30)
@@ -169,10 +171,16 @@ class MiniWindow(PreparedDialog):
                         ('変換開始', '出力', 'モニタ', 'パススルー')) + 104)
             # Equal side groups keep the logo at the actual window centre, even
             # when translations change the width of the right-hand controls.
-            width = max(width, 48 + 36 + 16 + 2 * (72 + 8 + self.restore.width()))
-            route_width = max(self.fontMetrics().horizontalAdvance(tr(t)) + 20 for t in ('出力', 'モニタ'))
+            metric = self.latency_button
+            metric.ensurePolished()
+            required = max(metric.fontMetrics().horizontalAdvance(tr(key)) for key in ('エラー詳細', '準備状況'))
+            metric.setFixedWidth(max(72, required + 10))
+            width = max(width, 48 + 36 + 16 + 2 * (metric.width() + 8 + self.restore.width()))
+            route_width = max(self.fontMetrics().horizontalAdvance(tr(t)) + 27 for t in ('出力', 'モニタ'))
             side_width = max(self.fontMetrics().horizontalAdvance(tr(t)) + 24 for t in ('変換開始', '変換停止', 'パススルー'))
-            width = max(width, 48 + 24 + self.volume_button.width() + 6 * max(route_width, (side_width + 1) // 2))
+            for key in ('output', 'monitor'):
+                self.buttons[key].setMinimumWidth(route_width)
+            width = max(width, 48 + 24 + self.volume_button.width() + 2 * (route_width + side_width))
             self.setFixedSize(width, self.COLLAPSED_HEIGHT)
             self._position_logo()
             self.update()
@@ -193,9 +201,9 @@ class MiniWindow(PreparedDialog):
         self.status.setText(self.status.fontMetrics().elidedText(status, Qt.ElideRight, max(80, self.status.width())))
         self.status.setToolTip(status)
         self.status.setStyleSheet('color: %s;' % current()['TEXT_SECONDARY'])
-        reason = owner._processing_reason or getattr(owner, '_monitor_status', '')
-        self.latency_button.setText(tr('エラー詳細') if reason else owner.footer_delay_label.text())
-        self.latency_button.setToolTip(tr(str(reason)) if reason else '')
+        title, reason = self._details()
+        self.latency_button.setText(tr(title) if reason else owner.footer_delay_label.text())
+        self.latency_button.setToolTip(tr(reason))
         self.latency_button.setEnabled(bool(reason))
         self.latency_button.setAttribute(Qt.WA_TransparentForMouseEvents, not bool(reason))
         self.latency_button.setCursor(Qt.PointingHandCursor if reason else Qt.ArrowCursor)
@@ -205,6 +213,8 @@ class MiniWindow(PreparedDialog):
         self.volume_button.setEnabled(can_interact)
         for key, button in self.buttons.items():
             button.setChecked(source[key].isChecked())
+            if key in ('output', 'monitor'):
+                show_route_check(button)
             button.setEnabled(can_interact and source[key].isEnabled())
             button.setToolTip(source[key].toolTip())
         self.buttons['convert'].setText(tr('変換停止' if source['convert'].isChecked() else '変換開始'))
@@ -251,10 +261,16 @@ class MiniWindow(PreparedDialog):
             menu.deleteLater()
         self.sync()
 
+    def _details(self):
+        reason = self.owner._processing_reason
+        preparing = reason and self.owner._processing_state == 'loading'
+        return ('準備状況' if preparing else 'エラー詳細',
+                backend_message_source(reason or getattr(self.owner, '_monitor_status', '')))
+
     def show_error(self):
-        reason = self.owner._processing_reason or getattr(self.owner, '_monitor_status', '')
+        title, reason = self._details()
         if reason and QApplication.activeModalWidget() is None:
-            dialog = AppMessageDialog('エラー詳細', tr(str(reason)), self)
+            dialog = AppMessageDialog(title, tr(reason), self)
             dialog.exec()
             dialog.deleteLater()
 

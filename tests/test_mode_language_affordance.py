@@ -8,7 +8,7 @@ from copy import deepcopy
 from PySide6.QtCore import QTimer, Qt, QPoint
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QFormLayout
-from theme_manager import set_dark
+from theme_manager import current, set_dark
 from ui_i18n import set_language, tr, SUPPORTED_LANGUAGES
 from program_settings import ProgramSettingsDialog
 from window_chrome import MODE_MENU_RIGHT_MARGIN, MODE_TEXT_RIGHT_INSET
@@ -117,7 +117,7 @@ class ModeLanguageTests(unittest.TestCase):
             pixmap.scaledToWidth(menu.width() * 3).save(str(self.folder / f'popup-border-{dark}.png'))
             menu.hide()
 
-    def test_settings_model_rows_reveal_logo(self):
+    def test_settings_model_selection_and_hover_are_visually_distinct(self):
         seed = deepcopy(self.w.presets[0])
         self.w.presets = [dict(deepcopy(seed), id=f'preview-{i}', name=f'Model {i}') for i in range(8)]
         dialog = ProgramSettingsDialog(self.w)
@@ -127,24 +127,15 @@ class ModeLanguageTests(unittest.TestCase):
         table = dialog.model_panel.table
         table.selectRow(3)
         table.hover_row = 4
-        self.assertTrue(table.property('transparentRows'))
-        self.assertFalse(table.viewport().autoFillBackground())
-        surface = dialog.tabs.widget(2)
         for dark in (False, True):
             set_dark(dark)
             self.app.processEvents()
-            normal = surface.grab().toImage()
-            dialog.grab().save(str(self.folder / f'models-{dark}.png'))
-            with patch('brand_background.paint_curve', new=lambda *args: None):
-                plain = surface.grab().toImage()
-            for row in (3, 4):
-                rect = table.visualItemRect(table.item(row, 0))
-                rect.setWidth(table.viewport().width())
-                rect.moveTopLeft(table.viewport().mapTo(surface, rect.topLeft()))
-                scale = normal.devicePixelRatio()
-                changed = sum(normal.pixelColor(round(x * scale), round(y * scale)) != plain.pixelColor(round(x * scale), round(y * scale))
-                              for x in range(rect.left()+3, rect.right()-3, 5)
-                              for y in range(rect.top()+3, rect.bottom()-3, 5))
-                self.assertGreater(changed, 10, (dark, row))
+            image = table.viewport().grab().toImage()
+            scale = image.devicePixelRatio()
+            for row, color in ((3, '#354B6B' if dark else '#DEE7F4'), (4, current()['FIELD']), (5, current()['BG'])):
+                for column in range(table.columnCount()):
+                    rect = table.visualRect(table.model().index(row, column))
+                    pixel = image.pixelColor(round((rect.right()-4) * scale), round(rect.center().y() * scale))
+                    self.assertEqual(pixel.name(), color.lower(), (dark, row, column))
             dialog.grab().save(str(self.folder / f'models-{dark}.png'))
         dialog.reject()

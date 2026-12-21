@@ -44,7 +44,7 @@ class FilePickerWidthTests(unittest.TestCase):
             before = d.width()
             d.findChild(QLineEdit, 'fileNameEdit').setText('long-filename-' * 80)
             path = d.findChild(QComboBox, 'lookInCombo')
-            path.addItem('S:/' + 'long-folder/' * 80)
+            path.addItem('D:/' + 'long-folder/' * 80)
             path.setCurrentIndex(path.count() - 1)
             self.app.processEvents()
             self.assertEqual(d.width(), before)

@@ -1,4 +1,4 @@
-"""Processing device, GPU and FP32 choice.  [BETA]
+"""Processing device, GPU and FP32 choice.
 
 The staged choice is applied at restart. Never touches audio.
 """
@@ -29,7 +29,8 @@ MODE_LABELS = (
 )
 BACKEND_NAMES = {compute_backend.CUDA: 'CUDA', compute_backend.CPU: 'CPU', compute_backend.WINDOWS_ML: 'MIGraphX / OpenVINO'}
 RESTART_TITLE = '再起動して適用'
-RESTART_MESSAGE = '処理デバイスの変更を適用するため、アプリを再起動します。変換中の場合は停止します。'
+RESTART_MESSAGE = '他のタブの変更も保存してアプリを再起動します。変換中の場合は停止します。'
+SAVE_RESTART = '保存して再起動'
 CPU_RECOVERY = 'GPUで処理を開始できませんでした。CPUに変更して再起動しますか？処理が遅くなる場合があります。キャンセルすると変換せずに設定を変更できます。'
 
 
@@ -163,7 +164,7 @@ class ComputeDialog(QDialog):
         self._invalid_auto = compute_backend.invalid_auto_gpu(self.data_dir)
         self._winml_available = compute_backend.winml_available(self.root)
         self._cuda_choices = None
-        self.setWindowTitle('デバイス設定（ベータ）')
+        self.setWindowTitle('GPU・CPU 設定')
         self.setObjectName('ModelPresetDialog')
         self.setStyleSheet(ModelPresetDialog._style_sheet(self) + '''
             QComboBox[comboKind="MaterialComboBox"] { background: #F7F8FA; color: #202C3E; border: 1px solid #DFE4EC; border-radius: 13px; padding: 0 34px 0 12px; font-size: 13px; font-weight: 600; }
@@ -222,23 +223,28 @@ class ComputeDialog(QDialog):
         self.error_label = QLabel('')
         self.error_label.setTextFormat(Qt.PlainText)
         self.error_label.setWordWrap(True)
+        self.error_label.hide()
         layout.addWidget(self.error_label)
         layout.addStretch(1)
         actions = QHBoxLayout()
         actions.addStretch(1)
-        self.save_button = button('保存', 'DialogPrimary', fixed_width=92)
+        self.save_button = button('保存', 'DialogPrimary')
         self.save_button.clicked.connect(self.accept)
         actions.addWidget(self.save_button)
-        cancel = button('キャンセル', 'DialogOutlined', fixed_width=92)
+        cancel = button('キャンセル', 'DialogOutlined')
         cancel.setToolTip('この編集を破棄して閉じます。')
         cancel.clicked.connect(self.reject)
         actions.addWidget(cancel)
+        self.cache_panel.layout_changed.connect(self._fit_content, Qt.QueuedConnection)
         self.cache_panel.clearing_changed.connect(self.save_button.setDisabled)
         self.cache_panel.clearing_changed.connect(cancel.setDisabled)
         layout.addLayout(actions)
         retranslate_tree(self)
+        self._gpu_hint = self.gpu_combo.toolTip()
         self.mode_combo.currentIndexChanged.connect(self._mode_changed)
         self.gpu_combo.currentIndexChanged.connect(self._sync)
+        self.fp32_check.toggled.connect(self._sync_save_action)
+        self.dpdfnet_cuda_check.toggled.connect(self._sync_save_action)
         self._fill_gpus(self._initial.gpu, restoring=True)
         self._sync()
 
@@ -305,6 +311,8 @@ class ComputeDialog(QDialog):
             index = self.gpu_combo.count() - 1
             self.gpu_combo.model().item(index).setEnabled(False)
             self.gpu_combo.setCurrentIndex(index)
+        for index in range(self.gpu_combo.count()):
+            self.gpu_combo.setItemData(index, self.gpu_combo.itemText(index), Qt.ToolTipRole)
         self.gpu_combo.blockSignals(False)
 
     def _mode_changed(self, *args):
@@ -351,9 +359,38 @@ class ComputeDialog(QDialog):
             self.hint.setText(provider + ' · ' + tr(WINML_HINT) if provider else tr(WINML_RECOVERY))
         else:
             self.hint.setText(tr('変更は再起動後に適用されます。'))
-        # New rows and wrapped explanations may need more room after a backend switch.
+        self.cache_panel.set_device_active(backend == compute_backend.WINDOWS_ML)
+        self._sync_save_action()
+        # A translated CUDA option can take up most of the label column.
+        # Reserve the selected adapter width, but bound unusually long names.
+        gpu = self.gpu_combo.currentText() if show_gpu and self.gpu_combo.currentData() else ''
+        self.gpu_combo.setToolTip(gpu + '\n' + self._gpu_hint if gpu else self._gpu_hint)
+        self.ensurePolished()
+        self.gpu_combo.setMinimumWidth(min(350, self.gpu_combo.fontMetrics().horizontalAdvance(gpu) + 48))
+        self.setMinimumWidth(max(520, self.layout().minimumSize().width()))
+        self._fit_content()
+
+    def _fit_content(self):
+        # Fit wrapped explanations and reclaim space when CUDA or cache controls disappear.
         if self.isVisible():
-            self.resize(self.size().expandedTo(self.sizeHint()))
+            self.layout().activate()
+            hint = self.sizeHint()
+            self.resize(max(self.width(), hint.width()), hint.height())
+
+    def _show_error(self, reason):
+        self.error_label.setText(reason)
+        self.error_label.show()
+        self._fit_content()
+
+    def _needs_restart(self):
+        choice = self.value()
+        reset = self._invalid_auto and choice.mode == compute_backend.AUTO and self.gpu_combo.currentIndex() == 0
+        return choice != self._initial or reset
+
+    def _sync_save_action(self):
+        restart = self._needs_restart()
+        self.save_button.setText(SAVE_RESTART if restart else '保存')
+        self.save_button.setToolTip(RESTART_MESSAGE if restart else '保存')
 
     def value(self):
         # Auto can currently resolve to CPU while a saved GPU is disconnected.
@@ -370,17 +407,17 @@ class ComputeDialog(QDialog):
             return
         chosen = self.value()
         reset_auto = self._invalid_auto and chosen.mode == compute_backend.AUTO and chosen.gpu is None
-        if chosen == self._initial and not (reset_auto and self.gpu_combo.currentIndex() == 0):
+        if not self._needs_restart():
             super().accept()
             return
         if reset_auto and self.gpu_combo.currentIndex() != 0:
-            self.error_label.setText(tr(compute_backend.UNAVAILABLE))
+            self._show_error(tr(compute_backend.UNAVAILABLE))
             return
         if chosen.mode == compute_backend.WINDOWS_ML and (
                 not self._winml_available or chosen.gpu not in [gpu for _, gpu in self._gpu_choices()]):
-            self.error_label.setText(tr(compute_backend.UNAVAILABLE))
+            self._show_error(tr(compute_backend.UNAVAILABLE))
             return
-        confirm = AppMessageDialog(RESTART_TITLE, RESTART_MESSAGE, self, confirm=True)
+        confirm = AppMessageDialog(RESTART_TITLE, RESTART_MESSAGE, self, confirm=True, confirm_text='再起動')
         accepted = confirm.exec() == QDialog.Accepted
         confirm.deleteLater()
         if not accepted:
@@ -388,7 +425,7 @@ class ComputeDialog(QDialog):
         try:
             compute_backend.save_preference(self.data_dir, chosen)
         except OSError as exc:
-            self.error_label.setText(describe_error(exc))
+            self._show_error(describe_error(exc))
             return
         self.restart_requested = True
         super().accept()

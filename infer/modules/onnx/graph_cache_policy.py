@@ -206,7 +206,62 @@ def _verified(group, cancel=None):
     return True
 
 
+def shareable_weights(root, expected, *, cancel=None):
+    """Check every graph sharing matching weights. The staged link is hashed separately."""
+    paths = set()
+    for group in _groups(root, cancel).values():
+        if not all(g.payload[1][2] == expected for g in group):
+            continue
+        try:
+            for graph in group:
+                path, info, checksum = graph.payload[0]
+                _unchanged(path, info)
+                with path.open("rb") as stream:
+                    if not os.path.samestat(info, os.fstat(stream.fileno())) or _digest(stream, cancel) != checksum:
+                        break
+            else:
+                paths.update(g.payload[1][0] for g in group)
+        except _INVALID:
+            continue
+    return paths
+
+
+def _reserve_delete(stack, paths):
+    """Reserve Windows delete access before removing any part of a generation."""
+    if os.name != "nt":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    open_file = kernel.CreateFileW
+    open_file.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                          wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    open_file.restype = wintypes.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = [wintypes.HANDLE]
+    close.restype = wintypes.BOOL
+    for path in paths:
+        # DELETE, FILE_SHARE_READ | WRITE | DELETE, OPEN_EXISTING, OPEN_REPARSE_POINT.
+        handle = open_file(str(path), 0x10000, 7, None, 3, 0x00200000, None)
+        if handle == ctypes.c_void_p(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        stack.callback(close, handle)
+
+
 def _remove(graph, links):
+    from contextlib import ExitStack
+    try:
+        with ExitStack() as handles:
+            # The sidecar goes first. A scanner holding only the graph or marker
+            # must not leave a partially removed, unaccounted-for generation.
+            _reserve_delete(handles, (graph.marker, graph.payload[0][0]))
+            return _remove_ready(graph, links)
+    except _INVALID:
+        return 0
+
+
+def _remove_ready(graph, links):
     freed = 0
     folder = graph.folder
     bucket = folder.parent

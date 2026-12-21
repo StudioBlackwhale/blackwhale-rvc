@@ -11,7 +11,7 @@ from time import time as ttime
 import queue
 from infer.lib.hubert import extract_hubert_features, load_hubert
 import numpy as np
-import parselmouth
+from infer.lib.pitch_track import pitch_track
 import pyworld
 import scipy.signal as signal
 import torch
@@ -101,9 +101,12 @@ class RVC:
             self.index_path = index_path
 
             self.index_rate = 0
-            if index_rate != 0:
-                self.change_index_rate(index_rate)
-                printt("Index search enabled")
+
+            def enable_index():
+                if index_rate != 0:
+                    self.change_index_rate(index_rate)
+                    printt("Index search enabled")
+
             self.pth_path: str = pth_path
             self._model_file_signature = model_file_signature(pth_path)
             self.cache_pitch: torch.Tensor = torch.zeros(
@@ -125,6 +128,7 @@ class RVC:
                 self.net_g = winml_binding.synth
                 self.tgt_sr = normalize_sample_rate(self.net_g.sample_rate)
                 self.if_f0, self.version = 1, "v2"
+                enable_index()
                 self._prepare_formant_kernel(int(pow(2, formant / 12) * self.tgt_sr // 100))
                 return
 
@@ -211,6 +215,7 @@ class RVC:
                 else:
                     self.net_g = last_rvc.net_g
 
+            enable_index()
             if (last_rvc is not None and hasattr(last_rvc, "model_rmvpe")
                     and last_rvc.use_jit == self.use_jit):
                 self.model_rmvpe = last_rvc.model_rmvpe
@@ -249,7 +254,8 @@ class RVC:
         """Build new index data without mutating the model used by audio."""
         if new_index_rate != 0 and self.index_rate == 0:
             from infer.lib.index_blend import load_voice_index
-            return load_voice_index(self.index_path, read_faiss_index, realtime=True)
+            return load_voice_index(self.index_path, read_faiss_index, realtime=True,
+                                    version=getattr(self, "version", None))
         return None
 
     def apply_index_rate(self, new_index_rate, prepared):
@@ -290,14 +296,8 @@ class RVC:
             f0_min = 65
             l_pad = int(np.ceil(1.5 / f0_min * 16000))
             r_pad = l_pad + 1
-            s = parselmouth.Sound(np.pad(x, (l_pad, r_pad)), 16000).to_pitch_ac(
-                time_step=0.01,
-                voicing_threshold=0.6,
-                pitch_floor=f0_min,
-                pitch_ceiling=1100,
-            )
-            assert np.abs(s.t1 - 1.5 / f0_min) < 0.001
-            f0 = s.selected_array["frequency"]
+            t1, f0 = pitch_track(np.pad(x, (l_pad, r_pad)), 16000, 0.01, f0_min, 1100)
+            assert np.abs(t1 - 1.5 / f0_min) < 0.001
             if len(f0) < p_len:
                 f0 = np.pad(f0, (0, p_len - len(f0)))
             f0 = f0[:p_len]

@@ -1,0 +1,186 @@
+[
+  {
+    "bytes": 48078,
+    "codec": "pcm_s16le",
+    "container": "wav",
+    "decoded_pcm_sha256": "8ebd4908830d5894d6fb8b7dd6669f15245556f9fd758bb86d751ba4cba45353",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 15359,
+    "codec": "flac",
+    "container": "flac",
+    "decoded_pcm_sha256": "8ebd4908830d5894d6fb8b7dd6669f15245556f9fd758bb86d751ba4cba45353",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 72102,
+    "codec": "pcm_s24le",
+    "container": "wav",
+    "decoded_pcm_sha256": "8ebd4908830d5894d6fb8b7dd6669f15245556f9fd758bb86d751ba4cba45353",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 96092,
+    "codec": "pcm_f32le",
+    "container": "wav",
+    "decoded_pcm_sha256": "8ebd4908830d5894d6fb8b7dd6669f15245556f9fd758bb86d751ba4cba45353",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 13292,
+    "codec": "libmp3lame",
+    "container": "mp3",
+    "decoded_pcm_sha256": "05250633a43cb3166dcbb3940aeef463003c61e513b5b92cead0ed21f1f0d2dc",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 10427,
+    "codec": "aac",
+    "container": "ipod",
+    "decoded_pcm_sha256": "4d914d4d6b32bfb0ed7917194809fe20912d67c23fafcd33fdce32a12b9e9f15",
+    "sample_rate": 48000,
+    "samples": 24576
+  },
+  {
+    "bytes": 9696,
+    "codec": "aac",
+    "container": "adts",
+    "decoded_pcm_sha256": "b8167ee266d30ecb2283224f45aa4efd74b4be4b31c9a3a6a091f0e8dbde9488",
+    "sample_rate": 48000,
+    "samples": 25600
+  },
+  {
+    "bytes": 37991,
+    "codec": "alac",
+    "container": "ipod",
+    "decoded_pcm_sha256": "8ebd4908830d5894d6fb8b7dd6669f15245556f9fd758bb86d751ba4cba45353",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 8349,
+    "codec": "libopus",
+    "container": "ogg",
+    "decoded_pcm_sha256": "5647a77127fd9222c8137dc151c8b7bbc359cdb5fd7600195ffb0d5c61730c3b",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 5140,
+    "codec": "libvorbis",
+    "container": "ogg",
+    "decoded_pcm_sha256": "b337ee03c5d58f39b8112430eaf71925f5c08eb090687ddc122694b50c2f6561",
+    "sample_rate": 48000,
+    "samples": 23872
+  },
+  {
+    "bytes": 48054,
+    "codec": "pcm_s16be",
+    "container": "aiff",
+    "decoded_pcm_sha256": "8ebd4908830d5894d6fb8b7dd6669f15245556f9fd758bb86d751ba4cba45353",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 72054,
+    "codec": "pcm_s24be",
+    "container": "aiff",
+    "decoded_pcm_sha256": "8ebd4908830d5894d6fb8b7dd6669f15245556f9fd758bb86d751ba4cba45353",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 48129,
+    "codec": "pcm_s16le",
+    "container": "caf",
+    "decoded_pcm_sha256": "8ebd4908830d5894d6fb8b7dd6669f15245556f9fd758bb86d751ba4cba45353",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 48032,
+    "codec": "pcm_s16be",
+    "container": "au",
+    "decoded_pcm_sha256": "8ebd4908830d5894d6fb8b7dd6669f15245556f9fd758bb86d751ba4cba45353",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 48104,
+    "codec": "pcm_s16le",
+    "container": "w64",
+    "decoded_pcm_sha256": "8ebd4908830d5894d6fb8b7dd6669f15245556f9fd758bb86d751ba4cba45353",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 10142,
+    "codec": "wmav2",
+    "container": "asf",
+    "decoded_pcm_sha256": "1f15efc10862c6ec9d673bce3a69a43a9ba0aba6f64e6562e731869eca347273",
+    "sample_rate": 48000,
+    "samples": 22528
+  },
+  {
+    "bytes": 12288,
+    "codec": "ac3",
+    "container": "ac3",
+    "decoded_pcm_sha256": "bac892c217f5e24a16b13cdfeae605eb55c2fb0218a695d3a778c1976a265f71",
+    "sample_rate": 48000,
+    "samples": 24576
+  },
+  {
+    "bytes": 12288,
+    "codec": "eac3",
+    "container": "eac3",
+    "decoded_pcm_sha256": "07e595a318443444283d9fdb115e340c47776b7ea38966a84faa6d37cc2fbd5a",
+    "sample_rate": 48000,
+    "samples": 24576
+  },
+  {
+    "bytes": 12096,
+    "codec": "mp2",
+    "container": "mp2",
+    "decoded_pcm_sha256": "63225cf0af69e72fe71c54886db3c2a6472980a0cbca2dc3969335cb638cb8b2",
+    "sample_rate": 48000,
+    "samples": 24192
+  },
+  {
+    "bytes": 7604,
+    "codec": "wavpack",
+    "container": "wv",
+    "decoded_pcm_sha256": "04d789ef32ed177a40743e0c3c4a5cc7499dadb3e4dec78bebea7b8b5fab8062",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 11086,
+    "codec": "tta",
+    "container": "tta",
+    "decoded_pcm_sha256": "8ebd4908830d5894d6fb8b7dd6669f15245556f9fd758bb86d751ba4cba45353",
+    "sample_rate": 48000,
+    "samples": 24000
+  },
+  {
+    "bytes": 1632,
+    "codec": "libspeex",
+    "container": "ogg",
+    "decoded_pcm_sha256": "fc8f823cceaf8556d22d79e13d5e34f1abca1d4dd7f3a3180179d43b7da2c653",
+    "sample_rate": 32000,
+    "samples": 16000
+  },
+  {
+    "bytes": 838,
+    "codec": "libopencore_amrnb",
+    "container": "amr",
+    "decoded_pcm_sha256": "5267b9ccda8a1db27b66d85d64b6a1a7037b844c009c37432cbba2cae9a2290b",
+    "sample_rate": 8000,
+    "samples": 4160
+  }
+]

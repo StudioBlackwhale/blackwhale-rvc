@@ -1,11 +1,53 @@
 """Drag reordering for existing preset cards, with insertion feedback and scrolling."""
-from PySide6.QtCore import Qt, QMimeData, QTimer, Signal
+from PySide6.QtCore import Qt, QMimeData, QTimer, Signal, QPointF, QRectF
 from PySide6.QtGui import QColor, QCursor, QDrag, QPainter, QPen
-from PySide6.QtWidgets import QApplication, QWidget, QScrollArea
+from PySide6.QtWidgets import QAbstractButton, QApplication, QWidget, QGridLayout, QScrollArea
+from ui_i18n import tr
 from widgets import PresetCard
 from design_tokens import PRIMARY
 
 MIME = "application/x-newrvc-model"
+
+
+class ModelMenuButton(QAbstractButton):
+    """One visible menu affordance. Keyboard users can still use the card itself."""
+    def __init__(self, card):
+        super().__init__(card)
+        self.setObjectName("ModelMenuButton")
+        self.setFixedSize(24, 24)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setProperty("i18n_accessibleName", "モデルのメニュー")
+        self.setProperty("i18n_toolTip", "モデルのメニュー")
+        self.setAccessibleName(tr("モデルのメニュー"))
+        self.setToolTip(tr("モデルのメニュー"))
+        self.move(card.width() - self.width() - 1, card.AVATAR_Y + card.AVATAR_SIZE - self.height())
+        self.clicked.connect(self._show_menu)
+
+    def _show_menu(self):
+        self.parentWidget().customContextMenuRequested.emit(self.geometry().bottomLeft())
+
+    def paintEvent(self, event):
+        from theme_manager import current
+        colors = current()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        fill = "PRIMARY" if self.isDown() else "BUTTON_HOVER" if self.underMouse() else "CARD"
+        painter.setBrush(QColor(colors[fill]))
+        painter.setPen(QPen(QColor(colors["PRIMARY"] if self.underMouse() else colors["BORDER_2"]), 1))
+        painter.drawEllipse(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(colors["WHITE" if self.isDown() else "TEXT"]))
+        for x in (7, 12, 17):
+            painter.drawEllipse(QPointF(x, 12), 1.5, 1.5)
+
+    def enterEvent(self, event):
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.update()
+        super().leaveEvent(event)
 
 
 class DragPresetCard(PresetCard):
@@ -13,11 +55,65 @@ class DragPresetCard(PresetCard):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.setAccessibleName(self.name_label.toolTip())
         self._press_position = None
         self._drop_target = None
         self.dragging = False
         for child in self.findChildren(QWidget):
             child.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.menu_button = ModelMenuButton(self)
+        self.menu_button.setVisible(self.avatar_widget.selected)
+
+    def set_selected(self, selected):
+        super().set_selected(selected)
+        self.menu_button.setVisible(selected)
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        parent = self.parentWidget()
+        while parent is not None and not isinstance(parent, QScrollArea):
+            parent = parent.parentWidget()
+        if parent is not None:
+            parent.ensureWidgetVisible(self, 0, 0)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.hasFocus():
+            from theme_manager import current
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setPen(QPen(QColor(current()['PRIMARY']), 2))
+            painter.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 8, 8)
+
+    def keyPressEvent(self, event):
+        key, modifiers = event.key(), event.modifiers() & ~Qt.KeypadModifier
+        if ((key == Qt.Key_Menu and modifiers == Qt.NoModifier)
+                or (key == Qt.Key_F10 and modifiers == Qt.ShiftModifier)):
+            event.accept()
+            if not event.isAutoRepeat():
+                self.customContextMenuRequested.emit(self.rect().center())
+            return
+        if modifiers == Qt.NoModifier and key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            event.accept()
+            if not event.isAutoRepeat():
+                self.clicked.emit(self.preset_id)
+            return
+        # Moving focus must not load the model. Use the live grid after a resize.
+        directions = {Qt.Key_Left: (0, -1), Qt.Key_Right: (0, 1),
+                      Qt.Key_Up: (-1, 0), Qt.Key_Down: (1, 0)}
+        if modifiers == Qt.NoModifier and key in directions and self.parentWidget():
+            grid = self.parentWidget().layout()
+            if isinstance(grid, QGridLayout) and grid.indexOf(self) >= 0:
+                row, col, _, _ = grid.getItemPosition(grid.indexOf(self))
+                dr, dc = directions[key]
+                item = grid.itemAtPosition(row + dr, col + dc)
+                target = item.widget() if item else None
+                if isinstance(target, DragPresetCard) and target.isEnabled() and target.isVisible():
+                    target.setFocus(Qt.TabFocusReason)
+                event.accept()
+                return
+        super().keyPressEvent(event)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:

@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rvc_ui_layout_prototype"))
 sys.path.insert(0, str(ROOT))
 
+import shiboken6
+from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication
 import main_window
 from model_settings import SETTINGS_VERSION, encode_settings, restore_settings, snapshot
@@ -108,8 +110,15 @@ class ModelSettingsUiTests(unittest.TestCase):
 
     def destroy_windows(self):
         for window in self.windows:
+            if not shiboken6.isValid(window):
+                continue
             self.app.removeEventFilter(window)
+            # Preflight and conversion threads must stop before Qt destroys their owner.
+            if not getattr(window, "_file_shutting_down", False):
+                window.shutdown_file_conversion()
             window.deleteLater()
+        # Tests run without app.exec(). Flush deferred windows and detached cards.
+        self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
     def general_row(self, window=None):
         # The gate lives with input devices now; locate pitch by identity, not position.

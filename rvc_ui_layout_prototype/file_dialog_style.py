@@ -9,7 +9,7 @@ import math
 from PySide6.QtCore import QDir, QEvent, QObject, QPointF, QRect, QRectF, QSize, QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QIcon, QIconEngine, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialogButtonBox, QFileDialog, QFileSystemModel, QGridLayout,
-                               QHBoxLayout, QLineEdit, QListView, QStyledItemDelegate,
+                               QHBoxLayout, QLabel, QLineEdit, QListView, QStyledItemDelegate,
                                QSizePolicy, QSplitter, QStackedWidget, QStyle, QStyleOptionComboBox, QToolButton)
 
 from ui_i18n import tr
@@ -177,6 +177,7 @@ class FileDialogStyle(QObject):
         self.field_combos = []
         self.location_combo = None
         self.location_edit = None
+        self.location_error = None
         self.select_location_on_click = False
         for name in ('lookInCombo', 'fileTypeCombo'):
             combo = dialog.findChild(QComboBox, name)
@@ -187,6 +188,15 @@ class FileDialogStyle(QObject):
                     # text mid-paste in its own editor. Keep the draft independent.
                     self.location_edit = LocationEdit(combo)
                     self.location_edit.setObjectName('locationEdit')
+                    self.location_edit.setProperty('i18n_accessibleName', '場所：')
+                    grid = dialog.layout()
+                    if isinstance(grid, QGridLayout):
+                        self.location_error = QLabel(dialog)
+                        self.location_error.setObjectName('locationError')
+                        self.location_error.setWordWrap(True)
+                        self.location_error.hide()
+                        grid.addWidget(self.location_error, grid.rowCount(), 0, 1, grid.columnCount())
+                    self.location_edit.textChanged.connect(self.clear_location_error)
                     combo.setFocusProxy(self.location_edit)
                     self.location_edit.installEventFilter(self)
                     self.position_location()
@@ -304,11 +314,27 @@ class FileDialogStyle(QObject):
         self.location_edit.selectAll()
         self.select_location_on_click = True
 
+    def clear_location_error(self):
+        self.location_edit.setAccessibleDescription('')
+        self.location_edit.setToolTip('')
+        if self.location_error is not None:
+            self.location_error.hide()
+
+    def show_location_error(self):
+        message = tr('この場所を開けません。パスを確認してください。')
+        self.location_edit.setAccessibleDescription(message)
+        self.location_edit.setToolTip(message)
+        if self.location_error is not None:
+            self.location_error.setText(message)
+            self.location_error.show()
+        self.location_edit.selectAll()
+
     def navigate_to_location(self):
         text = self.location_edit.text().strip()
         if len(text) >= 2 and text.startswith('"') and text.endswith('"'):
             text = text[1:-1]
         if not text:
+            self.show_location_error()
             return
         base = self.dialog.directory().absolutePath()
         path = os.path.normpath(os.path.join(base, os.path.expanduser(os.path.expandvars(text))))
@@ -318,7 +344,7 @@ class FileDialogStyle(QObject):
             folder, name = os.path.split(path)
             if (self.dialog.fileMode() == QFileDialog.Directory or not os.path.isdir(folder)
                     or (not os.path.isfile(path) and self.dialog.acceptMode() != QFileDialog.AcceptSave)):
-                self.location_edit.selectAll()
+                self.show_location_error()
                 return
             self.dialog.setDirectory(folder)
             self.dialog.selectFile(name)
@@ -326,6 +352,7 @@ class FileDialogStyle(QObject):
             if filename is not None:
                 filename.setFocus()
                 filename.selectAll()
+        self.clear_location_error()
         self.show_location(self.dialog.directory().absolutePath())
 
     def eventFilter(self, watched, event):
@@ -369,6 +396,10 @@ class FileDialogStyle(QObject):
             # Some qtbase catalogs omit the field labels or their mnemonics.
             # Use stable, accelerator-free sources even after a language change.
             self.dialog.setLabelText(QFileDialog.LookIn, tr('場所：'))
+            if self.location_edit is not None:
+                self.location_edit.setAccessibleName(tr('場所：'))
+                if self.location_error is not None and not self.location_error.isHidden():
+                    self.show_location_error()
             name = 'フォルダー：' if self.dialog.fileMode() == QFileDialog.Directory else 'ファイル名：'
             self.dialog.setLabelText(QFileDialog.FileName, tr(name))
             self.dialog.setLabelText(QFileDialog.FileType, tr('ファイルの種類：'))

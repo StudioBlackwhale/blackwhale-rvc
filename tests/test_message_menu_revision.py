@@ -58,7 +58,7 @@ class MessageMenuTests(unittest.TestCase):
         for language in SUPPORTED_LANGUAGES:
             set_language(language)
             for long in (False, True):
-                source = PASSTHROUGH if not long else (PASSTHROUGH + '\n') * 6 + 'S:/' + 'recording_' * 18
+                source = PASSTHROUGH if not long else (PASSTHROUGH + '\n') * 6 + 'D:/' + 'recording_' * 18
                 dialog = AppMessageDialog('パススルー', source, self.w, confirm=True)
                 self.addCleanup(dialog.deleteLater)
                 dialog.show()

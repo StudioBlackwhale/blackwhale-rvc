@@ -71,7 +71,7 @@ class BundledTextModeTests(unittest.TestCase):
         self.assertTrue(Path(output).name.startswith('Chatterbox Multilingual_'))
 
     def test_chatterbox_languages_are_native_and_pass_unchanged_to_worker(self):
-        from text_mode import CHATTERBOX_LANGUAGE_TIP
+        from text_mode import CHATTERBOX_AUTO, CHATTERBOX_LANGUAGE_TIP
         from tts_runner import speech_segments
         panel = self.open_panel()
         combo = panel.controls['language'][1]
@@ -99,7 +99,11 @@ class BundledTextModeTests(unittest.TestCase):
         for locale in SUPPORTED_LANGUAGES:
             set_language(locale)
             retranslate_tree(self.window)
-            self.assertEqual(combo.itemText(0), tr('自動検出'))
+            self.assertEqual(combo.itemText(0), tr(CHATTERBOX_AUTO))
+            self.assertNotEqual(combo.itemText(0), tr('自動検出'))
+            self.assertGreaterEqual(combo.width() - 36, combo.fontMetrics().horizontalAdvance(combo.itemText(0)))
+            self.assertNotEqual(panel.edit_advanced.toolTip(), panel.edit_advanced.text())
+            self.assertIn('RVC', panel.controls['voice'][1].toolTip())
             self.assertEqual(combo.toolTip(), tr(CHATTERBOX_LANGUAGE_TIP))
             self.assertEqual([combo.itemText(i) for i in range(1, combo.count())], labels)
             self.assertEqual(panel.request()['language'], 'es')

@@ -1,11 +1,12 @@
 Blackwhale RVCv2 Client 4.0
 © 2026 Studio Blackwhale
 
-Studio Blackwhale이 작성하고 권리를 보유한 프로그램 코드에는 MIT 라이선스가 적용됩니다.
+별도 조건을 표시한 파일을 제외하고 Studio Blackwhale이 작성한 프로그램 코드에는 MIT 라이선스가 적용됩니다.
 저작권과 허가 고지를 유지하면 코드를 자유롭게 사용·수정·재배포·판매할 수 있습니다.
 로고·캐릭터·일러스트·음성 모델과 외부 구성요소에는 각각 별도의 조건이 적용됩니다.
 
-Studio Blackwhale licenses its original code under the MIT License below.
+Studio Blackwhale licenses its original code under the MIT License below
+except for separately marked files, including the standalone GPL Pitch CLI.
 This grant excludes branding, artwork and model files. Upstream code, fonts,
 libraries, runtimes and drivers retain their own licenses and notices.
 
@@ -44,7 +45,7 @@ X: @StudioKokugei
 이 안내는 Blackwhale RVCv2 Client의 코드와 함께 제공되는 자료의 이용 조건을 구분한다. 아래 내용은 MIT 라이선스로 허용한 권리에 추가 조건을 부과하지 않는다.
 
 제2조 프로그램 코드
-Studio Blackwhale이 권리를 보유한 클라이언트, UI, 설치·삭제 프로그램, 도구 및 테스트의 코드는 위 MIT 라이선스를 따른다. 상업적 이용과 수정본의 배포를 허용한다. 코드의 사본 또는 상당 부분을 제공할 때는 위 저작권 고지와 허가 고지를 포함해야 한다.
+Studio Blackwhale이 권리를 보유한 클라이언트, UI, 설치·삭제 프로그램, 도구 및 테스트의 코드는 위 MIT 라이선스를 따른다. 별도 GPL 조건을 명시한 독립 도구인 infer/lib/pitch_cli.py에는 해당 파일의 조건이 적용된다. 상업적 이용과 수정본의 배포를 허용한다. 코드의 사본 또는 상당 부분을 제공할 때는 위 저작권 고지와 허가 고지를 포함해야 한다.
 
 제3조 음성 모델과 변환 결과물
 음성 모델과 입력 자료는 각 권리자가 허용한 범위에서 사용할 수 있다. 코드의 라이선스는 모델과 입력 자료에 대한 권한을 부여하지 않는다.
@@ -1151,12 +1152,12 @@ the HTML Library software distribution is included in the file
 docs/license.html_lib.
 
 PySide6 / Qt
-https://code.qt.io/cgit/pyside/pyside-setup.git/tree/sources/pyside6/PySide6/QtCore.pyi?h=6.10.3
+https://code.qt.io/cgit/pyside/pyside-setup.git/tree/sources/pyside6/PySide6/QtCore.pyi?h=6.12.1
 
 Copyright (C) 2022 The Qt Company Ltd.
 SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
 
-PySimpleGUI 4.60.4
+PySimpleGUI 4.60.4 (earlier releases only)
 https://github.com/PySimpleGUI/PySimpleGUI
 
 Copyright 2018, 2019, 2020, 2021, 2022 PySimpleGUI(tm)
@@ -1176,9 +1177,9 @@ In addition to the normal publishing requirements of LGPL3+, these also apply:
    If you've obtained this software in any other way, then those listed here, then SUPPORT WILL NOT BE PROVIDED.
 3. If you use PySimpleGUI in your project/product, a notice of its use needs to be displayed in your readme file as per the license agreement
 
-FFmpeg / PySimpleGUI / PySide6·Qt — GNU Lesser General Public License v3.0
+FFmpeg 8.0.1 (LGPL v3 or later) / PySide6 and Qt 6.12.1 (LGPL v3) / earlier PySimpleGUI releases
 https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/COPYING.LGPLv3
-https://raw.githubusercontent.com/pyside/pyside-setup/6.10.3/LICENSES/LGPL-3.0-only.txt
+https://raw.githubusercontent.com/pyside/pyside-setup/6.12.1/LICENSES/LGPL-3.0-only.txt
 
 GNU LESSER GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
@@ -1347,7 +1348,7 @@ permanent authorization for you to choose that version for the
 Library.
 
 GNU General Public License v3.0
-https://raw.githubusercontent.com/pyside/pyside-setup/6.10.3/LICENSES/GPL-3.0-only.txt
+https://raw.githubusercontent.com/pyside/pyside-setup/6.12.1/LICENSES/GPL-3.0-only.txt
 
 GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
@@ -2308,7 +2309,202 @@ Original software licenses are retained with the packages in runtime/Lib/site-pa
 Speech synthesis includes the upstream Perth watermark.
 
 The Chatterbox Chinese tokenizer reads Cangjie and spacy_ontonotes from local files.
-Japanese readings use SudachiPy and SudachiDict Core, distributed with the optional speech runtime.
+Japanese readings use SudachiPy and SudachiDict Core in the speech runtime.
 See licenses/chatterbox/sudachipy for LICENSE and RUST-NOTICES.txt.
 See licenses/chatterbox/sudachidict-core for LICENSE-2.0.txt and LEGAL.
 See licenses/chatterbox for third-party notices, provenance and the offline changes.
+
+=====================================================
+
+추가 구성요소와 원문 위치 / Additional notices
+
+아래 경로는 설치 폴더를 기준으로 합니다. 각 고지는 해당 구성요소가 포함된 경우에 적용됩니다.
+Paths are relative to the installation directory. Each notice applies to the component it covers when supplied.
+
+Windows 설치 프로그램 / Windows setup
+Inno Setup 6.7.3
+https://jrsoftware.org/isinfo.php
+Blackwhale RVC supplies modified Simplified and Traditional Chinese translations
+of Inno Setup messages in packaging/zh_CN.isl and packaging/zh_TW.isl.
+licenses/source/Inno-Setup-6.7.3-LICENSE.TXT
+
+추론 라이브러리 / Inference libraries
+ONNX Runtime 1.32.0 — Eigen source and patches
+licenses/vendor/ONNXRuntime-Eigen-source.txt
+Intel OpenVINO 2026.5.1 and oneTBB 2021.13.1 — runtime and third-party notices
+licenses/vendor/Intel-component-guide.txt
+
+다음 NVIDIA 조건은 NVIDIA 런타임이 포함된 구성에만 적용됩니다.
+The following NVIDIA terms apply only to builds containing NVIDIA runtime binaries.
+NVIDIA CUDA Toolkit 13.2 Update 2 및 cuDNN 9.26.0 런타임은 NVIDIA GPU가 있는 시스템에서 이 앱의 일부로만 사용할 수 있습니다.
+These NVIDIA runtime components are for use as part of this application on systems with NVIDIA GPUs.
+licenses/nvidia/NOTICE.txt
+licenses/nvidia/components.json
+
+RVC pretrained models © lj1995_huggingface
+RMVPE model weights and format conversions — licenses/models/RMVPE.txt
+ContentVec legacy 500 — licenses/models/ContentVec.txt
+The ContentVec inference model was converted directly from the authors' checkpoint.
+
+오디오와 피치 추출 / Audio and pitch extraction
+PortAudio 19.7.0 with ASIO® SDK 2.3.5 — GNU GPL version 3
+This Windows DLL is provided without warranty. Source and build instructions
+are in portaudio/ in Blackwhale-RVC-4.0-Audio-sources.zip.
+licenses/audio/PortAudio-ASIO-GPL.txt
+licenses/ffmpeg/COPYING.GPLv3
+licenses/audio/PortAudio-LICENSE.txt
+licenses/audio/PortAudio-ASIO-header.txt
+ASIO is a registered trademark of Steinberg Media Technologies GmbH.
+CREPE — Jong Wook Kim, 2018 (models converted by torchcrepe)
+https://github.com/marl/crepe
+licenses/CREPE-LICENSE.txt
+WORLD
+licenses/WORLD-LICENSE.txt
+Pitch CLI (infer/lib/pitch_cli.py) — Studio Blackwhale, 2026, GPL version 3 or later
+The separate command accepts WAV audio and writes a time-frequency track.
+See licenses/audio-sources/parselmouth/README.txt for source and usage.
+Praat-Parselmouth (PM pitch extraction) — GNU GPL version 3 or later
+runtime/Lib/site-packages/praat_parselmouth-0.4.7.dist-info/licenses/LICENSE
+Audio libraries and supporting runtime components — source information and notices
+licenses/audio-sources/README.txt
+
+FAISS CPU 1.16.1 / OpenBLAS 0.3.30 (Windows x64 LP64)
+Studio Blackwhale relinked OpenBLAS and adapted the FAISS loader on 2026-12-22.
+The OpenBLAS DLL uses separate libgfortran and libquadmath DLLs from MSYS2 GCC 16.2.0-7.
+The GCC Runtime Library Exception applies only where explicitly granted.
+GNU libquadmath is covered by the GNU Lesser General Public License.
+You may replace compatible shared libraries and debug your modifications.
+See licenses/audio-sources/numerics/README.txt and licenses/audio-sources/numerics/gcc16/.
+
+SoundFile 0.14.0 and libsndfile 1.2.2
+See licenses/audio-sources/sndfile/README.txt for the modified Windows build,
+its separate library terms and the corresponding build inputs.
+
+런타임 / Runtime
+Qt 6.12.1, PySide6 Essentials and Shiboken6
+This application uses the shared Qt libraries under LGPL v3.
+See licenses/qt/README.txt, SOURCES.json, THIRD-PARTY-NOTICES.txt and mesa/ in licenses/qt/.
+Qt 및 FFmpeg의 호환되는 공유 라이브러리를 교체하고 수정 사항을 디버깅할 수 있습니다.
+You may replace these libraries with compatible modified versions and reverse engineer
+the application to debug your modifications to the libraries.
+
+FFmpeg 8.0.1 and PyAV 17.0.1+blackwhale.lgpl1
+This software uses libraries from the FFmpeg project under the LGPL v3 or later.
+The Windows build uses shared libraries. The SVT-AV1 wrapper was adjusted for 4.3.1.
+The PyAV bindings retain their BSD-3-Clause terms. See licenses/ffmpeg/README.txt.
+This product uses the LAME MP3 encoder (https://lame.sourceforge.io/).
+mpg123 — Copyright (c) 1995-2020 by Michael Hipp and others, free software
+under the terms of the LGPL v2.1. See licenses/ffmpeg-deps/README.txt.
+
+The CPython distribution includes notices for its bundled components in runtime/LICENSE.txt.
+ffmpeg-python is an Apache-2.0 Python wrapper. Its license is in
+runtime/Lib/site-packages/ffmpeg_python-0.2.0.dist-info/LICENSE
+tokenizers 0.22.2 — Apache License 2.0, reproduced above
+https://github.com/huggingface/tokenizers/tree/v0.22.2
+certifi and tqdm — source files are installed under runtime/Lib/site-packages/certifi and
+runtime/Lib/site-packages/tqdm. Files covered by the Mozilla Public License 2.0
+remain available under that license. See the respective notices for other terms.
+https://www.mozilla.org/en-US/MPL/2.0/
+runtime/Lib/site-packages/certifi-2026.11.20.dist-info/licenses/LICENSE
+runtime/Lib/site-packages/tqdm-4.70.1.dist-info/licenses/LICENCE
+
+음성 합성 / Speech synthesis
+Chatterbox and S3Tokenizer — source credits and third-party notices
+licenses/tts/README.txt
+spaCy zh_core_web_sm tokenizer model — features.msgpack and weights.npz
+licenses/tts/spacy/LICENSE
+licenses/tts/spacy/LICENSES_SOURCES
+
+소스 코드 고지 / Source code credits
+
+fairseq — portions of infer/lib/jit/get_hubert.py
+https://github.com/facebookresearch/fairseq/tree/v0.12.2
+
+MIT License
+
+Copyright (c) Facebook, Inc. and its affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+nflows — portions of infer/lib/infer_pack/transforms.py
+https://github.com/bayesiains/nflows
+
+MIT License
+
+Copyright (c) 2020 Conor Durkan, Artur Bekasov, Iain Murray, George Papamakarios
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Microsoft Distributable Code
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+These conditions apply solely to the Microsoft components. The client
+and its other libraries retain their respective licenses. For the
+embedded Python build, the additional Windows conditions in
+runtime/LICENSE.txt also apply.
+
+Use Microsoft components only as part of this application on supported
+Microsoft platforms. Preserve all Microsoft copyright, trademark and
+patent notices. Do not imply Microsoft authorship or endorsement or use
+Microsoft trademarks in application names. Do not include these files
+in malicious, deceptive or unlawful software. No rights to Microsoft
+source code, standalone redistribution or relicensing are granted here.
+
+Distribute these unmodified components only as part of the application
+with its substantial independent functionality and under applicable
+Microsoft distribution rights. Require distributors and external end
+users to accept terms protecting these components at least as much as
+the applicable Microsoft terms. Anyone distributing under an independent
+Visual Studio license must also meet the applicable distribution,
+indemnification and defense obligations in that license. Do not include
+pre-release components or impose source-disclosure or modification
+requirements on Microsoft code. This clause does not limit rights
+granted by other applicable licenses for their respective components,
+including permitted library substitution and debugging.
+
+See licenses/audio-sources/windows/WINDOWS-NOTICES.txt and
+https://visualstudio.microsoft.com/license-terms/vs2026-ga-community/
+
+소스 코드와 빌드 자료 / Corresponding source and build materials
+설치 파일과 같은 릴리스에서 버전에 맞는 소스 묶음을 무료로 받을 수 있습니다.
+Use the source attachments from the same release as this installer.
+https://github.com/StudioBlackwhale/blackwhale-rvc/releases
+Blackwhale-RVC-4.0-App-sources.zip
+Blackwhale-RVC-4.0-FFmpeg-sources.zip
+Blackwhale-RVC-4.0-Qt-sources.zip
+Blackwhale-RVC-4.0-SoundFile-sources.zip
+Blackwhale-RVC-4.0-Audio-sources.zip
+Blackwhale-RVC-4.0-FAISS-sources.zip
+Blackwhale-RVC-4.0-SHA256SUMS.txt

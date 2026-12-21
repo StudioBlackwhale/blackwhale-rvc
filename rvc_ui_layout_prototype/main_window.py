@@ -106,7 +106,7 @@ from model_settings import (encode_settings, restore_settings, snapshot, factory
 from rvc_ui_layout_prototype.realtime_timing import (
     FADE_KEY, LOOKAHEAD_KEY, legacy_config_parameters, timing_seconds,
 )
-from monitor_output import MONITOR_DB_RANGE, monitor_db_to_volume, monitor_volume_to_db
+from rvc_ui_layout_prototype.monitor_output import MONITOR_DB_RANGE, monitor_db_to_volume, monitor_volume_to_db
 from button_feedback import SaveFeedbackButton, button_feedback_style
 from program_actions import ProgramActions
 from mini_mode import MiniModeActions
@@ -122,6 +122,7 @@ from fade_modes import MODE_KEY, read_fade_modes
 from fade_controls import FadeControls
 from sample_models import is_sample, load_samples, sync_presets
 from ui_i18n import (LocalLabel as QLabel, LocalButton, tr, set_language, retranslate_tree, font_family,
+                     backend_message_source,
                      SUPPORTED_LANGUAGES, LANGUAGE_NAMES, configure_language_combo,
                      with_parameter_aliases, set_tooltips_enabled, ALGORITHM_TOOLTIP)
 from error_text import describe_error
@@ -215,8 +216,14 @@ def _write_json_unchecked(path: Path, value) -> None:
     try:
         # Flush to disk before replacing: a crash or power loss right after
         # os.replace must never leave an empty or truncated settings file.
+        raw = (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        if isinstance(value, dict) and value.get("format") == "blackwhale-client-backup":
+            # A pre-restore snapshot must remain readable by the restore path.
+            from backup_history import LIMIT
+            if len(raw) > LIMIT:
+                raise ValueError("バックアップが大きすぎます。")
         with temporary.open("xb") as stream:
-            stream.write((json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+            stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
@@ -232,7 +239,7 @@ def _load_json_with_migration(path: Path, legacy_path: Path, default):
     if source is None:
         return default
     try:
-        value = json.loads(source.read_text(encoding="utf-8"))
+        value = json.loads(source.read_text(encoding="utf-8-sig"))
         if not isinstance(value, type(default)):
             raise ValueError("Unexpected settings format")
         if isinstance(default, list) and any(not isinstance(item, dict) for item in value):
@@ -459,8 +466,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         if not legacy_path.exists():
             return {}
         try:
-            data = json.loads(legacy_path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
+            data = json.loads(legacy_path.read_text(encoding="utf-8-sig"))
+        except (ValueError, OSError):
             return {}
         if not isinstance(data, dict):
             return {}
@@ -932,7 +939,9 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             QPushButton#SegmentButton:checked, QPushButton[buttonKind="SegmentButton"]:checked {{ background: {PURPLE_DARK}; color: {PURPLE_TEXT}; }}
             {route_toggle_style()}
             QPushButton[routeToggle="true"] {{ font-size: 14px; }}
-            QPushButton:disabled {{ background: {PURPLE_DARK}; border: 1px solid {BORDER}; color: {TEXT_MUTED}; }}
+            QPushButton:disabled, QPushButton#Primary:disabled, QPushButton[buttonKind="Primary"]:disabled {{
+                background: {PURPLE_DARK}; border: 1px solid {BORDER}; color: {TEXT_MUTED};
+            }}
             QPushButton[buttonKind="Purple"]:disabled {{ background: {PURPLE_DARK}; border: 1px solid {BORDER}; color: {TEXT_MUTED}; }}
             QPushButton[buttonKind="Danger"]:disabled {{ background: #F8EFEC; border: 1px solid #F2DDD7; color: #C99A8F; }}
             QPushButton#Outlined:disabled {{ background: {PURPLE_DARK}; border: 1px solid {BORDER}; color: {TEXT_MUTED}; }}
@@ -956,10 +965,10 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             QFrame#preset_column QPushButton#import_model_button {{ background: {PRIMARY}; border: 1px solid {PRIMARY}; color: {WHITE}; }}
             QFrame#preset_column QPushButton#import_model_button:hover:enabled {{ background: {PRIMARY_LIGHT}; border-color: {PRIMARY_LIGHT}; }}
             QFrame#preset_column QPushButton#import_model_button:pressed:enabled {{ background: {PRIMARY_PRESSED}; border-color: {PRIMARY_PRESSED}; }}
-            QFrame#preset_column QPushButton#passthrough_button {{ background: {PRIMARY}; border: 1px solid {PRIMARY}; color: {WHITE}; }}
-            QFrame#preset_column QPushButton#passthrough_button:hover:enabled {{ background: {PRIMARY_LIGHT}; border-color: {PRIMARY_LIGHT}; }}
-            QFrame#preset_column QPushButton#passthrough_button:pressed:enabled {{ background: {PRIMARY_PRESSED}; border-color: {PRIMARY_PRESSED}; }}
-            QFrame#preset_column QPushButton#passthrough_button:checked {{ background: {DANGER}; border-color: {DANGER}; color: {WHITE}; }}
+            QFrame#preset_column QPushButton#passthrough_button {{ background: {WHITE}; border: 1px solid {BORDER_2}; color: {TEXT_SECONDARY}; }}
+            QFrame#preset_column QPushButton#passthrough_button:hover:enabled {{ background: {FIELD}; border-color: {PRIMARY}; }}
+            QFrame#preset_column QPushButton#passthrough_button:pressed:enabled {{ background: {BORDER}; border-color: {PRIMARY}; }}
+            QFrame#preset_column QPushButton#passthrough_button:checked {{ background: {DANGER}; border-color: {DANGER}; color: #F9FAFC; }}
             QFrame#preset_column QPushButton#passthrough_button:checked:hover:enabled {{ background: {DANGER}; border-color: {PRIMARY}; }}
             QFrame#preset_column QPushButton#edit_preset_button {{ background: rgba(255,255,255,.92); border: 1px solid {BORDER}; color: {TEXT_SECONDARY}; }}
             QFrame#preset_column QPushButton#delete_preset_button {{ background: #FCE7E2; border: 1px solid #FAD0C7; color: #B84A3A; }}
@@ -1173,7 +1182,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         title_box.addWidget(model_select_title, 0, Qt.AlignLeft | Qt.AlignVCenter)
         header.addLayout(title_box, 1)
         self.passthrough_button = ConfirmToggleButton("パススルー", confirm=self._confirm_passthrough)
-        self.passthrough_button.setProperty("buttonKind", "Primary")
+        self.passthrough_button.setProperty("buttonKind", "Outlined")
         self.passthrough_button.setCursor(Qt.PointingHandCursor)
         self.passthrough_button.setFixedHeight(32)
         self.passthrough_button.setObjectName("passthrough_button")
@@ -1300,12 +1309,11 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             self._update_footer_route()
 
     def _preset_in_use(self, preset_id):
-        """The selected model while audio is converting or starting.
-
-        Removing it would leave the engine running the removed model while the
-        UI shows no model, and every later setting change would raise a
-        "no model selected" error.
-        """
+        """Protect the model in use, even when the user browses another preset."""
+        if self._file_mode_active() and self.file_conversion.is_running:
+            # Text jobs lock the editor. A file batch keeps its initial model.
+            active = getattr(self, "_file_job_preset_id", None) or self.selected_preset_id
+            return preset_id == active
         controller = getattr(self, "backend_controller", None)
         return bool(controller is not None and preset_id == self.selected_preset_id
                     and (controller.is_running or controller.is_starting))
@@ -1319,7 +1327,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
                      "設定の「モデル」でいつでも再表示できます。サンプルモデルのホットキーは解除されます。"
                      ).format(name=preset.get("name", ""))
         dialog = AppMessageDialog("サンプルモデルの非表示", message, self, confirm=True)
-        dialog.setFixedSize(480, 290)
+        dialog.setFixedWidth(480)
         if not dialog.exec():
             return
         try:
@@ -1336,9 +1344,12 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         if self._preset_in_use(preset["id"]):
             self._refuse_delete_in_use()
             return
-        message = tr("「{name}」の登録を削除しますか？\nモデル設定とホットキーも削除されます。モデルファイル自体は削除しません。").format(name=preset.get("name", ""))
-        dialog = AppMessageDialog("モデル登録の削除", message, self, confirm=True)
-        dialog.setFixedSize(480, 290)
+        # Only abbreviate the name. The scope of deletion must remain visible.
+        name = " ".join(preset.get("name", "").splitlines())
+        shown = self.fontMetrics().elidedText(name, Qt.ElideMiddle, 260)
+        message = tr("「{name}」の登録を削除しますか？\nモデル設定とホットキーも削除されます。モデルファイル自体は削除しません。").format(name=shown)
+        dialog = AppMessageDialog("モデル登録の削除", message, self, confirm=True, confirm_text="削除")
+        dialog.setFixedWidth(480)
         if not dialog.exec():
             return
         # Conversion may have started while the confirmation was open.
@@ -1383,7 +1394,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             message = tr("「{name}」を非表示にしますか？\n設定の「モデル」でいつでも再表示できます。ホットキーは非表示の間だけ無効になり、割り当ては保持されます。"
                          ).format(name=preset.get("name", ""))
             dialog = AppMessageDialog("モデルの非表示", message, self, confirm=True)
-            dialog.setFixedSize(480, 290)
+            dialog.setFixedWidth(480)
             if not dialog.exec():
                 return
             if self._preset_in_use(preset["id"]):  # conversion may have started meanwhile
@@ -1648,7 +1659,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         if model_id.startswith("app:"):
             self._on_program_shortcut(model_id[4:])
             return
-        if self._is_visible_preset(model_id):
+        if self.preset_column.isEnabled() and self._is_visible_preset(model_id):
             self.select_preset(model_id)
             self._save_ui_state()
 
@@ -2446,6 +2457,9 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
                     self.audio_host_combo.addItem(selected_host, None)
                 self.audio_host_combo.setCurrentText(selected_host)
         self._refresh_audio_device_combos()
+        # The host list can gain longer names after a device refresh.
+        if hasattr(self, "audio_card_frame"):
+            self._update_audio_width(self.audio_card_frame.width(), None)
 
     def _populate_monitor_devices(self, desired=None):
         if not hasattr(self, "audio_monitor_combo"):
@@ -2629,7 +2643,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             reason = self._monitor_status
             detail_name = "モニタ"
         # Translate the complete template before taking its one-line summary.
-        lines = tr(str(reason)).strip().splitlines()
+        reason = backend_message_source(reason)
+        lines = tr(reason).strip().splitlines()
         summary = lines[-1] if lines else ""
         detail = getattr(self, "processing_detail_label", None)
         if detail is not None:
@@ -2752,19 +2767,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         if self._offer_compute_recovery():
             return
         text = str(message).strip()
-        # The worker logs the complete traceback. Translate the underlying cause
-        # separately, retaining the entire localized message for device errors.
-        if text.startswith("Traceback (most recent call last):"):
-            from error_text import describe_error
-            detail = text.splitlines()[-1]
-            cause = detail.partition(": ")[2] or detail
-            source = describe_error(RuntimeError(cause))
-            display = tr(source)
-            from ui_i18n import is_catalog_message
-            if display == source and not is_catalog_message(source):
-                display = tr("音声処理に失敗しました。詳細はログを確認してください。")
-        else:
-            display = tr(text or "バックエンドの起動に失敗しました。")
+        display = tr(backend_message_source(text) or "バックエンドの起動に失敗しました。")
         if self.isVisible() and QApplication.instance().platformName() != "offscreen":
             title = "モデル未選択" if text.splitlines()[-1:] == ["モデルを選んでください"] else "バックエンドエラー"
             AppMessageDialog(title, display, self).exec()
@@ -3259,16 +3262,21 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         combo_width = max(220, min(430, inner_width) - label_column_width - combo_gap)
         for combo in getattr(self, "audio_combos", []):
             if combo is self.audio_host_combo:
-                title_width = self.audio_header.layout().itemAt(0).widget().sizeHint().width()
+                title = self.audio_header.layout().itemAt(0).widget()
                 header_width = label_column_width + combo_gap + combo_width
                 text_width = max((combo.fontMetrics().horizontalAdvance(combo.itemText(i))
                                   for i in range(combo.count())), default=0)
-                available = max(100, header_width - title_width - self.refresh_devices_button.width() - 24)
                 option = QStyleOptionComboBox()
                 combo.initStyleOption(option)
                 text_rect = combo.style().subControlRect(QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, combo)
                 padding = combo.width() - text_rect.width()
-                combo.setFixedWidth(min(available, max(100, text_width + padding + 2)))
+                preferred = max(100, text_width + padding + 2)
+                space = header_width - self.refresh_devices_button.width() - 24
+                full = "オーディオデバイス"
+                caption = full if title.fontMetrics().horizontalAdvance(tr(full)) + preferred <= space else "オーディオ"
+                if title.text() != tr(caption):
+                    title.setText(caption)
+                combo.setFixedWidth(min(max(100, space - title.sizeHint().width()), preferred))
                 continue
             combo.setFixedWidth(combo_width)
             combo.setMinimumWidth(combo_width)
@@ -3379,16 +3387,21 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         control_x = (footer_width - control_width) // 2
         margin, gap = 24, 16
         side_width = max(80, control_x - margin - gap)
-        stacked = side_width < 210
-        height = 112 if stacked else UiMetrics.bottom_bar_height
+        # On short desktops the normal minimum width is relaxed. Keep the
+        # status and metrics on a separate row above the controls in that case.
+        compact = footer_width < 930
+        height = 112 if compact else UiMetrics.bottom_bar_height
+        control_y = height - AnimatedConvertButton.HEIGHT - 5 if compact else (height - AnimatedConvertButton.HEIGHT) // 2
+        status_y = 5 if compact else (height - 54) // 2
+        if compact:
+            side_width = footer_width - 2 * margin - gap - 244
         self.footer_frame.setFixedSize(footer_width, height)
         self.footer_control_group.setFixedSize(control_width, AnimatedConvertButton.HEIGHT)
-        self.footer_control_group.move(control_x, (height - AnimatedConvertButton.HEIGHT) // 2)
+        self.footer_control_group.move(control_x, control_y)
         # The route buttons no longer carry gain controls.
-        self.footer_route_group.move(control_x + AnimatedConvertButton.WIDTH + 16,
-                                     0)
+        self.footer_route_group.move(control_x + AnimatedConvertButton.WIDTH + 16, control_y if compact else 0)
         route_y = self.footer_route_group.y()
-        button_top = (height - self.footer_mode_switch.height()) // 2
+        button_top = control_y - route_y
         self.footer_mode_switch.move(0, button_top)
         slider_center = (button_top + self.footer_mode_switch.height() + height) / 2
         self.footer_route_group.setFixedHeight(height - route_y)
@@ -3400,7 +3413,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         self._sync_footer_gains()
         self.footer_left_zone.show()
         self.footer_left_zone.setFixedSize(side_width, 54)
-        self.footer_left_zone.move(margin, (height - 54) // 2)
+        self.footer_left_zone.move(margin, status_y)
         self.footer_avatar.show()
         self.footer_track_widget.setFixedWidth(max(20, side_width - 70))
         for message in (self.processing_detail_label, self.footer_notice_label):
@@ -3412,21 +3425,15 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(0)
         width = min(244, side_width)
-        if stacked:
-            self.footer_metrics_group.setFixedSize(width, 102)
-            for row, item in enumerate(metrics):
-                item.setFixedSize(width, 34)
-                grid.addWidget(item, row, 0)
-        else:
-            self.footer_metrics_group.setFixedSize(width, 46)
-            widths = [(width - 8) // 3] * 3
-            widths[2] = width - 8 - widths[0] - widths[1]
-            for column, (item, item_width) in enumerate(zip(metrics, widths)):
-                item.setFixedSize(item_width, 46)
-                grid.addWidget(item, 0, column)
+        self.footer_metrics_group.setFixedSize(width, 46)
+        widths = [(width - 8) // 3] * 3
+        widths[2] = width - 8 - widths[0] - widths[1]
+        for column, (item, item_width) in enumerate(zip(metrics, widths)):
+            item.setFixedSize(item_width, 46)
+            grid.addWidget(item, 0, column)
         right_start = control_x + control_width
-        metrics_x = right_start + (footer_width - right_start - width) // 2
-        self.footer_metrics_group.move(metrics_x, (height - self.footer_metrics_group.height()) // 2)
+        metrics_x = footer_width - margin - width if compact else right_start + (footer_width - right_start - width) // 2
+        self.footer_metrics_group.move(metrics_x, status_y + 4)
         self._update_footer_route()
         self._layout_file_footer()
         self.footer_frame.updateGeometry()
@@ -3474,6 +3481,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             QPushButton:disabled {{ color: {TEXT_MUTED}; }}
         """)
         self.refresh_devices_button.setToolTip("オーディオを初期化してデバイスを再検索します。変換中なら再開します。他のアプリの音声も一時的に途切れる場合があります。")
+        self.refresh_devices_button.setProperty("i18n_accessibleName", "オーディオデバイスを更新")
+        self.refresh_devices_button.setAccessibleName(tr("オーディオデバイスを更新"))
         self.refresh_devices_button.clicked.connect(self.on_refresh_audio_devices)
         header.addWidget(self.refresh_devices_button)
         header.addStretch(1)

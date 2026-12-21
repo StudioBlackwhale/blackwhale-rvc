@@ -297,7 +297,17 @@ class TitleBar(QWidget):
                                      mini.y(), width, mini.height())
         left_bound = mini.right() + 1 + 12 + 37
         right_bound = self.file_button.x() - 16
-        title_width = min(self.title.sizeHint().width()+4, max(0, right_bound-left_bound))
+        available = max(0, right_bound - left_bound)
+        full_title = self.window().windowTitle()
+        title = full_title
+        metrics = self.title.fontMetrics()
+        if metrics.horizontalAdvance(title) + 4 > available and " [DEV " in title:
+            title = title.partition(" [DEV ")[0] + " [DEV]"
+        title = metrics.elidedText(title, Qt.ElideRight, max(0, available - 4))
+        if self.title.text() != title:
+            self.title.setText(title)
+        self.title.setAccessibleName(full_title)
+        title_width = min(self.title.sizeHint().width()+4, available)
         left = max(left_bound, min((self.width()-title_width)//2, right_bound-title_width))
         self.title.setGeometry(left, 0, title_width, TITLE_HEIGHT)
         self.logo.move(left-37, 6)

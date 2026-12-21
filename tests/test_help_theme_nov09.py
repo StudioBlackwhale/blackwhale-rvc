@@ -27,6 +27,7 @@ class HelpThemeTests(unittest.TestCase):
         self.w, self.app = self.fixture.window, self.fixture.app
 
     def test_display_labels_match_in_every_language_without_changing_keys(self):
+        from file_mode import PARAMETER_TOOLTIPS as files
         realtime = {row.title: row for row in self.w._model_slider_rows()}
         self.w.enter_file_mode()
         self.addCleanup(self.w.shutdown_file_conversion)
@@ -39,28 +40,37 @@ class HelpThemeTests(unittest.TestCase):
             self.assertEqual(realtime['子音・息の保護'].title_label.text(), tr('発音保護'))
             self.assertEqual(self.w._file_row('子音・息の保護').title_label.text(), tr('発音保護'))
             self.assertEqual(self.w._file_row('音高の平滑化').title_label.text(), tr('ピッチ平滑化'))
-            self.assertIn(tr(PARAMETER_ALIASES['子音・息の保護']),
+            self.assertEqual(tr(files['子音・息の保護']),
                           self.w._file_row('子音・息の保護').title_label.toolTip())
         self.assertEqual(self.w._model_slider_rows()[-1].title, '追加推論時間')
 
-    def test_parameter_aliases_translate_in_all_languages_and_both_modes(self):
+    def test_compact_help_in_every_language_keeps_glossary_separate(self):
         from main_window import PARAMETER_TOOLTIPS as realtime
         from file_mode import PARAMETER_TOOLTIPS as files
+        from ui_i18n import ALGORITHM_TOOLTIP
         for language in SUPPORTED_LANGUAGES:
             set_language(language)
             for tips in (realtime, files):
                 for key in tips.keys() & PARAMETER_ALIASES.keys():
-                    if key == 'プロセス数':
-                        self.assertIn('Harvest', tr(tips[key]))
-                    elif key == 'フェード長':
-                        comma = language in ('es_ES', 'pt_BR', 'ru_RU', 'fr_FR', 'de_DE')
-                        self.assertIn('0,04' if comma else '0.04', tr(tips[key]))
-                    else:
-                        self.assertIn(tr(PARAMETER_ALIASES[key]), tr(tips[key]))
-                    if language != 'ja_JP':
-                        self.assertNotEqual(tr(PARAMETER_ALIASES[key]), PARAMETER_ALIASES[key])
+                    with self.subTest(language=language, parameter=key):
+                        text = tr(tips[key])
+                        self.assertTrue(text.strip())
+                        self.assertNotIn(tr(PARAMETER_ALIASES[key]), text)
+                        self.assertNotIn('他のRVCクライアント', text)
+                        self.assertNotIn('RVC', text)
+                        if key in ('プロセス数', '音高の平滑化'):
+                            self.assertIn('Harvest', text)
+                        elif key == 'フェード長':
+                            comma = language in ('es_ES', 'pt_BR', 'ru_RU', 'fr_FR', 'de_DE')
+                            self.assertIn('0,04' if comma else '0.04', text)
+                        if language != 'ja_JP':
+                            self.assertNotEqual(text, tips[key])
+            self.assertNotIn('RVC', tr(ALGORITHM_TOOLTIP))
         set_language('ko_KR')
-        self.assertIn('性別係数／声質の太さ(성별 계수/목소리 굵기)', tr(realtime['音色']))
+        self.assertIn('포먼트', tr(realtime['音色']))
+        self.assertNotIn('높낮이 높이', tr(ALGORITHM_TOOLTIP))
+        for tips in (realtime, files):
+            self.assertNotIn('음량를', tr(tips['音量バランス']))
 
     def test_tooltips_default_on_and_bad_preference_is_ignored(self):
         self.assertTrue(preferences({})['show_tooltips'])

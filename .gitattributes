@@ -7,5 +7,12 @@
 *.otf binary
 *.ttf binary
 
-# Preserve the original measurement bytes, including the pinned DPDFNet digest.
+# Bundled sample model files stay byte-identical to the official distribution.
+rvc_ui_layout_prototype/samples/*/** -text
+
+# Preserve third-party notices as supplied and checked by the build tools.
+licenses/** -text
+packaging/ffmpeg/*.sh text eol=lf
+packaging/pyav/*.sh text eol=lf
+
 docs/measurements/** -text whitespace=cr-at-eol

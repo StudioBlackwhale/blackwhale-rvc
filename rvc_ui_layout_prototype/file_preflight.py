@@ -1,11 +1,12 @@
 """Serial, cancellable media checks shared by successive edits to the file list."""
 from collections import deque
 from dataclasses import dataclass, replace
+import logging
 import threading
 
 from PySide6.QtCore import QObject, QThread, Signal
 
-from file_media import Inspection, MediaCancelled, fingerprint, preflight
+from file_media import Inspection, MediaCancelled, fingerprint, media_error_text, preflight
 
 
 def _file_stamp(path):
@@ -88,7 +89,8 @@ class InspectionThread(QThread):
         except MediaCancelled:
             return None
         except Exception as exc:
-            result = Inspection(None, job.track or 0, str(exc))
+            logging.getLogger(__name__).exception('Media inspector failed for %s', job.path)
+            result = Inspection(None, job.track or 0, media_error_text(exc))
         if not cancel.is_set() and stamp != _file_stamp(job.path):
             result = Inspection(None, job.track, '検査中に入力ファイルが変更されました。再検査してください。')
         return CheckedFile(job, stamp, result)

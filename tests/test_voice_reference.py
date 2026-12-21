@@ -11,12 +11,12 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import soundfile as sf
 from PySide6.QtCore import QSignalBlocker, QTimer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QStyle, QStyleOptionButton
 
 import reference_audio as audio
 import reference_ui as ui
 import test_text_mode as fixtures
-from ui_i18n import set_language, retranslate_tree
+from ui_i18n import SUPPORTED_LANGUAGES, retranslate_tree, set_language, tr
 
 
 MIC = dict(name='Input', index=5, hostapi_name='Windows WASAPI')
@@ -159,6 +159,122 @@ class ReferenceUiTests(unittest.TestCase):
         self.assertTrue(ready())
         QApplication.processEvents()
 
+    def test_input_prompt_distinguishes_no_device_from_no_selection(self):
+        with patch.object(self.window, '_combo_device_data', return_value={'missing': True}):
+            d = ui.ReferenceDialog(self.panel)
+            self.addCleanup(d.reject)
+            self.assertEqual(d.status.text(), tr('入力デバイスを選択してください。'))
+            self.assertFalse(d.record.isEnabled())
+            d.device.setCurrentIndex(1)
+            self.assertTrue(d.record.isEnabled())
+            self.assertEqual(d.status.text(), tr('待機中'))
+            d.device.setCurrentIndex(0)
+            self.assertEqual(d.status.text(), tr('入力デバイスを選択してください。'))
+            self.assertFalse(d.record.isEnabled())
+        with patch.object(self.window, 'audio_devices', []):
+            empty = ui.ReferenceDialog(self.panel)
+            self.addCleanup(empty.reject)
+            self.assertEqual(empty.status.text(), tr('入力デバイスが見つかりません'))
+            self.assertFalse(empty.record.isEnabled())
+        self.sd.InputStream.assert_not_called()
+
+    def test_record_retake_recovery_and_import_fit_each_language(self):
+        def check(dialog):
+            QApplication.processEvents()
+            for item in dialog.findChildren(QLabel) + dialog.findChildren(QPushButton):
+                if not item.isVisible() or not item.text():
+                    continue
+                self.assertTrue(dialog.rect().contains(item.geometry()), item.text())
+                space = item.contentsRect().width()
+                if isinstance(item, QPushButton):
+                    option = QStyleOptionButton()
+                    item.initStyleOption(option)
+                    space = item.style().subElementRect(QStyle.SE_PushButtonContents, option, item).width()
+                    if not item.icon().isNull():
+                        space -= item.iconSize().width() + 4
+                self.assertGreaterEqual(space, item.fontMetrics().horizontalAdvance(item.text()), item.text())
+
+        self.addCleanup(set_language, 'ja_JP')
+        samples = np.full(audio.RATE, .2, dtype='float32')
+        for locale in SUPPORTED_LANGUAGES:
+            with self.subTest(locale=locale), patch.object(ui.AudioJob, 'start'):
+                set_language(locale)
+                with patch.object(self.window, '_combo_device_data', return_value={}):
+                    d = ui.ReferenceDialog(self.panel)
+                try:
+                    d.show()
+                    check(d)
+                    d.device.setCurrentIndex(1)
+                    d._completed(samples, '')
+                    check(d)
+                    d.record.click()
+                    d._completed(None, audio.SILENT)
+                    self.assertTrue(d.restore_take.isVisible())
+                    check(d)
+                    d.save_preset.setChecked(True)
+                    check(d)
+                finally:
+                    d.reject()
+                    d.deleteLater()
+                imported = ui.ReferenceDialog(self.panel, 'sample.wav')
+                try:
+                    imported.show()
+                    imported._completed(samples, '')
+                    check(imported)
+                    imported.save_preset.setChecked(True)
+                    check(imported)
+                finally:
+                    imported.reject()
+                    imported.deleteLater()
+        self.sd.InputStream.assert_not_called()
+        self.sd.OutputStream.assert_not_called()
+
+    def test_save_mode_describes_what_is_kept_and_retains_draft(self):
+        with patch.object(ui.AudioJob, 'start'):
+            d = ui.ReferenceDialog(self.panel, 'sample.wav')
+            self.addCleanup(d.reject)
+            d.show()
+            d._completed(np.ones(audio.RATE, dtype='float32'), '')
+        height = d.height()
+        self.assertFalse(d.name.isVisible())
+        self.assertEqual(d.apply_button.text(), tr('一時使用'))
+        self.assertTrue(d.apply_button.isEnabled())
+        d.save_preset.setChecked(True)
+        self.assertTrue(d.name.isVisible())
+        self.assertGreater(d.height(), height)
+        self.assertEqual(d.name.text(), 'sample')
+        self.assertEqual(d.apply_button.text(), tr('保存して使用'))
+        d.name.clear()
+        self.assertFalse(d.apply_button.isEnabled())
+        d.name.setText('draft')
+        d.save_preset.setChecked(False)
+        self.assertEqual(d.height(), height)
+        self.assertEqual(d.apply_button.toolTip(), tr('一時使用'))
+        self.assertFalse(d.name.isVisible())
+        self.assertTrue(d.apply_button.isEnabled())
+        d.save_preset.setChecked(True)
+        self.assertEqual(d.name.text(), 'draft')
+        d.save_preset.setChecked(False)
+        d.apply_button.click()
+        self.assertFalse(self.panel.library.presets())
+        self.assertTrue(self.panel.library.temporary)
+
+    def test_manager_distinguishes_renaming_from_selecting(self):
+        p = self.panel
+        saved = p.library.save(np.ones(audio.RATE), 'original')
+        d = ui.PresetsDialog(p)
+        self.addCleanup(d.reject)
+        d.show()
+        self.assertFalse(d.empty_hint.isVisible())
+        self.assertEqual(d.cancel_button.text(), tr('閉じる'))
+        self.assertEqual(d.apply_button.text(), tr('選択した音声を使用'))
+        hint = d.change_hint.text()
+        d.name.setText('draft')
+        self.assertNotEqual(d.change_hint.text(), hint)
+        d.apply_button.click()
+        self.assertEqual(p.request()['reference'], saved)
+        self.assertEqual(list(p.library.presets()), ['original'])
+
     def test_record_apply_recall_other_engines_and_language(self):
         p = self.panel
         self.assertFalse(p.voice_play.isEnabled())
@@ -217,11 +333,17 @@ class ReferenceUiTests(unittest.TestCase):
             dialog.delete_button.click()
             self.assertEqual(p.request()['reference'], new)
             self.assertTrue(Path(new).exists())
+            self.assertIn('new', confirm.call_args.args[1])
+            self.assertEqual(confirm.call_args.kwargs['confirm_text'], '削除')
             confirm.return_value.exec.return_value = True
             dialog.delete_button.click()
             self.assertFalse(Path(new).exists())
         self.assertFalse(p.request()['reference'])
         self.assertFalse(dialog.apply_button.isEnabled())
+        self.assertFalse(dialog.apply_button.isVisible())
+        self.assertFalse(dialog.name.isVisible())
+        self.assertTrue(dialog.empty_hint.isVisible())
+        self.assertTrue(dialog.cancel_button.isVisible())
         ui.notice.assert_not_called()
 
     def test_bad_retake_requires_explicit_restore_or_new_recording(self):

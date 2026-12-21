@@ -2,12 +2,28 @@
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QKeySequenceEdit, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QKeySequenceEdit, QVBoxLayout, QSizePolicy
 from widgets import ShortcutEdit as QKeySequenceEdit
 
 from ui_i18n import LocalLabel as QLabel, retranslate_tree, localize_shortcut_editor
 from error_text import describe_error
 from widgets import ModelPresetDialog, button
+
+
+class _PresetName(QLabel):
+    def __init__(self, name):
+        super().__init__()
+        self._name = name
+        self.setProperty("plainTextName", True)
+        self.setTextFormat(Qt.PlainText)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.setAccessibleName(name)
+        self.setToolTip(name)
+        self.setText(name)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setText(self.fontMetrics().elidedText(self._name, Qt.ElideMiddle, self.contentsRect().width()))
 
 
 class HotkeyDialog(QDialog):
@@ -20,11 +36,7 @@ class HotkeyDialog(QDialog):
         self.setMinimumSize(480, 270)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
-        name = QLabel(preset.get("name", ""))
-        name.setTextFormat(Qt.PlainText)
-        name.setProperty("plainTextName", True)
-        name.setWordWrap(True)
-        layout.addWidget(name)
+        layout.addWidget(_PresetName(preset.get("name", "")))
         row = QHBoxLayout()
         saved = preset.get("hotkey", "")
         self.editor = QKeySequenceEdit(QKeySequence(saved if isinstance(saved, str) else ""))

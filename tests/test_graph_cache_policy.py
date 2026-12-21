@@ -230,6 +230,17 @@ class GraphCachePolicyTests(unittest.TestCase):
         self.assertEqual(prepare(self.root, identity, build, verify), (second, True))
         self.assertEqual(policy.prune(self.root, manual=True), 12)
 
+    @unittest.skipUnless(os.name == "nt", "Windows file sharing")
+    def test_open_graph_or_pointer_keeps_its_sidecar_until_retry(self):
+        folder = self.graph("busy")
+        pointer = folder.parent / "current.json"
+        for path in (folder / "synth.onnx", pointer):
+            with self.subTest(path=path.name), path.open("rb"):
+                self.assertEqual(policy.prune(self.root, manual=True), 0)
+                self.assertTrue((folder / "synth.onnx.data").exists())
+            self.assertEqual(policy.cache_size(self.root), 12)
+        self.assertEqual(policy.prune(self.root, manual=True), 12)
+
     def test_busy_files_do_not_count_as_reclaimed(self):
         folder = self.graph("busy")
         with patch.object(Path, "unlink", side_effect=PermissionError):

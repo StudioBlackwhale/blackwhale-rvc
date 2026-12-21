@@ -19,9 +19,10 @@ import sys
 import uuid
 
 
+# The import names are fixed by the original wheel, independent of the actual Redist hash.
 _VC = "a4c2229bdc2a2a630acdc095b4d86008e5c3e3bc7773174354f3da4f5beb9cde"
 _PATHS = (
-    (_VC, 575056, ("faiss_cpu.libs/msvcp140.dll",) + tuple(
+    ("59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685", 652136, ("faiss_cpu.libs/msvcp140.dll",) + tuple(
         f"{p}.libs/msvcp140-{_VC[:32]}.dll" for p in ("ml_dtypes", "numpy", "onnx", "soxr"))),
     ("22cc81486ba1c97a21051c73da123ed5d7f0fb607359bd0115b30cd313231239", 1138653,
      ("torch/_VF.pyi", "torch/_C/_VariableFunctions.pyi")),

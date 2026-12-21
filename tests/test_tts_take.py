@@ -81,7 +81,105 @@ class OriginalTests(unittest.TestCase):
                                  ['생성', '듣기', '저장', 'RVC 변환', 'TTS 생성 + RVC 변환'])
                 self.assertIn('다시 읽지', panel.reconvert.toolTip())
                 self.assertIn('새로 읽고', w.text_generate_button.toolTip())
-                self.assertEqual(w.text_full_heading.text(), '전체 작업')
+                self.assertEqual(w.text_footer_group.layout().count(), 1)
+                self.assertEqual(panel.editor.placeholderText(), '읽을 문장을 입력해 주세요.')
+
+    def test_previous_take_tracks_speech_edits_and_reverts(self):
+        from ui_i18n import tr
+        panel, w = self.panel, self.window
+        original = self.generate()
+        language = panel.controls['language'][1]
+        initial = panel.advanced
+
+        def check(stale):
+            self.assertEqual(panel.using_previous_take, stale)
+            self.assertEqual(panel.take_heading.text(), tr('前回のTTS音声' if stale else 'TTS音声（変換前）'))
+            self.assertEqual(panel.make_take.text(), tr('再生成' if stale else '生成'))
+            self.assertEqual(w.footer_status_label.text(), tr('入力を変更しました' if stale else 'TTS音声を生成しました'))
+            self.assertEqual(panel.take.path, original)
+            self.assertTrue(panel.play_take.isEnabled())
+            self.assertTrue(panel.save_take.isEnabled())
+            self.assertTrue(panel.reconvert.isEnabled())
+
+        def options(value):
+            with patch('text_mode.edit_options', return_value=value):
+                panel.edit_advanced.click()
+
+        w._file_row('ピッチ').set_value(10)
+        panel.set_folder(str(self.folder))
+        options(TtsOptions(initial.cfg, False, initial.dictionary))
+        check(False)
+        panel.editor.setPlainText('新しい文章')
+        check(True)
+        panel.editor.setPlainText('今日は雨です。')
+        check(False)
+        language.setCurrentIndex(language.findData('fr'))
+        check(True)
+        language.setCurrentIndex(language.findData('auto'))
+        check(False)
+        panel.expression.set_value(.75)
+        check(True)
+        panel.expression.set_value(.50)
+        check(False)
+        panel._set_reference('another.wav')
+        check(True)
+        panel._set_reference('')
+        check(False)
+        options(TtsOptions(.4, True, initial.dictionary))
+        check(True)
+        options(initial)
+        check(False)
+        options(TtsOptions(initial.cfg, True, '今日は = こんにちは'))
+        check(True)
+        options(initial)
+        check(False)
+        self.assertEqual(self.synth.call_count, 1)
+
+    def test_voice_file_reused_under_the_same_name_marks_the_take_stale(self):
+        panel = self.panel
+        voice = panel.library.save(np.ones(24000, dtype='float32') * .1, 'Test')
+        panel._set_reference(voice)
+        original = self.generate()
+        self.assertFalse(panel.using_previous_take)
+        panel.library.delete(voice)
+        panel._set_reference('')
+        self.assertTrue(panel.using_previous_take)
+        new_voice = panel.library.save(np.ones(36000, dtype='float32') * .2, 'Test')
+        self.assertEqual(new_voice, voice)
+        panel._set_reference(new_voice)
+        self.assertTrue(panel.using_previous_take)
+        self.assertEqual(panel.take.path, original)
+        self.assertEqual(self.synth.call_count, 1)
+
+    def test_previous_take_in_each_locale_and_regenerate(self):
+        from ui_i18n import SUPPORTED_LANGUAGES, retranslate_tree, set_language, tr
+        panel, w = self.panel, self.window
+        original = self.generate()
+        panel.editor.setPlainText('새 문장입니다.')
+        for code in SUPPORTED_LANGUAGES:
+            with self.subTest(code=code):
+                set_language(code)
+                retranslate_tree(w)
+                QApplication.processEvents()
+                self.assertEqual(panel.take_heading.text(), tr('前回のTTS音声'))
+                self.assertEqual(panel.make_take.text(), tr('再生成'))
+                self.assertIn('RVC', panel.take_heading.toolTip())
+                self.assertTrue(panel.reconvert.isEnabled())
+                for control in (panel.take_heading, panel.make_take):
+                    self.assertLessEqual(control.fontMetrics().horizontalAdvance(control.text()),
+                                         control.contentsRect().width())
+        panel.engine.setCurrentIndex(0)
+        self.assertFalse(panel.make_take.isVisible())
+        panel.engine.setCurrentIndex(2)
+        self.assertTrue(panel.using_previous_take)
+        self.assertTrue(w.enter_file_mode())
+        self.assertTrue(w.enter_text_mode())
+        self.assertTrue(panel.using_previous_take)
+        self.assertEqual(self.synth.call_count, 1)
+        self.assertNotEqual(self.generate(), original)
+        self.assertFalse(panel.using_previous_take)
+        self.assertEqual(panel.make_take.text(), tr('生成'))
+        self.assertEqual(self.synth.call_args.args[0]['text'], '새 문장입니다.')
 
     def test_preview_without_model_or_destination_and_reconvert_with_current_preset(self):
         w, panel = self.window, self.panel
@@ -150,6 +248,7 @@ class OriginalTests(unittest.TestCase):
     def test_failed_or_cancelled_synthesis_keeps_previous_original_and_no_pending_file(self):
         w, panel = self.window, self.panel
         path = self.generate()
+        panel.editor.setPlainText('Another sentence.')
         with patch('text_mode.AppMessageDialog'):
             self.synth.side_effect = tts_bridge.SynthesisError(tts_bridge.FAILED)
             panel.make_take.click()
@@ -168,6 +267,7 @@ class OriginalTests(unittest.TestCase):
         self.assertTrue(path.exists())
         self.assertEqual(path, panel.take.path)
         self.assertFalse(pending.parent.exists())
+        self.assertTrue(panel.using_previous_take)
         self.assertTrue(panel.play_take.isEnabled())
         self.assertTrue(panel.edit_advanced.isEnabled())
         self.assertEqual(w._text_status, 'キャンセルしました')

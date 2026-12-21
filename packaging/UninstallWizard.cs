@@ -129,16 +129,16 @@ sealed class UninstallWizard : Form {
             "Deinstallieren Sie in den Windows-Einstellungen zuerst Blackwhale RVCv2 Client - Chatterbox 4.0 und dann das Hauptprogramm."
         }},
         {"Registration",new[]{
-            "Removal stopped because the add-on registration could not be verified.",
-            "추가팩 등록 정보를 확인할 수 없어 제거를 중단했습니다.",
-            "アドオンの登録情報を確認できなかったため、アンインストールを中止しました。",
-            "无法验证扩展包的注册信息，已停止卸载。",
-            "無法驗證擴充套件的登錄資訊，已停止解除安裝。",
-            "Se detuvo la desinstalación porque no se pudo verificar el registro del complemento.",
-            "Não foi possível verificar o registro do complemento. A desinstalação foi interrompida.",
-            "Не удалось проверить регистрацию дополнения. Удаление остановлено.",
-            "Désinstallation interrompue. Impossible de vérifier l’enregistrement du module complémentaire.",
-            "Die Registrierung des Zusatzpakets konnte nicht geprüft werden. Die Deinstallation wurde abgebrochen."
+            "Removal stopped because the add-on registration could not be verified.\n\nIn Windows Settings, go to Apps → Installed apps and check for the Chatterbox add-on.",
+            "추가팩 등록 정보를 확인할 수 없어 제거를 중단했습니다.\n\nWindows 설정 → 앱 → 설치된 앱에서 Chatterbox 추가팩을 확인해 주세요.",
+            "アドオンの登録情報を確認できなかったため、アンインストールを中止しました。\n\nWindows の設定 → アプリ → インストールされているアプリで Chatterbox アドオンを確認してください。",
+            "无法验证扩展包的注册信息，已停止卸载。\n\n请在 Windows 设置 → 应用 → 已安装的应用中查看 Chatterbox 扩展包。",
+            "無法驗證擴充套件的登錄資訊，已停止解除安裝。\n\n請在 Windows 設定 → 應用程式 → 已安裝的應用程式中查看 Chatterbox 擴充套件。",
+            "Se detuvo la desinstalación porque no se pudo verificar el registro del complemento.\n\nEn la configuración de Windows, ve a Aplicaciones → Aplicaciones instaladas y busca el complemento Chatterbox.",
+            "Não foi possível verificar o registro do complemento. A desinstalação foi interrompida.\n\nNas Configurações do Windows, acesse Aplicativos → Aplicativos instalados e procure o complemento Chatterbox.",
+            "Не удалось проверить регистрацию дополнения. Удаление остановлено.\n\nВ параметрах Windows откройте «Приложения» → «Установленные приложения» и найдите дополнение Chatterbox.",
+            "Désinstallation interrompue. Impossible de vérifier l’enregistrement du module complémentaire.\n\nDans les paramètres de Windows, ouvrez Applications → Applications installées et recherchez le module complémentaire Chatterbox.",
+            "Die Registrierung des Zusatzpakets konnte nicht geprüft werden. Die Deinstallation wurde abgebrochen.\n\nÖffnen Sie in den Windows-Einstellungen „Apps“ → „Installierte Apps“ und suchen Sie nach dem Chatterbox-Zusatzpaket."
         }},
         {"Upgrade",new[]{
             "Upgrade cleanup could not be verified. Keep the recovery folder and complete the update with the same 4.0 installer before uninstalling.",
@@ -165,16 +165,16 @@ sealed class UninstallWizard : Form {
             "Blackwhale RVCv2 Client deinstallieren?\n\nVB-CABLE, Modelle, Aufnahmen und die Update-Sicherungen neben dem Installationsordner bleiben erhalten."
         }},
         {"Keep",new[]{
-            "Settings are kept unless a per-user installation can be verified.",
-            "현재 계정의 단독 설치로 확인되지 않아 설정도 유지합니다.",
-            "このユーザー専用のインストールと確認できないため、設定も保持されます。",
-            "无法确认是否仅为当前用户安装，因此也将保留设置。",
-            "無法確認是否僅為目前的使用者安裝，因此也會保留設定。",
-            "No se pudo confirmar que se instalara solo para tu cuenta. Se conservará la configuración.",
-            "Não foi possível confirmar se a instalação é só para esta conta. As configurações serão mantidas.",
-            "Не удалось подтвердить установку только для текущего пользователя. Настройки сохранятся.",
-            "L’installation pour ce seul compte n’a pas pu être confirmée. Les paramètres seront conservés.",
-            "Es ist unklar, ob die Installation nur für dieses Konto gilt. Die Einstellungen bleiben erhalten."
+            "User settings will be kept.",
+            "사용자별 설정은 삭제하지 않습니다.",
+            "ユーザーごとの設定は保持されます。",
+            "将保留各用户的设置。",
+            "將保留各使用者的設定。",
+            "Se conservará la configuración de cada usuario.",
+            "As configurações de cada usuário serão mantidas.",
+            "Настройки пользователей сохранятся.",
+            "Les paramètres de chaque utilisateur seront conservés.",
+            "Die Benutzereinstellungen bleiben erhalten."
         }},
         {"Clean",new[]{
             "Also delete this user's settings, presets, logs, caches and settings backups",
@@ -361,7 +361,7 @@ sealed class UninstallWizard : Form {
         message.UseMnemonic=false;
         string blocked=BlockReason();
         bool allowClean=blocked.Length==0 && AllowClean();
-        message.Text=blocked.Length!=0 ? blocked : T("Confirm")+(allowClean?"":"\n"+T("Keep"));
+        if(blocked.Length==0)message.Text=T("Confirm")+(allowClean?"":"\n"+T("Keep"));
         clean.SetBounds(26,132,568,56);
         clean.Text=T("Clean");
         clean.Visible=allowClean;clean.Checked=false;
@@ -378,6 +378,21 @@ sealed class UninstallWizard : Form {
         ActiveControl=allowClean ? (Control)clean : cancel;
         FormClosing+=(s,e)=>{if(running)e.Cancel=true;};
         ResumeLayout();
+        if(blocked.Length!=0)ShowBlocked(blocked);
+    }
+    // A blocked removal has no progress or cleanup controls. Fit the translated
+    // explanation and its next step, including a late block after confirmation.
+    void ShowBlocked(string reason) {
+        clean.Visible=proceed.Visible=false;
+        message.Text=reason;
+        cancel.Text=T("Close");
+        int height=message.GetPreferredSize(new Size(message.Width,0)).Height;
+        int wrapped=TextRenderer.MeasureText(reason,message.Font,new Size(message.Width,Int32.MaxValue),
+            TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;
+        message.Height=Math.Max(height,wrapped)+message.Font.Height/3;
+        cancel.Top=message.Bottom+message.Top;
+        ClientSize=new Size(ClientSize.Width,cancel.Bottom+message.Top);
+        ActiveControl=cancel;
     }
     static string Arguments(bool removeSettings,string log) {
         return "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=\""+log+"\""+(removeSettings?" /CLEANUSERDATA":"");
@@ -395,8 +410,7 @@ sealed class UninstallWizard : Form {
     async Task Remove() {
         string blocked=BlockReason();
         if(blocked.Length!=0 || (clean.Checked && !AllowClean())) {
-            message.Text=blocked.Length!=0 ? blocked : T("Scope");
-            clean.Visible=proceed.Visible=false;
+            ShowBlocked(blocked.Length!=0 ? blocked : T("Scope"));
             return;
         }
         running=true;proceed.Enabled=false;cancel.Enabled=false;clean.Visible=false;progress.Visible=true;

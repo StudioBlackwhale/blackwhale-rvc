@@ -75,7 +75,8 @@ class CachePanelTests(unittest.TestCase):
         self.show()
         p = self.panel
         self.assertEqual(p.size_label.text(), '3 GiB')
-        self.assertIn('5 GiB', p.hint.text())
+        self.assertIn('5 GiB', p.title.toolTip())
+        self.assertTrue(p.isVisible())
         self.confirm.return_value.exec.return_value = QDialog.Rejected
         p.action.click()
         self.assertIn('3 GiB', self.confirm.call_args.args[1])
@@ -94,6 +95,25 @@ class CachePanelTests(unittest.TestCase):
         self.assertIn('3 GiB', p.notice.text())
         self.assertFalse(p.action.isEnabled())
         self.assertFalse((Path(self.temp.name) / cb.PREFERENCE_FILE).exists())
+
+    def test_empty_cache_hidden_outside_amd_intel_and_policy_follows_language(self):
+        self.cache.cache_size.return_value = 0
+        self.show()
+        p = self.panel
+        self.assertFalse(p.isVisible())
+        p.set_device_active(True)
+        self.wait(lambda: p._job is None)
+        self.assertTrue(p.isVisible())
+        self.assertTrue(p.rect().contains(p.action.geometry()))
+        self.assertFalse(p.action.isEnabled())
+        for code in ui_i18n.SUPPORTED_LANGUAGES:
+            ui_i18n.set_language(code)
+            ui_i18n.retranslate_tree(self.dialog)
+            expected = ui.tr(ui.LIMIT_HINT).format(limit='5 GiB')
+            self.assertEqual(p.title.toolTip(), expected)
+            self.assertEqual(p.size_label.toolTip(), expected)
+        p.set_device_active(False)
+        self.assertFalse(p.isVisible())
 
     def test_ui_blocks_active_conversion_or_preparation_and_rechecks_after_confirm(self):
         self.show()
@@ -157,7 +177,7 @@ class CachePanelTests(unittest.TestCase):
             self.show()
             p = self.panel
             self.assertEqual(p.size_label.text(), '2 KiB')
-            self.assertIn('HuBERT', p.hint.text())
+            self.assertIn('HuBERT', p.size_label.toolTip())
             p.action.click()
             self.wait(lambda: not p.clearing)
             self.assertIn('HuBERT', self.confirm.call_args.args[1])

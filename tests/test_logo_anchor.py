@@ -47,7 +47,6 @@ class LogoAnchorTests(unittest.TestCase):
     def test_selected_backup_uses_vertical_accent_not_bottom_accent(self):
         table = BackupTable()
         self.addCleanup(table.deleteLater)
-        table.setProperty('transparentRows', True)
         table.setRowCount(1)
         table.hover_row = 0
         option = QStyleOptionViewItem()
@@ -65,4 +64,4 @@ class LogoAnchorTests(unittest.TestCase):
                 painter.end()
             self.assertEqual(image.pixelColor(4, 18), QColor(current()['PRIMARY']))
             self.assertEqual(image.pixelColor(60, 33), QColor(current()['BORDER']))
-            self.assertEqual(image.pixelColor(60, 18).alpha(), 0)
+            self.assertEqual(image.pixelColor(60, 18), QColor('#354B6B' if dark else '#DEE7F4'))

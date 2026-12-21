@@ -8,22 +8,12 @@ import av
 import numpy as np
 
 import file_media as media
+from video_fixtures import video_packets
 
 
 def _movie(path):
     with av.open(str(path), 'w') as output:
-        video = output.add_stream('libx264', rate=30)
-        video.codec_context.thread_count = 1
-        video.width = video.height = 64
-        video.pix_fmt = 'yuv420p'
-        video.options = {'bf': '3', 'g': '90'}
-        packets = []
-        for i in range(60):
-            picture = np.full((64, 64, 3), i * 3, dtype='uint8')
-            frame = av.VideoFrame.from_ndarray(picture, format='rgb24')
-            frame.pts = i
-            packets.extend(video.encode(frame))
-        packets.extend(video.encode(None))
+        packets = video_packets(output, 'h264')
         audio, rate = media.add_audio(output, media.audio_format('m4a'), 48000)
         tone = (np.sin(np.arange(96000) * 2 * np.pi * 440 / 48000) * .2).astype('float32')
         packets.extend(media.audio_packets(audio, tone, 48000, rate))
@@ -62,6 +52,8 @@ class MatroskaTimingTests(unittest.TestCase):
     def test_remux_keeps_first_keyframe_and_every_real_packet(self):
         original = _packets(self.source)
         self.assertEqual(len(original), 60)
+        pts = [p[1] for p in original]
+        self.assertNotEqual(pts, sorted(pts))
         with media.open_input(self.source) as source:
             first = next(source.demux(video=0))
             self.assertTrue(first.is_keyframe and first.size)

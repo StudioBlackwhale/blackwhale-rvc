@@ -1,0 +1,54 @@
+Blackwhale RVCv2 Client
+NVIDIA CUDA Toolkit 13.2 Update 2 · NVIDIA cuDNN 9.26.0
+
+NVIDIA 런타임 이용 조건
+
+아래 내용은 components.json에 명시된 NVIDIA 런타임 파일에 적용됩니다.
+각 파일의 권리는 NVIDIA 및 그 사용허락자에게 있습니다.
+
+이 런타임은 NVIDIA GPU가 있는 시스템에서 Blackwhale RVCv2 Client의
+일부로만 사용하세요. 다른 프로그램에 연결하거나 독립된 SDK로 제공할 수
+없습니다. 앱 자체의 MIT 라이선스는 이 런타임에 대한 권한을 부여하지 않습니다.
+
+관련 법령이나 해당 라이선스에서 허용하는 범위를 제외하고 런타임의 복제,
+변경, 파생물 제작, 판매, 대여, 양도, 재허가, 재배포, 역공학, 디컴파일 및
+디스어셈블은 금지됩니다. 권리 고지를 제거하거나 보안 기능을 우회할 수
+없습니다. NVIDIA 구성요소에 오픈소스 의무를 부과하거나 NVIDIA의 승인이
+있는 것처럼 표시해서는 안 됩니다.
+
+이 조건은 다른 구성요소의 라이선스가 허용하는 수정, 교체, 디버깅 등의 권리를
+제한하지 않습니다. 일부 구성요소에는 별도 약관이 적용됩니다. 별도 약관과
+충돌하는 경우 해당 부분에는 그 구성요소의 약관이 우선합니다.
+
+NVIDIA runtime terms
+
+The terms in this notice apply to the NVIDIA runtime files identified in
+components.json. NVIDIA and its licensors retain their rights in those files.
+
+Use these components only as part of Blackwhale RVCv2 Client on a system
+with an NVIDIA GPU. Only this application may access these bundled runtime
+components. Do not supply them as a standalone SDK. The MIT license for
+Blackwhale's own code grants no rights to these components.
+
+Except as permitted by applicable law or the relevant license, do not copy,
+modify, create derivatives of, sell, rent, transfer, sublicense, redistribute,
+reverse engineer, decompile or disassemble these components. Preserve
+proprietary notices and do not circumvent security measures. Do not impose
+open source obligations on the NVIDIA SDK or imply that NVIDIA sponsors or
+endorses this application.
+
+These restrictions do not limit rights to modify, replace or debug other
+components under their own licenses. Separate component terms prevail to
+the extent necessary to resolve any conflict.
+
+NVIDIA license agreements and supplements
+CUDA Toolkit 13.2 Update 2
+https://docs.nvidia.com/cuda/archive/13.2.2/eula/index.html
+cuDNN 9.26.0
+https://docs.nvidia.com/deeplearning/cudnn/backend/v9.26.0/reference/eula.html
+
+Bundled file list and origin
+licenses/nvidia/components.json
+
+PyTorch and separate third-party notices
+runtime/Lib/site-packages/torch-2.15.0+cu132.dist-info/licenses/

@@ -50,7 +50,7 @@ class PopupPolishTests(unittest.TestCase):
         mini.volume_button.click()
         self.assertTrue(all(title.isVisible() for title, _, _ in mini.volume_button.panel.rows.values()))
 
-    def test_backup_logo_visible_through_list_in_both_themes(self):
+    def test_backup_list_is_clear_of_watermarks_in_both_themes(self):
         self.w.on_language_changed(1, persist=False)
         dialog = ProgramSettingsDialog(self.w)
         def close_dialog():
@@ -80,6 +80,6 @@ class PopupPolishTests(unittest.TestCase):
                           plain.pixelColor(round((origin.x() + x) * scale), round((origin.y() + y) * scale))
                           for x in range(10, viewport.width() - 10, 8)
                           for y in range(110, viewport.height() - 10, 8))
-            self.assertGreater(changed, 10, 'Watermark must remain visible inside the list viewport')
+            self.assertEqual(changed, 0, 'Backup rows should be free of background artwork')
             table.selectRow(0)
             self.assertEqual(table.currentRow(), 0)

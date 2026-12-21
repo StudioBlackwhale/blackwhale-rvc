@@ -106,7 +106,7 @@ def _run(app):
             except (OSError, ValueError, RuntimeError):
                 logging.getLogger(__name__).exception("Could not apply installation language; existing settings preserved")
         try:
-            state = json.loads(UI_STATE_PATH.read_text(encoding="utf-8"))
+            state = json.loads(UI_STATE_PATH.read_text(encoding="utf-8-sig"))
             if isinstance(state, dict):
                 set_language(state.get("language", "ja_JP"))
         except (OSError, ValueError):

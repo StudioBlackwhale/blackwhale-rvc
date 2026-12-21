@@ -4,7 +4,7 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QSignalBlocker
+from PySide6.QtCore import Qt, QSignalBlocker, Signal
 from PySide6.QtWidgets import (QApplication, QFileDialog, QGridLayout,
                                QHBoxLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -14,6 +14,7 @@ from file_conversion import FileJob, plan_targets
 from tts_options import TtsOptions, edit_options
 from tts_take import SpeechTake
 from configs import compute_backend
+from infer.lib.model_identity import model_file_signature
 import tts_bridge
 from tts_bridge import ENGINE_KEYS, TextConversionWorker, SynthesisError, runtime_paths, BAD_REFERENCE
 from tts_runner import BASIC_LANGUAGES, CHATTERBOX_LANGUAGES, MELO_LANGUAGES, MELO_ENGLISH
@@ -27,6 +28,7 @@ from rvc_ui_layout_prototype import app_environment
 ENGINES = ('MeloTTS', 'Qwen3-TTS 0.6B', 'Chatterbox Multilingual', 'Qwen3-TTS 1.7B')
 CHATTERBOX = ENGINE_KEYS.index('chatterbox')
 QWEN_VOICES = ('Sohee', 'Vivian', 'Serena', 'Uncle_Fu', 'Dylan', 'Eric', 'Ryan', 'Aiden', 'Ono_Anna')
+CHATTERBOX_AUTO = '自動 (韓・英・日・中)'
 CHATTERBOX_LANGUAGE_TIP = '自動検出は韓国語・英語・日本語・中国語に対応しています。その他の言語は手動で選んでください。'
 STYLES = ('標準', '会話', 'ナレーション')
 EMOTIONS = ('標準', '穏やか', '喜び', '悲しみ', '怒り')
@@ -47,6 +49,9 @@ def text_mode_available():
 
 class TextPanel(QWidget):
     """Capability-aware draft editor, using the client's combos/sliders/theme."""
+
+    take_state_changed = Signal()
+
     def __init__(self, parent=None, *, data_root=None):
         super().__init__(parent)
         self._engine_drafts = {}
@@ -65,11 +70,13 @@ class TextPanel(QWidget):
         self.data_root = data_root or app_environment.PROFILE.data_root
         self.advanced = TtsOptions.load(self.data_root)
         self.edit_advanced = action('Chatterboxの詳細設定', 'settings', height=32)
-        self.edit_advanced.setToolTip('Chatterboxの詳細設定')
+        self.edit_advanced.setToolTip('CFG、モデルの再利用、読み方辞書を設定します。')
         self.edit_advanced.clicked.connect(self._edit_options)
         heading.addWidget(self.edit_advanced)
         upper.addLayout(heading)
         self.take = None
+        self._take_source = None
+        self.using_previous_take = False
         self.make_take = action('生成')
         self.play_take = action('聴く', 'play')
         self.save_take = action('保存')
@@ -151,6 +158,8 @@ class TextPanel(QWidget):
         self._dialog = None
         self.reference_path = ''
         voice = self.controls['voice'][1]
+        # The arrow already owns a separate subcontrol. Leave room for localized voice names.
+        voice.setStyleSheet('QComboBox { padding-right: 4px; }')
         voice.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         grid.removeWidget(voice)
         group = QHBoxLayout()
@@ -200,6 +209,9 @@ class TextPanel(QWidget):
         self.options.addWidget(self.destination)
         self._english_voice = MELO_ENGLISH[0]
         self.controls['language'][1].currentIndexChanged.connect(self._language_changed)
+        self.editor.textChanged.connect(self._sync_take_labels)
+        self.expression.value_applied.connect(self._sync_take_labels)
+        self.controls['language'][1].currentIndexChanged.connect(self._sync_take_labels)
         self.engine.currentIndexChanged.connect(self._engine_changed)
         self._engine_changed(self.engine.currentIndex())
         self.retranslate()
@@ -220,14 +232,40 @@ class TextPanel(QWidget):
         options = edit_options(self, self.data_root, self.advanced)
         if options is not None:
             self.advanced = options
+            self._sync_take_labels()
             if not options.keep_warm:
                 tts_bridge.release_warm()
 
-    def replace_take(self, take):
+    def take_source(self):
+        # Session-only. RVC controls, export paths and keeping the engine warm
+        # do not affect what TTS reads or how it speaks.
+        return (self.editor.toPlainText().strip(), self.controls['language'][1].currentData(),
+                self.expression.value_box.value(), self.reference_path,
+                # Deleting and saving a different preset with the same name
+                # reuses its WAV path, but the previous take is still stale.
+                model_file_signature(self.reference_path),
+                self.advanced.cfg, self.advanced.dictionary)
+
+    def _sync_take_labels(self):
+        previous = (self._active_engine == CHATTERBOX and self.take is not None
+                    and self._take_source != self.take_source())
+        if self.using_previous_take == previous:
+            return
+        self.using_previous_take = previous
+        self.make_take.setText('再生成' if previous else '生成')
+        self.take_heading.setToolTip(
+            '入力が変わりました。試聴・保存・RVC変換には前回のTTS音声を使います。' if previous else '')
+        if self._active_engine == CHATTERBOX:
+            self.take_heading.setText('前回のTTS音声' if previous else 'TTS音声（変換前）')
+        self.take_state_changed.emit()
+
+    def replace_take(self, take, source=None):
         self.player.cancel()
         if self.take is not None:
             self.take.close()
         self.take = take
+        self._take_source = (source or self.take_source()) if take is not None else None
+        self._sync_take_labels()
 
     def _listen(self):
         if self.take is not None:
@@ -302,6 +340,7 @@ class TextPanel(QWidget):
         tip = '参照音声を試聴' if self.reference_path else 'デフォルト音声には試聴用の録音がありません。'
         self.voice_play.setToolTip(tip)
         self.voice_play.setAccessibleName(tr(tip))
+        self._sync_take_labels()
 
     def _language_changed(self, *args):
         if self._active_engine != 0:
@@ -339,9 +378,10 @@ class TextPanel(QWidget):
         choices = CHATTERBOX_LANGUAGES if index == CHATTERBOX else BASIC_LANGUAGES
         with QSignalBlocker(language):
             language.clear()
+            auto = CHATTERBOX_AUTO if index == CHATTERBOX else choices['auto']
             for code, name in choices.items():
-                language.addItem(tr(name) if code == 'auto' else name, code)
-            language.setItemData(0, choices['auto'], Qt.UserRole + 5)
+                language.addItem(tr(auto) if code == 'auto' else name, code)
+            language.setItemData(0, auto, Qt.UserRole + 5)
         self.take_heading.setText('TTS音声（変換前）' if index == CHATTERBOX else 'Text to RVC')
         for control in (self.edit_advanced, *self.take_controls):
             control.setVisible(index == CHATTERBOX)
@@ -370,6 +410,8 @@ class TextPanel(QWidget):
             if key == 'language':
                 tip = (CHATTERBOX_LANGUAGE_TIP if index == CHATTERBOX else
                        '文ごとに言語を自動検出します。判定が異なる場合は言語を指定してください。')
+            elif key == 'voice' and index == CHATTERBOX:
+                tip = 'TTSが話し方を参考にする音声です。変換先のRVCモデルは左側で選びます。'
             combo.setProperty('i18n_toolTip', tip)
             combo.setToolTip(tr(tip))
         self._language_changed()
@@ -379,6 +421,7 @@ class TextPanel(QWidget):
             control.setVisible(index == 2)
         self.note.setVisible(index in (0, 1))
         self.note.setText(CAPABILITY_NOTES[index])
+        self._sync_take_labels()
 
     def retranslate(self):
         self.editor.setPlaceholderText(tr('読み上げたい文章を入力してください。'))
@@ -422,9 +465,6 @@ class TextModeActions(FileModeActions):
             self.text_footer_group = QWidget(self.footer_frame)
             row = QHBoxLayout(self.text_footer_group)
             row.setContentsMargins(0, 0, 0, 0)
-            row.setSpacing(12)
-            self.text_full_heading = label('一括処理', 'SubText')
-            row.addWidget(self.text_full_heading)
             self.text_generate_button = button('TTS生成 + RVC変換', 'Primary')
             self.text_generate_button.clicked.connect(self.on_text_generate)
             panel = self.text_card_frame
@@ -434,8 +474,9 @@ class TextModeActions(FileModeActions):
             self.text_result_button.clicked.connect(
                 lambda: panel.player.toggle(self.text_result_button, self._text_output))
             self.text_result_button.hide()
-            self._pending_take = None
+            self._pending_take = self._pending_take_source = None
             self._text_job_mode = 'full'
+            panel.take_state_changed.connect(self._sync_text_status_label)
             panel.make_take.clicked.connect(lambda: self._start_text_job('preview'))
             panel.save_take.clicked.connect(self._save_take)
             panel.reconvert.clicked.connect(lambda: self._start_text_job('reuse'))
@@ -482,6 +523,16 @@ class TextModeActions(FileModeActions):
             self._text_mode = was_text
         return result
 
+    def confirm_quit_during_file_conversion(self):
+        if not getattr(self, '_text_mode', False):
+            return super().confirm_quit_during_file_conversion()
+        if not self.file_conversion.is_running:
+            return True
+        dialog = AppMessageDialog('Text to RVC',
+                                  '終了すると処理が中止され、未保存の音声は失われます。\n終了しますか？',
+                                  self, confirm=True)
+        return bool(dialog.exec())
+
     def shutdown_file_conversion(self):
         panel = getattr(self, 'text_card_frame', None)
         if panel is not None:
@@ -494,7 +545,7 @@ class TextModeActions(FileModeActions):
             panel.replace_take(None)
             if self._pending_take is not None:
                 self._pending_take.close()
-                self._pending_take = None
+                self._pending_take = self._pending_take_source = None
             panel.library.clear_session()
 
     def _sync_file_settings_from_model(self):
@@ -509,7 +560,7 @@ class TextModeActions(FileModeActions):
             self.text_generate_button.setFixedHeight(self.footer_control_group.height())
             result = self.text_result_button
             result.move(self.file_progress_label.geometry().center().x() - result.width() // 2,
-                        self.footer_control_group.geometry().center().y() - result.height() // 2 + 1)
+                        self.footer_metrics_group.geometry().center().y() - result.height() // 2 + 1)
 
     def _apply_file_mode_layout(self):
         super()._apply_file_mode_layout()
@@ -583,7 +634,6 @@ class TextModeActions(FileModeActions):
         btn.setText('キャンセル' if running else 'TTS生成 + RVC変換')
         hint = 'キャンセル' if running else '文章を新しく読み上げ、選択したRVCモデルで変換してWAVで保存します。前のTTS音声は使いません。'
         btn.setToolTip(hint + ('\n\n' + problem if problem else ''))
-        self.text_full_heading.setVisible(not running)
         kind = 'Outlined' if running else 'Primary'
         if btn.property('buttonKind') != kind:
             btn.setProperty('buttonKind', kind)
@@ -692,6 +742,7 @@ class TextModeActions(FileModeActions):
                 take.close()
             return
         self._pending_take = take
+        self._pending_take_source = panel.take_source() if take is not None else None
         self._text_job_mode = mode
         self._conversion_model = ''
         self._text_cancelling = False
@@ -744,9 +795,10 @@ class TextModeActions(FileModeActions):
         self._text_cancelling = False
         self._lock_text_controls(False)
         take, self._pending_take = self._pending_take, None
+        source, self._pending_take_source = self._pending_take_source, None
         captured = bool(take and (not cancelled or self._text_output) and take.path.is_file())
         if captured:
-            self.text_card_frame.replace_take(take)
+            self.text_card_frame.replace_take(take, source)
         elif take:
             take.close()
         if self._text_error or cancelled:
@@ -758,12 +810,21 @@ class TextModeActions(FileModeActions):
         if self._text_error and not self._text_output and not cancelled and not self._offer_compute_recovery():
             AppMessageDialog('Text to RVC', tr(self._text_error), self).exec()
 
+    def _sync_text_status_label(self):
+        if not getattr(self, '_text_mode', False):
+            return
+        status = self._text_status
+        if getattr(self, '_text_cancelling', False):
+            status = 'キャンセル中…'
+        elif status == 'TTS音声を生成しました' and self.text_card_frame.using_previous_take:
+            status = '入力を変更しました'
+        self.footer_status_label.setText(status)
+
     def _render_file_status(self):
         if not getattr(self, '_text_mode', False):
             return super()._render_file_status()
         running = self.file_conversion.is_running
-        cancelling = getattr(self, '_text_cancelling', False)
-        self.footer_status_label.setText('キャンセル中…' if cancelling else self._text_status)
+        self._sync_text_status_label()
         self.file_progress_label.setVisible(running)
         self.text_result_button.setVisible(not running and bool(self._text_output))
         self.text_result_button.raise_()

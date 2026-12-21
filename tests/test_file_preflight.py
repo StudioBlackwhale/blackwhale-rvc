@@ -73,9 +73,11 @@ class InspectionControllerTests(unittest.TestCase):
         self.addCleanup(controller.shutdown)
         errors = []
         controller.inspected.connect(lambda path, result: errors.append(result.error))
-        controller.request([('bad', None)])
-        self.settle(controller)
-        self.assertIn('division by zero', errors[0])
+        with self.assertLogs('file_preflight', level='ERROR') as logged:
+            controller.request([('bad', None)])
+            self.settle(controller)
+        self.assertIn('division by zero', '\n'.join(logged.output))
+        self.assertEqual(errors, ['音声処理に失敗しました。詳細はログを確認してください。'])
 
     def test_changed_during_check_and_transient_error_are_retried(self):
         entered, release = threading.Event(), threading.Event()

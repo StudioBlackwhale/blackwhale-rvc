@@ -1,0 +1,97 @@
+Blackwhale RVCv2 Client 4.0
+Windows runtime notices
+
+CPython 3.14.11 for Windows x64
+Copyright (c) 2001 Python Software Foundation; All Rights Reserved
+
+The Python Software Foundation License Version 2 and the accompanying
+licenses are in runtime/LICENSE.txt. The Windows embeddable package is
+configured through python314._pth to read Lib\site-packages and import
+site. The client supplies its dependencies separately in that directory.
+
+The CPython-Acknowledgements.txt file reproduces the incorporated-software
+notices from the CPython 3.14.11 documentation. It describes upstream
+components and does not imply that every optional component is installed.
+See https://docs.python.org/3.14/license.html
+
+The embedded interpreter includes the following components.
+
+  OpenSSL 3.5.10 (libssl-3.dll, libcrypto-3.dll)
+    Apache License, Version 2.0, included in runtime/LICENSE.txt.
+    https://github.com/openssl/openssl/blob/openssl-3.5.10/LICENSE.txt
+  bzip2 1.0.8, libffi 3.4.4 and Zstandard 1.6.0
+    See runtime/LICENSE.txt for their respective licenses.
+  Expat
+    See Expat-COPYING.txt and CPython-Acknowledgements.txt.
+  HACL* hash code
+    See HACL-Hash-MIT.txt.
+  libmpdec 4.0.0
+    See mpdecimal-COPYRIGHT.txt.
+  zlib-ng 2.2.5
+    See zlib-ng-LICENSE.txt.
+  LibTomMath
+    See LibTomMath-LICENSE.txt.
+  SQLite 3.50.4
+    The authors dedicate the SQLite code to the public domain.
+    https://www.sqlite.org/copyright.html
+  liblzma from XZ Utils 5.2.5
+    The upstream licensing summary places liblzma in the public domain.
+    https://github.com/python/cpython-source-deps/blob/xz-5.2.5/COPYING
+
+Microsoft Visual C++ runtime components for Windows x64
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+The Windows build ships unmodified x64 Microsoft Visual C++ binaries
+from Visual Studio 2026, VC/Redist/MSVC/14.52.37025/x64, file version
+14.52.37029.0. They replace the versions otherwise distributed with
+the interpreter and native Python packages. File names required by
+existing package loaders may include a suffix from the original wheel.
+The suffix identifies an import name and is not a file digest.
+
+  concrt140.dll  SHA-256 8efda0374a4b4df975feeefbea3d86cafdd36802a0144c3d261295bd268071c7
+  msvcp140.dll  SHA-256 59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685
+  msvcp140_1.dll  SHA-256 1c6522f4d005539109aa040f063659704bfda94a224142f50942573cfbcf7ec9
+  msvcp140_2.dll  SHA-256 56318c983acc3914f8523be61f6b1f1c91e6c1ae4b6c531169882aa59baaec6b
+  msvcp140_atomic_wait.dll  SHA-256 8b10c6bd4c3c427ce7c8be96ef0fef0f8187bc236962be62a03caef834b37dcd
+  msvcp140_codecvt_ids.dll  SHA-256 695dbb4921cc1536429d238488cbee73581357a2fa05bb5c87b0f6ae48efcaca
+  vcamp140.dll  SHA-256 5f8760c808e0e56b80d8884072007703ae48494e91f37e4ec986bcfd6632cff6
+  vccorlib140.dll  SHA-256 d247b63cf9b93a5769b5ac205e10fe29029c8ddce1b800159dc6061a36a1c149
+  vcomp140.dll  SHA-256 294397f642d824a97de354aa625f993a97f34d729eca1bde56d5a897ae574888
+  vcruntime140.dll  SHA-256 eb1ee979bf02324712346e5bdbfc59c785388bc50d18cc2688aae4b0734915a0
+  vcruntime140_1.dll  SHA-256 a14b4a42a2c6df04d6d53a8340816023d953406f7f3d94996c7cab30c414ff63
+  vcruntime140_threads.dll  SHA-256 44a0a0b925242699f2b31bf40a43b54ab3513584dfe7869521d1983e40ea1f06
+
+Microsoft Distributable Code
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+These conditions apply solely to the Microsoft components. The client
+and its other libraries retain their respective licenses. For the
+embedded Python build, the additional Windows conditions in
+runtime/LICENSE.txt also apply.
+
+Use Microsoft components only as part of this application on supported
+Microsoft platforms. Preserve all Microsoft copyright, trademark and
+patent notices. Do not imply Microsoft authorship or endorsement or use
+Microsoft trademarks in application names. Do not include these files
+in malicious, deceptive or unlawful software. No rights to Microsoft
+source code, standalone redistribution or relicensing are granted here.
+
+Distribute these unmodified components only as part of the application
+with its substantial independent functionality and under applicable
+Microsoft distribution rights. Require distributors and external end
+users to accept terms protecting these components at least as much as
+the applicable Microsoft terms. Anyone distributing under an independent
+Visual Studio license must also meet the applicable distribution,
+indemnification and defense obligations in that license. Do not include
+pre-release components or impose source-disclosure or modification
+requirements on Microsoft code. This clause does not limit rights
+granted by other applicable licenses for their respective components,
+including permitted library substitution and debugging.
+
+See licenses/audio-sources/windows/WINDOWS-NOTICES.txt and
+https://visualstudio.microsoft.com/license-terms/vs2026-ga-community/
+
+Microsoft references
+https://visualstudio.microsoft.com/license-terms/vs2026-ga-community/
+https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution
+https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170

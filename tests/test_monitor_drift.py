@@ -28,7 +28,7 @@ class _Device:
         return _NullStream()
 
 
-def _run(cls, rate, block_ms, seconds, ppm=0, late=None, low=False, callback=None):
+def _run(cls, rate, block_ms, seconds, ppm=0, late=None, low=False, callback=None, phase=0):
     frames = rate * block_ms // 1000
     period = callback or rate // 100
     m = cls(_Device(), 1, rate, frames, low_latency=low)
@@ -39,7 +39,7 @@ def _run(cls, rate, block_ms, seconds, ppm=0, late=None, low=False, callback=Non
     out = np.empty((period, 2), np.float32)
     clock = 0
     for i in range(int(seconds * 1000 // block_ms) + 1):
-        arrival = i * frames * (1000000 + ppm) + (late or {}).get(i, 0) * rate * 1000
+        arrival = i * frames * (1000000 + ppm) + (late or {}).get(i, 0) * rate * 1000 - phase * 1000000
         while clock * 1000000 < arrival:
             m._callback(out, period, None, None)
             clock += period
@@ -69,6 +69,43 @@ class MonitorDriftTests(unittest.TestCase):
                 m = _run(MonitorOutput, rate, block_ms, 180, callback=callback)
                 self.assertEqual(m.clock_samples, 0)
                 self.assertEqual((m.inserted_samples, m.dropped_samples), (0, 0))
+
+    def test_slow_device_callback_phase_is_not_drift(self):
+        # 650 ms at 44.1 kHz is seven frames short of 14 x 2048.
+        # The apparent low point drifts for minutes even with identical clocks.
+        for offset in (0, 1024, 1945):
+            with self.subTest(offset=offset):
+                m = _run(MonitorOutput, 44100, 650, 450, callback=2048, phase=offset)
+                self.assertEqual((m.clock_samples, m.inserted_samples, m.dropped_samples), (0, 0, 0))
+
+    def test_large_period_drift_and_frame_accounting(self):
+        for rate, period in ((44100, 2048), (48000, 1200)):
+            for ppm in (-100, 100):
+                with self.subTest(rate=rate, period=period, ppm=ppm):
+                    m = _run(MonitorOutput, rate, 300, 600, ppm, callback=period)
+                    self.assertEqual((m.inserted_samples, m.dropped_samples, m.dropped_blocks), (0, 0, 0))
+                    self.assertEqual(np.sign(m.clock_samples), np.sign(ppm))
+                    self.assertEqual(600 * rate + m.prefilled_samples + m.clock_samples,
+                                     m.played_samples + m._count)
+
+    def test_large_period_cushion_is_local_to_one_buffered_session(self):
+        m = MonitorOutput(_Device(), 1, 48000, 14400)
+        self.addCleanup(m.close)
+        m.set_enabled(True)
+        block = np.full(14400, .2, np.float32)
+        out = np.empty((2048, 2), np.float32)
+        m.feed(block)
+        m._callback(out, 2048, None, None)
+        self.assertEqual(m.prefilled_samples, 2048 + 720)
+        np.testing.assert_array_equal(out, 0)
+        m.set_low_latency(True)
+        m.feed(block)
+        m._callback(out, 2048, None, None)
+        np.testing.assert_array_equal(out[:, 0], block[:2048])
+        m.set_low_latency(False)
+        m.feed(block)
+        m._callback(out[:480], 480, None, None)
+        self.assertEqual(m.prefilled_samples, 2048 + 720 + 2400)
 
     def test_two_stage_cut_keeps_jitter_margin(self):
         m = _run(MonitorOutput, 48000, 300, 9, late={2: 160, 4: 10, 28: 130})

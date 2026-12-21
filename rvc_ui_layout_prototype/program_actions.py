@@ -108,8 +108,7 @@ class ProgramActions:
         shown_after = bool(value.get('show_sample_models', True))
         hiding = shown_before and not shown_after
         if hiding:
-            selected = self._selected_preset()
-            if selected is not None and is_sample(selected) and self._preset_in_use(selected['id']):
+            if any(is_sample(item) and self._preset_in_use(item['id']) for item in self.presets):
                 raise ValueError('変換中のサンプルモデルは非表示にできません。変換を停止してから変更してください。')
         from model_management import apply_model_edits
         updated_presets = apply_model_edits(self.presets, model_changes)
@@ -119,9 +118,7 @@ class ProgramActions:
         for previous, item in zip(self.presets, updated_presets):
             if bool(previous.get('hidden')) != bool(item.get('hidden')):
                 visibility_changed = True
-                file_running = bool(self._file_mode_active() and self.file_conversion.is_running
-                                    and item['id'] == self.selected_preset_id)
-                if item.get('hidden') and (self._preset_in_use(item['id']) or file_running):
+                if item.get('hidden') and self._preset_in_use(item['id']):
                     raise ValueError('変換中のモデルは非表示にできません。変換を停止してから非表示にしてください。')
             if item != previous:
                 item['updated_at'] = self._timestamp()

@@ -88,6 +88,17 @@ class RemovalRepairTests(unittest.TestCase):
         self.assertIn('phase=="done"&&!RemovalReady(record.Folder,key)', WIZARD)
         self.assertIn('!InstalledClient.RemovalRegistered(destination,allUsers)', WIZARD)
 
+    def test_fresh_removal_failure_does_not_assume_a_migration_journal(self):
+        import json
+        values = WIZARD.split('{"removalFresh",new[]{', 1)[1].split('}}', 1)[0]
+        messages = json.loads('[' + values + ']')
+        self.assertEqual(len(messages), 10)
+        self.assertTrue(all('Windows' in msg for msg in messages))
+        self.assertEqual(WIZARD.count('T(UpdateMode?"removalIncomplete":"removalFresh")'), 2)
+        read = WIZARD.split('static InstalledClient ReadScope(', 1)[1].split('static bool MatchesLauncher', 1)[0]
+        self.assertIn('if(phase==""&&!Directory.Exists(record.Folder+".upgrade-4.0")&&!RemovalReady(record.Folder,key))', read)
+        self.assertLess(read.index('Problem="removalFresh"'), read.index('record.Resume=true'))
+
     def test_removal_metadata_guarded_and_quiet_command_is_preserved(self):
         publish = ENGINE.split('function PublishRemoval(', 1)[1].split('end;\n#endif', 1)[0]
         write = publish.index("RegWriteStringValue(HKA, Key, 'UninstallString'")

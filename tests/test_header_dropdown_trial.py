@@ -52,6 +52,24 @@ class HeaderTrialTests(unittest.TestCase):
                 self.app.processEvents()
                 w.grab().save(str(folder / ('%d-%s.png' % (language, 'dark' if dark else 'light'))))
 
+    def test_host_refresh_fits_longer_names(self):
+        from unittest.mock import patch
+        from ui_i18n import SUPPORTED_LANGUAGES
+        w = self.w
+        combo = w.audio_host_combo
+        for language in range(len(SUPPORTED_LANGUAGES)):
+            w.on_language_changed(language, persist=False)
+            for names in (['MME'], ['MME', 'Windows DirectSound', 'ASIO']):
+                hosts = [dict(index=i, name=name) for i, name in enumerate(names)]
+                with patch.object(w, '_load_audio_device_data', return_value=(hosts, [])):
+                    w.refresh_monitor_devices()
+                self.app.processEvents()
+                option = QStyleOptionComboBox()
+                combo.initStyleOption(option)
+                field = combo.style().subControlRect(QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, combo)
+                self.assertGreaterEqual(field.width(), max(combo.fontMetrics().horizontalAdvance(n) for n in names))
+                self.assertEqual(combo.geometry().right() + 1, w.audio_header.width())
+
     def test_chevrons_follow_both_compact_and_normal_heights(self):
         for combo in (self.w.audio_host_combo, self.w.algorithm_combo, self.w.audio_input_combo):
             arrow = combo._arrow_label

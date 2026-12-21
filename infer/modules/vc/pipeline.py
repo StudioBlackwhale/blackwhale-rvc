@@ -8,7 +8,7 @@ from time import time as ttime
 
 import librosa
 import numpy as np
-import parselmouth
+from infer.lib.pitch_track import pitch_track
 import pyworld
 import torch
 import torch.nn.functional as F
@@ -99,16 +99,7 @@ class Pipeline(object):
         f0_mel_min = 1127 * np.log(1 + f0_min / 700)
         f0_mel_max = 1127 * np.log(1 + f0_max / 700)
         if f0_method == "pm":
-            f0 = (
-                parselmouth.Sound(x, self.sr)
-                .to_pitch_ac(
-                    time_step=time_step / 1000,
-                    voicing_threshold=0.6,
-                    pitch_floor=f0_min,
-                    pitch_ceiling=f0_max,
-                )
-                .selected_array["frequency"]
-            )
+            _, f0 = pitch_track(x, self.sr, time_step / 1000, f0_min, f0_max)
             pad_size = (p_len - len(f0) + 1) // 2
             if pad_size > 0 or p_len - len(f0) - pad_size > 0:
                 f0 = np.pad(
@@ -299,7 +290,7 @@ class Pipeline(object):
             raise ValueError("音声が短すぎます。もう少し長い音声を選択してください。")
         index = big_npy = None
         if index_rate != 0:
-            index, big_npy = load_voice_index(file_index, read_faiss_index)
+            index, big_npy = load_voice_index(file_index, read_faiss_index, version=version)
         audio = signal.filtfilt(bh, ah, audio)
         audio_pad = np.pad(audio, (self.window // 2, self.window // 2), mode="reflect")
         opt_ts = []

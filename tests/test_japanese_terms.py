@@ -39,7 +39,7 @@ class JapaneseTermsTests(unittest.TestCase):
         for key, label in expected.items():
             self.assertIn('「' + label + '」', tr(PARAMETER_ALIASES[key]))
             self.assertIn('他のRVCクライアント', tr(PARAMETER_ALIASES[key]))
-        self.assertIn('他のRVCクライアント', tr(PARAMETER_TOOLTIPS['追加推論時間']))
+        self.assertNotIn('他のRVCクライアント', tr(PARAMETER_TOOLTIPS['追加推論時間']))
 
     def test_every_other_language_retains_japanese_and_adds_literal_translation(self):
         for language in SUPPORTED_LANGUAGES[1:]:
@@ -52,7 +52,7 @@ class JapaneseTermsTests(unittest.TestCase):
                     self.assertRegex(translated, re.escape(name) + r'\([^()]+\)')
                 self.assertNotRegex(translated, r'F0 method|Pitch extractor|Extra conversion size|Chunk size|Crossfade length')
             past = tr(PARAMETER_TOOLTIPS['追加推論時間'])
-            self.assertIn('追加推論時間(', past)
+            self.assertNotIn('追加推論時間(', past)
         set_language('ko_KR')
         self.assertIn('検索特徴率(검색 특징 비율)', tr(PARAMETER_ALIASES['Index使用率']))
         self.assertIn('サンプル長(샘플 길이)', tr(PARAMETER_ALIASES['サンプリング長さ']))
@@ -70,7 +70,9 @@ class JapaneseTermsTests(unittest.TestCase):
         from fade_modes import INTEGRATED_HINT
         for language in SUPPORTED_LANGUAGES:
             set_language(language)
-            for source in (*PARAMETER_ALIASES.values(), INTEGRATED_HINT, PARAMETER_TOOLTIPS['追加推論時間']):
+            for tip in (INTEGRATED_HINT, PARAMETER_TOOLTIPS['追加推論時間']):
+                self.assertNotIn('RVC', tr(tip), language)
+            for source in PARAMETER_ALIASES.values():
                 text = tr(source)
                 self.assertIn('RVC', text, language)
                 self.assertNotRegex(text, r'Retrieval-based-Voice-Conversion-WebUI|WebUI|RVC本家|RVC 본가|RVC 本家|original RVC|일본어 (?:Web)?UI|日本語(?:Web)?UI|Japanese (?:Web)?UI|日文(?:介面|界面| WebUI)')

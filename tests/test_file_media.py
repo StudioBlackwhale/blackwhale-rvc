@@ -16,22 +16,13 @@ import soundfile as sf
 
 import file_media as media
 import file_conversion as conversion
+from video_fixtures import video_packets
 
 
 def make_video(path, audio=True, offset=Fraction(0), audio_key='m4a', video_codec='mpeg4', audio_tracks=2,
-               frames=50, playback_flags=False):
+               playback_flags=False):
     with av.open(str(path), 'w') as out:
-        video = out.add_stream(video_codec, rate=25)
-        video.codec_context.thread_count = 1
-        video.width, video.height = 64, 64
-        video.pix_fmt = 'yuvj420p' if video_codec == 'mjpeg' else 'yuv420p'
-        packets = []
-        for i in range(frames):
-            pixels = np.full((64, 64, 3), i * 4, dtype='uint8')
-            frame = av.VideoFrame.from_ndarray(pixels, format='rgb24')
-            frame.pts = i
-            packets.extend(video.encode(frame))
-        packets.extend(video.encode())
+        packets = video_packets(out, video_codec)
         if audio:
             for index in range(audio_tracks):
                 stream, rate = media.add_audio(out, media.audio_format(audio_key), 48000)
@@ -59,7 +50,7 @@ def packet_bytes(path, kind, ordinal=0):
     with media.open_input(path) as source:
         stream = [s for s in source.streams if s.type == kind][ordinal]
         return [(hashlib.sha256(bytes(p)).hexdigest(), float(p.pts * p.time_base))
-                for p in source.demux(stream) if p.dts is not None]
+                for p in source.demux(stream) if p.size]
 
 
 def attach_test_cover(path, audio_key):
@@ -181,7 +172,7 @@ class MediaTests(unittest.TestCase):
         source, target = self.root / 'in.webm', self.root / 'out.webm'
         # A positive offset avoids the legacy muxer's negative-PTS compensation.
         make_video(source, offset=Fraction(1, 8), audio_tracks=1, audio_key='opus',
-                   video_codec='libvpx', frames=25)
+                   video_codec='vp8')
         result = media.preflight(source, 'opus', video_format='webm')
         self.assertFalse(result.error, result.error)
         tone = (np.sin(np.arange(48000) * .04) * .15).astype('float32')
@@ -194,7 +185,7 @@ class MediaTests(unittest.TestCase):
             with self.subTest(offset=offset):
                 source = self.root / 'source.webm'
                 make_video(source, offset=offset, audio_tracks=1, audio_key='opus',
-                           video_codec='libvpx', frames=25)
+                           video_codec='vp8')
                 with media.open_input(source) as src:
                     first = next(src.decode(audio=0))
                     audible_start = first.pts * first.time_base
@@ -206,13 +197,67 @@ class MediaTests(unittest.TestCase):
                 self.assertEqual(encoder.call_args.args[4], audible_start)
 
     def test_h264_mp4_copy_remains_decodable_and_preserves_packets(self):
-        source, target = self.root / 'h264.mp4', self.root / 'output.mp4'
-        make_video(source, video_codec='libx264')
-        self.assertFalse(media.preflight(source, 'm4a', video_format='mp4').error)
-        media.write_result(target, np.zeros(48000, dtype='int16'), 48000, 'm4a', source, 1, 'mp4')
-        self.assertEqual(packet_bytes(source, 'video'), packet_bytes(target, 'video'))
-        with media.open_input(target) as saved:
-            self.assertEqual(sum(1 for _ in saved.decode(video=0)), 50)
+        self.check_mp4_video_copy('h264')
+
+    def test_hevc_mp4_copy_remains_decodable_and_preserves_packets(self):
+        self.check_mp4_video_copy('hevc')
+
+    def check_mp4_video_copy(self, codec):
+        source = self.root / (codec + '.mp4')
+        make_video(source, video_codec=codec)
+        self.assertEqual(media.probe(source).video_codecs, (codec,))
+        original = packet_bytes(source, 'video')
+        self.assertEqual(len(original), 60)
+        # B-frames require decode order to differ from presentation order.
+        pts = [p[1] for p in original]
+        self.assertNotEqual(pts, sorted(pts))
+
+        def decoded_frames(path):
+            with media.open_input(path) as movie:
+                return [hashlib.sha256(frame.to_ndarray(format='rgb24')).digest()
+                        for frame in movie.decode(video=0)]
+
+        frames = decoded_frames(source)
+        self.assertEqual(len(frames), 60)
+        for fmt in ('mp4', 'mov', 'mkv', 'ts'):
+            with self.subTest(container=fmt):
+                target = self.root / ('output.' + fmt)
+                checked = media.preflight(source, 'm4a', video_format=fmt)
+                self.assertFalse(checked.error, checked.error)
+                media.write_result(target, np.zeros(48000, dtype='int16'), 48000, 'm4a', source, 1, fmt)
+                # TS changes packet framing (Annex B), MKV rounds to ms. In all
+                # cases compare decoded images and presentation order/timing.
+                copied = packet_bytes(target, 'video')
+                self.assertEqual(len(copied), len(original))
+                self.assertEqual(decoded_frames(target), frames)
+                for (_, before), (_, after) in zip(original, copied):
+                    self.assertAlmostEqual(before - pts[0], after - copied[0][1], delta=.001)
+                if fmt in ('mp4', 'mov'):
+                    self.assertEqual(original, copied)
+                    self.assertEqual(packet_bytes(source, 'audio'), packet_bytes(target, 'audio'))
+                self.assertLess(np.max(np.abs(media.decode(target, 1))), .001)
+
+    def test_av1_decoder_only_stream_can_be_copied_without_encoder_lookup(self):
+        # libdav1d has no encoder. A template opened for encoding would fail
+        # despite all three containers accepting this original AV1 stream.
+        source = self.root / 'av1.mp4'
+        make_video(source, video_codec='av1', audio_tracks=1)
+        original = packet_bytes(source, 'video')
+        self.assertEqual(len(original), 24)
+        for fmt, audio in (('mp4', 'm4a'), ('mkv', 'flac'), ('webm', 'opus')):
+            with self.subTest(container=fmt):
+                target = self.root / ('output.' + fmt)
+                checked = media.preflight(source, audio, video_format=fmt)
+                self.assertFalse(checked.error, checked.error)
+                data = (np.sin(np.arange(48000) * .04) * .15).astype('float32')
+                media.write_result(target, data, 48000, audio, source, 0, fmt)
+                copied = packet_bytes(target, 'video')
+                self.assertEqual([p[0] for p in original], [p[0] for p in copied])
+                for (_, before), (_, after) in zip(original, copied):
+                    self.assertAlmostEqual(before - original[0][1], after - copied[0][1], delta=.001)
+                with media.open_input(target) as saved:
+                    self.assertEqual(sum(1 for _ in saved.decode(video=0)), 24)
+                self.assertGreater(np.std(media.decode(target)), .05)
 
     def test_decode_keeps_real_timestamp_gaps(self):
         source = self.root / 'gap.mka'
@@ -258,12 +303,13 @@ class MediaTests(unittest.TestCase):
 
     def test_mjpeg_video_without_average_frame_rate_stays_video(self):
         path = self.root / 'timed.mkv'
-        make_video(path, audio_key='flac', video_codec='mjpeg', frames=1, audio_tracks=1)
+        make_video(path, audio_key='flac', video_codec='mjpeg', audio_tracks=1)
         # Omit Matroska's optional DefaultDuration while preserving all element sizes.
         duration_id = bytes.fromhex('23 e3 83')
         data = path.read_bytes()
-        self.assertIn(duration_id, data)
-        path.write_bytes(data.replace(duration_id, bytes.fromhex('23 e3 84'), 1))
+        # A template-based mux may already omit it. Verify the demuxed result below.
+        if duration_id in data:
+            path.write_bytes(data.replace(duration_id, bytes.fromhex('23 e3 84'), 1))
         with media.open_input(path) as src:
             # FFmpeg's unknown 0/0 rate is exposed as None or AVRational.
             rate = src.streams.video[0].average_rate

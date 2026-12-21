@@ -15,7 +15,7 @@
 ## 준비
 
 - [Python 3.14.11 내장판](https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip) SHA-256은 `52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964`이다. 빈 runtime 디렉터리에 풀고 python314._pth에 python314.zip, 점 하나, Lib\site-packages, import site를 한 줄씩 둔다.
-- 기본 구성은 `packaging/runtime-314.lock`, Chatterbox 통합 구성은 `packaging/runtime-314-chatterbox.lock`을 사용한다. 두 구성 모두 공식 DPDFNet과 ONNX Runtime 휠을 사용한다. 로컬에서 별도로 빌드한 Windows ML 의존 패키지는 사용하지 않는다.
+- CUDA용 PyTorch 구성은 [기본](runtime-314.lock) 또는 [Chatterbox 통합](runtime-314-chatterbox.lock) 파일을 사용한다. CPU용 PyTorch 구성은 [기본](runtime-314-cpu.lock) 또는 [Chatterbox 통합](runtime-314-chatterbox-cpu.lock) 파일을 사용한다. [자동 선택 설치기](online/automatic/README.md)는 장치에 맞는 구성 하나만 설치한다. 네 구성 모두 공식 DPDFNet과 ONNX Runtime 휠을 사용한다. 로컬에서 별도로 빌드한 Windows ML 의존 패키지는 사용하지 않는다.
 - 첫 준비는 개발용 빌드 환경에서 한다. 이후 로컬 캐시로 설치하려면 같은 플랫폼용 휠과 빌드 의존성이 준비돼 있어야 한다. 모든 검사에 사용하는 임시 경로와 캐시를 별도 작업 폴더에 지정한다. 실행 중인 앱이나 기존 개발판의 폴더를 대상으로 쓰지 않는다.
 
 ## 네이티브 구성 요소
@@ -152,7 +152,7 @@ if ($proc.ExitCode -or !(Test-Path "$audit/origins.json")) { throw 'Runtime orig
 
 - 지원하는 등록 버전은 1.1.0, 1.1.1, 1.1.2, 2.0.0(11월 4일 최종 빌드), 3.0.0, 3.0.1, 3.1.1, 3.1.2, 3.1.3이다. 실행기 버전, 경로 및 설치 범위가 일치하면 업데이트로 전환한다. 등록이 없으면 새 설치로 시작한다. 중복 등록이나 알 수 없는 버전, 파일 충돌이 있으면 자동 덮어쓰기를 중단한다. 사용자 설정과 개인 음성 모델은 보존한다.
 - 빌드 시 원본 3.1.3 배포 목록을 `-PreviousManifest`로 제공한다. [버전별 차이](legacy-releases.json)를 적용한 후 해시를 확인한다. [온라인 설치기](SETUP-WIZARD.md)는 설치 데이터를 내려받아 검증한다. 함께 제공된 분할 자료가 모두 있으면 로컬 파일을 사용한다. 오프라인 ZIP은 압축을 모두 풀고 실행한다. Python은 설치 데이터에 포함된다. 기존 프로그램은 트레이에서 완전히 종료한다. 업데이트 시 VB-CABLE 설정과 언어 선택은 유지한다.
-- 잠금 파일에 맞는 Chatterbox 휠은 [offline2 빌드 방법](chatterbox-offline/README.md)을 참고한다.
+- 잠금 파일에 맞는 Chatterbox offline3와 S3Tokenizer inference2 휠은 [빌드 방법](speech-refresh/README.md)을 참고한다.
 - 일반 설치 엔진은 새 파일을 확인하고 설치 등록과 완료 기록을 대조한 뒤 이전 배포 목록과 일치하는 구형 파일과 이전 모듈에 대응하는 3.9 바이트코드를 정리한다. 개인 자료와 출처 불명 파일은 건드리지 않는다. 설정 복구용 사본과 작업 기록은 별도 폴더에 남긴다. 정리 경고가 뜨면 복구 폴더를 유지하고 설치 로그를 확인한다. 설치가 중단됐을 때는 먼저 등록과 파일 상태를 확인한다.
 - `runtime-314-chatterbox.lock`은 공용 92개와 추가 16개를 포함한다. 다국어 모델은 `assets/chatterbox`에 둔다. [원본 목록](chatterbox-weights.json)의 모델과 중국어 분절기 파일이 모두 있어야 한다. 실제 파일 목록을 만드는 단계에서 SHA-256을 검사한다. 모델에 사용되는 별도 프로세스는 같은 `runtime/python.exe`를 사용한다. Chatterbox 0.1.7 기반 로컬 패키지는 의존성 선언을 조정했고 중국어 토큰화에 번들 사전 두 종류를 사용한다. 일본어 한자 독음은 사용자 발음 사전을 먼저 적용한 뒤 SudachiPy 0.7.0과 SudachiDict Core 20261015로 처리한다. 사전은 런타임에 동봉하며 온라인 설치가 필요 없다. [일본어 파일 목록](chatterbox-japanese.json)으로 네이티브 모듈과 사전의 해시를 검사한다. 생성 모델과 워터마크는 유지한다.
 - 설치된 앱의 텍스트 모드에는 Chatterbox만 표시한다. 개발판은 기존 외부 엔진 설정도 지원한다. Chatterbox가 없는 기존 개발판은 이전 외부 런타임 경로를 유지한다. 메인 앱의 CPU 또는 AMD·Intel GPU 선택은 합성 CPU로, 명시한 CUDA 선택은 동일 어댑터로 전달한다.
@@ -164,3 +164,24 @@ if ($proc.ExitCode -or !(Test-Path "$audit/origins.json")) { throw 'Runtime orig
 ```
 
 `local-setup`에 생성되는 ZIP은 한 번에 내려받아 모두 압축 해제한다. EXE 옆에 이름이 일치하는 BIN 파일이 있어야 한다. 마법사는 데이터 파일과 내장 설치 엔진의 무결성을 확인한다. 서명과 실제 Windows 설치·제거 시험, 배포 권리 확인은 로컬 빌드와 별도다.
+
+## 배포용 미디어 및 런타임 준비
+
+- FFmpeg 8.0.1과 PyAV 17.0.1의 Windows용 변경본을 사용한다. 네 잠금 파일의 PyAV 휠은 일반 PyPI 배포본과 다르다. 휠을 직접 복원해 해시가 바뀐 경우 원본·변경점·링크 대상과 변환 시험을 먼저 확인하고 잠금 파일과 검증 목록을 함께 갱신한다.
+- [FFmpeg 구성](ffmpeg/build.sh)과 [호환성 변경](ffmpeg/patch_svt.py), [휠 생성 도구](pyav/build.py)를 참고한다. FFmpeg LGPL/GPL 전문과 의존성별 고지를 유지한다. 해당 릴리스에 맞는 바이너리의 대응 소스·수정 파일·빌드 입력을 배포자가 별도로 함께 제공한다.
+- Qt와 CUDA는 잠긴 원본 휠을 설치한 뒤 빌드 사본에서만 아래 절차를 거친다. 전체 출력 경로는 절대 경로로, 백업 위치는 런타임과 같은 볼륨의 설치 대상 밖 새 폴더로 지정한다. Qt 도구·QML 및 사용하지 않는 두 NVIDIA DLL은 배포하지 않는다. NVIDIA용 파일의 재배포 범위는 별도로 확인한다.
+
+```powershell
+& $hostPython -I -B packaging/prepare_qt_runtime.py --runtime "$stage\runtime" --apply --backup "$scratch\qt-original"
+& $hostPython -I -B packaging/trim_cuda_runtime.py $stage --apply --backup "$scratch\cuda-original"
+```
+
+고지가 들어 있는 licenses 폴더와 COPYRIGHT-NOTICE.txt를 스테이지에 반영한 뒤 아래 검사를 실행한다. 이 검사는 설치 엔진을 만들기 전에도 실행된다. 검사는 배포 준비 단계에서만 수행하며 사용자 실행 시 교체 라이브러리를 차단하지 않는다.
+
+```powershell
+& $hostPython -I -B packaging/verify_reviewed_runtime.py $stage
+```
+
+### 음성 런타임의 버전 고정
+
+S3Tokenizer inference2는 긴 구간의 결과를 합치는 함수만 독립 구현으로 교체한다. Chatterbox offline3는 이 버전의 의존성을 고정한다. Chatterbox의 일본어 처리, 모델 및 추론 코드는 유지한다. 개발용 기존 offline2, inference 휠과 기존 licenses/chatterbox/sources.json을 packaging/speech-refresh/inputs에 따로 준비하고 Python 3.11 이상으로 packaging/speech-refresh/build.py와 새 출력 경로를 지정한다. 해시 검증된 원본만 사용한다. 두 새 휠 및 sources.json을 함께 적용한다. 로컬 입력은 공개 저장소에 추가하지 않는다.

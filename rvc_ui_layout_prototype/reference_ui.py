@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListWidget, QListWidgetI
                                QSizePolicy, QVBoxLayout, QWidget)
 
 import reference_audio as audio
-from monitor_output import monitor_db_to_volume
+from rvc_ui_layout_prototype.monitor_output import monitor_db_to_volume
 from theme_manager import current
 from ui_i18n import tr, retranslate_tree
 from widgets import AppMessageDialog, button, checkbox, combo_box, label
@@ -219,14 +219,14 @@ class Waveform(QWidget):
 
 
 class VoiceDialog(PreparedDialog):
-    def __init__(self, panel, title):
+    def __init__(self, panel, title, *, status_below=False):
         super().__init__(panel)
         self.panel = panel
         self.library = panel.library
         self.player = Audition(self, panel.window())
         self.setWindowTitle(title)
         self.setObjectName('VoiceDialog')
-        self.setFixedSize(482, 398)
+        self.setFixedSize(482, 414 if status_below else 398)
         colors = current()
         self.setStyleSheet(f"""
             QDialog#VoiceDialog {{ background:{colors['CARD']}; border:1px solid {colors['BORDER']}; border-radius:16px; }}
@@ -242,12 +242,20 @@ class VoiceDialog(PreparedDialog):
         self.col = QVBoxLayout(self)
         self.col.setContentsMargins(26, 24, 26, 24)
         self.col.setSpacing(0)
-        head = self.row()
-        head.addWidget(label(title, 'SectionTitle'))
-        head.addStretch()
+        heading = label(title, 'SectionTitle')
         self.status = label('', 'SuccessText')
-        head.addWidget(self.status)
-        self.col.addSpacing(20)
+        if status_below:
+            # Keep long device prompts and errors on a stable line of their own.
+            self.col.addWidget(heading)
+            self.col.addSpacing(4)
+            self.col.addWidget(self.status)
+            self.col.addSpacing(14)
+        else:
+            head = self.row()
+            head.addWidget(heading)
+            head.addStretch()
+            head.addWidget(self.status)
+            self.col.addSpacing(20)
         self.name = QLineEdit()
         self.name.setFixedHeight(36)
         self.name.setMaxLength(48)
@@ -260,19 +268,27 @@ class VoiceDialog(PreparedDialog):
         self.col.addLayout(row)
         return row
 
-    def footer(self, extra_action=None):
+    def footer(self, extra_action=None, *, close='キャンセル', submit='保存して使用'):
         self.col.addStretch()
         row = self.row()
         if extra_action is not None:
             row.addWidget(extra_action)
         row.addStretch()
-        self.cancel_button = action('キャンセル', width=94, height=36)
+        self.cancel_button = action(close, height=36)
+        self.cancel_button.setMinimumWidth(84)
         self.cancel_button.clicked.connect(self.reject)
-        self.apply_button = action('適用', width=108, height=36, kind='Primary')
+        self.apply_button = action(submit, height=36, kind='Primary')
+        self.apply_button.setMinimumWidth(108)
         self.apply_button.clicked.connect(self.apply)
         row.addWidget(self.cancel_button)
         row.addWidget(self.apply_button)
         retranslate_tree(self)
+        if extra_action is not None:
+            # Allow for the recovery action and the longer save caption up front.
+            self.ensurePolished()
+            margins = self.col.contentsMargins()
+            needed = row.sizeHint().width() + margins.left() + margins.right()
+            self.setFixedWidth(max(self.width(), needed))
 
     def done(self, result):
         self.player.cancel()
@@ -284,7 +300,8 @@ class VoiceDialog(PreparedDialog):
 
 class ReferenceDialog(VoiceDialog):
     def __init__(self, panel, file_path=''):
-        super().__init__(panel, '音声ファイルを読み込む' if file_path else '参照音声の録音')
+        super().__init__(panel, '音声ファイルを読み込む' if file_path else '参照音声の録音',
+                         status_below=not file_path)
         self.samples = None
         self.previous_take = None
         self.restore_take = None
@@ -309,14 +326,17 @@ class ReferenceDialog(VoiceDialog):
         self.col.addWidget(self.wave)
         self.col.addSpacing(10)
         row = self.row()
-        self.preview = action('試聴' if file_path else '録音を聴く', 'play', 108)
+        self.preview = action('試聴' if file_path else '録音を聴く', 'play')
+        self.preview.setMinimumWidth(108)
         self.preview.clicked.connect(lambda: self.player.toggle(self.preview, self.samples))
         row.addWidget(self.preview)
         if not file_path:
-            self.record = action('録音開始', 'mic', 120)
+            self.record = action('録音開始', 'mic')
+            self.record.setMinimumWidth(120)
             row.addWidget(self.record)
             self.record.clicked.connect(self._record)
-            self.restore_take = action('前の録音を復元', width=158, height=36)
+            self.restore_take = action('前の録音を復元', height=36)
+            self.restore_take.setMinimumWidth(158)
             self.restore_take.clicked.connect(self._restore_take)
         row.addStretch()
         self.elapsed = label('', 'SubText')
@@ -328,15 +348,26 @@ class ReferenceDialog(VoiceDialog):
         self.col.addSpacing(9)
         self.col.addWidget(self.name)
         self.footer(self.restore_take)
-        self.save_preset.toggled.connect(self._update)
+        self._expanded_height = self.height()
+        self._set_save_mode(self.save_preset.isChecked())
+        self.save_preset.toggled.connect(self._set_save_mode)
         self.save_preset.toggled.connect(self._focus_name)
         self.name.textChanged.connect(self._update)
         if file_path:
             self.status.setText('読み込み中…')
             self.job.start(audio.load_reference, self._completed, file_path)
+            self._update()
         else:
-            self.status.setText('待機中' if self.device.currentData() else '入力デバイスが見つかりません')
             self._time(0)
+            self._input_changed()
+
+    def _set_save_mode(self, saving):
+        # Keep the draft name when toggling between temporary and saved use.
+        self.name.setVisible(saving)
+        self.setFixedHeight(self._expanded_height if saving else self._expanded_height - self.name.height() - 9)
+        caption = '保存して使用' if saving else '一時使用'
+        self.apply_button.setText(caption)
+        self.apply_button.setToolTip(caption)
         self._update()
 
     def _focus_name(self, enabled):
@@ -374,14 +405,18 @@ class ReferenceDialog(VoiceDialog):
 
     def _input_changed(self):
         if self.samples is None:
-            self.status.setText('待機中' if self.device.currentData() else '入力デバイスが見つかりません')
+            if self.device.currentData():
+                self.status.setText('待機中')
+            elif self.device.count() > 1:  # The first row is the unselected placeholder.
+                self.status.setText('入力デバイスを選択してください。')
+            else:
+                self.status.setText('入力デバイスが見つかりません')
         self._update()
 
     def _update(self):
         busy = self.job.result is not None
         ready = not busy and self.samples is not None
         self.preview.setEnabled(ready)
-        self.name.setEnabled(self.save_preset.isChecked())
         self.apply_button.setEnabled(ready and (not self.save_preset.isChecked() or bool(self.name.text().strip())))
         if not self.source:
             self.restore_take.setVisible(not busy and self.previous_take is not None)
@@ -470,9 +505,14 @@ class PresetsDialog(VoiceDialog):
     def __init__(self, panel):
         super().__init__(panel, 'プリセット管理')
         self.items = QListWidget()
-        self.items.setFixedHeight(144)
+        self.items.setFixedHeight(124)
         self.items.setAccessibleName(tr('参照音声'))
         self.col.addWidget(self.items)
+        self.empty_hint = label('録音またはファイルの読み込み時に「プリセットとして保存」を選んでください。',
+                                'SubText', Qt.AlignCenter)
+        self.empty_hint.setWordWrap(True)
+        self.empty_hint.setFixedHeight(64)
+        self.col.addWidget(self.empty_hint)
         self.col.addSpacing(12)
         self.col.addWidget(self.name)
         self.col.addSpacing(10)
@@ -485,7 +525,11 @@ class PresetsDialog(VoiceDialog):
         self.preview.clicked.connect(lambda: self.player.toggle(self.preview, self._selected()))
         self.rename_button.clicked.connect(self._rename)
         self.delete_button.clicked.connect(self._delete)
-        self.footer()
+        self.col.addSpacing(8)
+        self.change_hint = label('', 'SubText')
+        self.change_hint.setWordWrap(True)
+        self.col.addWidget(self.change_hint)
+        self.footer(close='閉じる', submit='選択した音声を使用')
         self.items.currentRowChanged.connect(self._changed)
         self.items.itemDoubleClicked.connect(lambda _: self.apply())
         self.name.textChanged.connect(self._update_buttons)
@@ -500,7 +544,13 @@ class PresetsDialog(VoiceDialog):
             item = QListWidgetItem(name, self.items)
             item.setData(Qt.UserRole, path)
             item.setToolTip(name)
-        self.status.setText('' if self.items.count() else '保存済みの音声はありません')
+        populated = bool(self.items.count())
+        self.status.setText('' if populated else '保存済みの音声はありません')
+        self.empty_hint.setVisible(not populated)
+        for widget in (self.items, self.name, self.preview, self.rename_button, self.delete_button,
+                       self.change_hint, self.apply_button):
+            widget.setVisible(populated)
+        self.setFixedHeight(398 if populated else 222)
         self.items.setCurrentRow(row)
         self._changed()
 
@@ -519,7 +569,10 @@ class PresetsDialog(VoiceDialog):
     def _update_buttons(self):
         item = self.items.currentItem()
         name = self.name.text().strip()
-        self.rename_button.setEnabled(bool(item and name and name != item.text()))
+        changed = bool(item and name != item.text())
+        self.rename_button.setEnabled(bool(changed and name))
+        self.change_hint.setText('新しい名前を保存するには「名前を変更」を押してください。' if changed
+                                 else '名前の変更と削除はすぐに反映されます。')
 
     def _change(self, delete):
         old = self._selected()
@@ -544,7 +597,12 @@ class PresetsDialog(VoiceDialog):
 
     def _delete(self):
         self.player.cancel()
-        if AppMessageDialog('プリセット管理', '選択した音声プリセットを削除しますか？', self, confirm=True).exec():
+        item = self.items.currentItem()
+        if item is None:
+            return
+        message = tr('音声プリセット「{name}」を削除しますか？\nアプリに保存した音声だけを削除します。読み込み元のファイルは残ります。').format(
+            name=item.text())
+        if AppMessageDialog('プリセット管理', message, self, confirm=True, confirm_text='削除').exec():
             self._change(True)
 
     def apply(self):

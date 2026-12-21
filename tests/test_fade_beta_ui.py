@@ -66,5 +66,7 @@ class FadeBetaUiTests(unittest.TestCase):
                 self.assertIn('0,04' if comma else '0.04', tip)
                 self.assertNotIn('フェードイン/フェードアウト長', tip)
                 if language == 'ko_KR':
-                    self.assertTrue(tip.endswith('이 값을 0.04 이상으로 설정해 사용하는 행위는 충분한 검증을 필요로 합니다.'))
+                    self.assertIn('0.04초 이상', tip)
+                    self.assertIn('소리가 겹쳐', tip)
+                    self.assertIn('충분한 검증', tip)
                 c.toggle.setChecked(False)

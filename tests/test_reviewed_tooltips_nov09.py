@@ -32,7 +32,7 @@ class ReviewedTooltipTests(unittest.TestCase):
                 continue
             self.assertEqual(rows[key].toolTip(), tr(tip), key)
         self.assertIn('+12에서 한 옥타브', rows['ピッチ'].toolTip())
-        self.assertIn('Chunk(청크)', rows['サンプリング長さ'].toolTip())
+        self.assertIn('샘플링 길이 추천', rows['サンプリング長さ'].toolTip())
         self.assertIn('추론 시간이 소폭 증가', rows['追加推論時間'].toolTip())
         for key in ('ピッチ', 'Index使用率', '追加推論時間'):
             self.assertEqual(page.rows[key].toolTip(), rows[key].toolTip())
@@ -60,8 +60,8 @@ class ReviewedTooltipTests(unittest.TestCase):
         self.addCleanup(self.w.shutdown_file_conversion)
         for attr, caption, tip in (
             ('file_add_button', '파일 추가', '파일을 추가합니다.'),
-            ('file_remove_button', '선택 삭제', '선택한 파일을 삭제합니다.'),
-            ('file_clear_button', '모두 삭제', '모든 파일을 삭제합니다.'),
+            ('file_remove_button', '선택 제외', '선택한 파일을 목록에서만 뺍니다. 원본 파일은 그대로 둡니다.'),
+            ('file_clear_button', '목록 비우기', '목록을 비웁니다. 원본 파일은 그대로 둡니다.'),
             ('file_export_button', '찾아보기', '저장 위치 찾아보기'),
         ):
             widget = getattr(self.w, attr)

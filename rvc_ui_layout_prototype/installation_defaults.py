@@ -20,7 +20,7 @@ def apply_language(state_path, language, overwrite=False):
     state = json.loads(before.decode('utf-8-sig')) if before is not None else {}
     if not isinstance(state, dict):
         raise ValueError('Existing settings are not a JSON object; left unchanged.')
-    if not overwrite and state.get('language') in LANGUAGES:
+    if not overwrite and isinstance(state.get('language'), str) and state['language'] in LANGUAGES:
         return False
     if state.get('language') == language:
         return False
@@ -50,5 +50,13 @@ def seed_language(root, state_path):
     marker = Path(root) / 'install-language.json'
     if not marker.is_file():
         return False
-    language = json.loads(marker.read_text(encoding='utf-8-sig')).get('language', 'en_US')
+    try:
+        settings = json.loads(marker.read_text(encoding='utf-8-sig'))
+    except RecursionError as exc:
+        raise ValueError('Invalid installation settings') from exc
+    if not isinstance(settings, dict):
+        raise ValueError('Invalid installation settings')
+    language = settings.get('language', 'en_US')
+    if not isinstance(language, str):
+        raise ValueError('Invalid installation language')
     return apply_language(state_path, language if language in LANGUAGES else 'en_US')

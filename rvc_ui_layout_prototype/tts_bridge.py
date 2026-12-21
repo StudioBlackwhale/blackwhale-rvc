@@ -227,6 +227,30 @@ def release_warm():
 atexit.register(release_warm)
 
 
+def _send_request(proc, payload, abort):
+    # A long request can fill the pipe before the worker starts reading it.
+    # Closing a buffered Python stream from another thread waits on its writer.
+    # Stop the child instead, so Cancel and application shutdown can interrupt
+    # a blocked write as well as a long inference.
+    delivered = threading.Event()
+
+    def watch_cancel():
+        while not delivered.wait(.1):
+            if abort.is_set():
+                if proc.poll() is None:
+                    proc.kill()
+                return
+
+    watcher = threading.Thread(target=watch_cancel, daemon=True)
+    watcher.start()
+    try:
+        proc.stdin.write(payload)
+        proc.stdin.flush()
+    finally:
+        delivered.set()
+        watcher.join()
+
+
 def _render(proc, request, target, abort, progress, warm=False):
     ready = target.with_name('ready')
     if warm:
@@ -236,8 +260,7 @@ def _render(proc, request, target, abort, progress, warm=False):
     if abort.is_set():
         raise FileConversionAborted()
     try:
-        proc.stdin.write(payload)
-        proc.stdin.flush()
+        _send_request(proc, payload, abort)
     except (OSError, ValueError):
         # A pipe may close just before Windows publishes the worker's status.
         # A failed flush cannot tell us whether the child accepted the packet.
@@ -254,6 +277,8 @@ def _render(proc, request, target, abort, progress, warm=False):
         if abort.is_set():
             raise FileConversionAborted()
         return code or 1
+    if abort.is_set():
+        raise FileConversionAborted()
     status = target.with_name('progress')
     last = 0
     while proc.poll() is None:
@@ -328,6 +353,8 @@ def synthesize(options, folder, abort, progress=None):
             request['reference'] = str(folder/'reference.wav')
             sf.write(request['reference'], audio, 24000, subtype='FLOAT')
         except Exception as exc:
+            if abort.is_set():
+                raise FileConversionAborted() from exc
             raise SynthesisError(BAD_REFERENCE) from exc
     if abort.is_set():
         raise FileConversionAborted()

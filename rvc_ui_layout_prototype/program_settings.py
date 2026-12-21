@@ -7,7 +7,8 @@ from pathlib import Path
 import uuid
 import base64
 
-from PySide6.QtCore import Qt, QUrl, QTimer, QSize
+from PySide6.QtCore import Qt, QUrl, QTimer, QSize, QSignalBlocker
+from shiboken6 import isValid
 from PySide6.QtGui import QDesktopServices, QKeySequence, QIcon
 from window_presentation import PreparedDialog as QDialog
 from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QFormLayout,
@@ -22,7 +23,6 @@ from design_tokens import APP_VERSION, DEV_SUFFIX, PRODUCT_NAME, SETTINGS_ROW_SP
 from settings_widgets import EqualTabBar, TableFrame, StudioLogo, BackupTable, InlineErrorLabel
 from theme_manager import set_dark
 from rvc_ui_layout_prototype.app_environment import PROFILE
-from brand_background import BrandSurface, BrandScrollArea
 
 ACTIONS = {
     'convert': '変換の開始・停止',
@@ -42,6 +42,8 @@ if PROFILE.development:
 
 COMPUTE_ROW_HEIGHT = 40
 GENERAL_ROW_HEIGHT = 40
+SETTINGS_MINIMUM = QSize(680, 655)
+SCROLL_WIDTH = 6
 
 
 def preferences(value):
@@ -176,13 +178,28 @@ def recover_restore(presets_path, state_path):
     journal = state_path.with_name('settings-restore-journal.json')
     if not journal.exists():
         return
-    previous = json.loads(journal.read_text(encoding='utf-8'))
+    # Decode the entire pair before deleting or replacing either original.
+    # A broken journal must leave both settings files available for recovery.
+    try:
+        previous = json.loads(journal.read_text(encoding='utf-8-sig'))
+    except RecursionError as error:
+        raise ValueError('Invalid settings restore journal') from error
+    pending = []
     for path, key in ((presets_path, 'presets'), (state_path, 'state')):
         text = previous[key]
         if text is None:
+            content = None
+        elif isinstance(text, str):
+            content = text.encode('utf-8')  # Legacy plain-text journal.
+        elif isinstance(text, dict) and isinstance(text.get('base64'), str):
+            content = base64.b64decode(text['base64'], validate=True)
+        else:
+            raise ValueError('Invalid settings restore journal entry')
+        pending.append((path, content))
+    for path, content in pending:
+        if content is None:
             path.unlink(missing_ok=True)
         else:
-            content = base64.b64decode(text['base64'], validate=True) if isinstance(text, dict) else text.encode('utf-8')
             _replace_bytes(path, content)
     journal.unlink()
 
@@ -233,6 +250,8 @@ class ProgramSettingsDialog(QDialog):
             QRadioButton#RadioControl { font-size: 14px; color: #202C3E; padding: 0; }
             QCheckBox#ShortcutEnable { font-size: 15px; font-weight: 700; }
             QLabel#SettingsHint { color: #63738B; font-size: 12px; }
+            QLabel#StartupOption:disabled { color: #63738B; }
+            QPushButton#DialogOutlined:disabled { background: #E9EDF3; border-color: #DFE4EC; color: #63738B; }
             QPushButton { min-width: 0px; padding: 0 14px; }
             QPushButton:hover:enabled { background: #E9EDF3; }
             QTableWidget::item { padding: 8px 12px; }
@@ -245,9 +264,6 @@ class ProgramSettingsDialog(QDialog):
             QTableWidget#SettingsTable::item:selected { background: #E9EDF3; color: #202C3E; }
             QTableWidget#BackupTable { background: transparent; color: #202C3E; border: none; outline: none; }
             QTableWidget#BackupTable::item { background: transparent; border: none; padding: 8px 10px; }
-            QTableWidget#BackupTable[transparentRows="true"] { selection-background-color: transparent; selection-color: #202C3E; }
-            QTableWidget#BackupTable[transparentRows="true"]::item:selected,
-            QTableWidget#BackupTable[transparentRows="true"]::item:hover { background: transparent; color: #202C3E; }
             QTableWidget#BackupTable QHeaderView::section { border-bottom: 2px solid #C6D1E1; }
             QTextEdit { background: #F7F8FA; color: #202C3E; border: 1px solid #DFE4EC; border-radius: 8px; padding: 8px; }
             QLabel#InfoText { font-size: 14px; color: #202C3E; }
@@ -259,7 +275,9 @@ class ProgramSettingsDialog(QDialog):
             QHeaderView::section { background: #E9EDF3; border: none; padding: 7px; color: #202C3E; }
         ''')
         self.resize(720, 695)
-        self.setMinimumSize(680, 655)
+        self.setMinimumSize(SETTINGS_MINIMUM)
+        self._work_screen = None
+        self._scrolling_pages = False
         root = QVBoxLayout(self)
         root.setContentsMargins(20, 18, 20, 15)
         self.tabs = QTabWidget()
@@ -268,7 +286,7 @@ class ProgramSettingsDialog(QDialog):
         root.addWidget(self.tabs, 1)
         prefs = window.program_preferences
 
-        general = BrandSurface()
+        general = QWidget()
         general_layout = QVBoxLayout(general)
         general_layout.setContentsMargins(18, 20, 18, 18)
         general_layout.setSpacing(6)
@@ -376,13 +394,16 @@ class ProgramSettingsDialog(QDialog):
         self.tooltips_check = checkbox('')
         self.tooltips_check.setChecked(prefs['show_tooltips'])
         self.tooltips_check.setToolTip('マウスを合わせたときに項目の説明を表示します。')
-        self.auto_check.setEnabled(self.last_check.isChecked())
         self.last_check.setToolTip('起動時に最後に選択したモデルを自動的に選択します。')
         self.preload_check.setToolTip('変換開始前にモデルを読み込みます。ファイル変換モードでは事前読み込みしません。')
         self.auto_check.setToolTip('起動時に自動で変換を開始します。')
         self.startup_realtime_radio.setToolTip('起動時にリアルタイム変換モードを開きます。')
         self.startup_file_radio.setToolTip('起動時にファイル変換モードを開きます。')
-        self.last_check.toggled.connect(self._last_changed)
+        self.startup_hint = QLabel('リアルタイム起動時のみ有効')
+        self.startup_hint.setObjectName('SettingsHint')
+        self.startup_hint.setWordWrap(True)
+        self.startup_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.startup_labels = {}
         for text, item in (('起動時に最後のモデルを選択', self.last_check),
                            ('起動時に自動で変換を開始', self.auto_check),
                            ('選択したモデルを事前に読み込む', self.preload_check),
@@ -392,29 +413,41 @@ class ProgramSettingsDialog(QDialog):
             item.setAccessibleName(tr(text))
             label = QLabel(text)
             label.setBuddy(item)
-            add_general_row(label, item)
-        # [BETA] Processing device. Staged and saved by its own dialog (it needs a restart),
+            if item in (self.auto_check, self.preload_check):
+                label.setObjectName('StartupOption')
+                self.startup_labels[item] = label
+            if item is self.auto_check:
+                row = QHBoxLayout()
+                row.setSpacing(10)
+                row.addWidget(item, 0, Qt.AlignLeft | Qt.AlignVCenter)
+                row.addWidget(self.startup_hint, 1)
+                add_general_row(label, row)
+            else:
+                add_general_row(label, item)
+        self.last_check.toggled.connect(self._last_changed)
+        self.startup_file_radio.toggled.connect(self._sync_startup_options)
+        self._sync_startup_options()
+        # Processing device. Staged and saved by its own dialog (it needs a restart),
         # so it is not part of _values() or the unsaved-changes check.
         self.compute_restart_requested = False
-        self.compute_summary = QLabel('')
-        self.compute_summary.setTextFormat(Qt.PlainText)
+        self.compute_summary = InlineErrorLabel(elide_mode=Qt.ElideLeft)
         # 40 px is what the dialog style gives every button (min-height 38 + border); asking for less
         # left the button taller than its row, so it sat lower than the text beside it.
-        self.compute_button = button('変更', 'DialogOutlined', fixed_width=92, fixed_height=COMPUTE_ROW_HEIGHT)
+        self.compute_button = button('GPU・CPU 設定', 'DialogOutlined', fixed_height=COMPUTE_ROW_HEIGHT)
         self.compute_button.setToolTip('音声変換に使うデバイス（NVIDIA CUDA / AMD MIGraphX / Intel OpenVINO / CPU）を選びます。変更は再起動後に適用されます。')
         self.compute_button.clicked.connect(self._open_compute_settings)
         compute_row = QHBoxLayout()
         compute_row.setSpacing(12)
         compute_row.addWidget(self.compute_summary, 1)
         compute_row.addWidget(self.compute_button)
-        self.compute_label = QLabel('デバイス設定（ベータ）')
+        self.compute_label = QLabel('変換デバイス')
         self.compute_label.setBuddy(self.compute_button)
         # Same height as the row, so the name, the current choice and the button share one centre line.
         self.compute_label.setFixedHeight(COMPUTE_ROW_HEIGHT)
         self.compute_summary.setFixedHeight(COMPUTE_ROW_HEIGHT)
         add_general_row(self.compute_label, compute_row)
         self._refresh_compute_summary()
-        models = BrandSurface()
+        models = QWidget()
         models_layout = QVBoxLayout(models)
         models_layout.setContentsMargins(20, 24, 20, 20)
         models_layout.setSpacing(16)
@@ -517,22 +550,15 @@ class ProgramSettingsDialog(QDialog):
         # Embedded editors own their vertical padding; item padding would clip
         # the 40px input inside a 52px row.
         table.setStyleSheet('QTableWidget#BackupTable::item { padding: 0px 10px; }')
-        shortcut_scroll = BrandScrollArea()
-        shortcut_scroll.setWidgetResizable(True)
-        shortcut_scroll.setFrameShape(QFrame.NoFrame)
+        shortcut_scroll = QScrollArea()
+        self._style_scroll_area(shortcut_scroll)
         shortcut_scroll.setContentsMargins(8, 8, 8, 8)
-        shortcut_scroll.setStyleSheet('QScrollArea { border: none; background: transparent; }')
-        from design_tokens import PRIMARY, BORDER
-        shortcut_scroll.verticalScrollBar().setStyleSheet(
-            f'QScrollBar:vertical {{ background: transparent; width: 6px; margin: 0; }} '
-            f'QScrollBar::handle:vertical {{ background: {PRIMARY}; border-radius: 3px; min-height: 30px; }} '
-            'QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; } '
-            'QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }')
         shortcut_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         shortcut_scroll.setWidget(shortcuts)
+        shortcuts.setAutoFillBackground(False)
         self.tabs.addTab(shortcut_scroll, tr('ホットキー'))
 
-        backup = BrandSurface()
+        backup = QWidget()
         layout = QVBoxLayout(backup)
         layout.setContentsMargins(20, 24, 20, 20)
         layout.setSpacing(16)
@@ -556,7 +582,6 @@ class ProgramSettingsDialog(QDialog):
         actions.addStretch(1)
         layout.addLayout(actions)
         self.history_table = BackupTable()
-        self.history_table.setProperty('transparentRows', True)
         self.history_table.setHorizontalHeaderLabels([tr('タイトル'), tr('作成日時'), tr('モデル数')])
         self.history_table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.history_table.setSelectionBehavior(QTableWidget.SelectRows)
@@ -570,19 +595,17 @@ class ProgramSettingsDialog(QDialog):
         self.history_table.setColumnWidth(1, 210)
         self.history_table.setColumnWidth(2, 86)
         self.history_table.itemSelectionChanged.connect(self._history_selection_changed)
-        history_frame = TableFrame(self.history_table)
-        history_frame.setStyleSheet('QFrame#RoundedTableFrame { background: transparent; }')
-        history_frame.setAutoFillBackground(False)
-        self.history_table.setAutoFillBackground(False)
-        self.history_table.viewport().setAutoFillBackground(False)
-        self.history_table.viewport().setStyleSheet('background: transparent;')
-        layout.addWidget(history_frame, 1)
+        layout.addWidget(TableFrame(self.history_table), 1)
         self.history_table.setObjectName('BackupTable')
         self.history_empty = QLabel('バックアップ履歴はまだありません。')
         self.history_empty.setObjectName('SettingsHint')
         layout.addWidget(self.history_empty)
         layout.addSpacing(8)
-        layout.addWidget(QLabel('ファイルで受け渡し'), alignment=Qt.AlignHCenter)
+        self.backup_scope = QLabel('設定とモデル一覧のみをバックアップします。モデルファイルは別途保管してください。')
+        self.backup_scope.setObjectName('SettingsHint')
+        self.backup_scope.setWordWrap(True)
+        self.backup_scope.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.backup_scope)
         transfers = QHBoxLayout()
         transfers.addStretch(1)
         for title, callback in (('設定をエクスポート', window.backup_all_settings),
@@ -601,7 +624,7 @@ class ProgramSettingsDialog(QDialog):
         self.tabs.addTab(backup, tr('バックアップ'))
         self._refresh_history()
 
-        info = BrandSurface()
+        info = QWidget()
         self.info_page = info
         layout = QVBoxLayout(info)
         layout.setContentsMargins(20, 30, 20, 18)
@@ -682,7 +705,14 @@ class ProgramSettingsDialog(QDialog):
         contact_layout.addWidget(self.contact_address_column, 1)
         layout.addWidget(contact_card)
         layout.addStretch(1)
-        layout.addSpacing(18)
+        layout.addSpacing(12)
+        asio_notice = QLabel('ASIO is a registered trademark of Steinberg Media Technologies GmbH.')
+        asio_notice.setProperty('literalText', True)
+        asio_notice.setObjectName('InfoLegal')
+        asio_notice.setWordWrap(True)
+        asio_notice.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        layout.addWidget(asio_notice)
+        layout.addSpacing(12)
         other = QLabel('利用規約・著作権およびライセンス')
         self.licenses_heading = other
         other.setObjectName('InfoText')
@@ -818,6 +848,74 @@ class ProgramSettingsDialog(QDialog):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if self._work_screen is None:
+            self.windowHandle().screenChanged.connect(self._watch_screen)
+        self._watch_screen(self.screen())
+
+    def _watch_screen(self, screen):
+        if screen is None:
+            return
+        if screen != self._work_screen:
+            if self._work_screen is not None and isValid(self._work_screen):
+                self._work_screen.availableGeometryChanged.disconnect(self._fit_work_area)
+            self._work_screen = screen
+            screen.availableGeometryChanged.connect(self._fit_work_area)
+        self._fit_work_area(screen.availableGeometry())
+
+    @staticmethod
+    def _style_scroll_area(scroll):
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setStyleSheet('QScrollArea { border: none; background: transparent; }')
+        from design_tokens import PRIMARY
+        scroll.verticalScrollBar().setStyleSheet(
+            f'QScrollBar:vertical {{ background: transparent; width: {SCROLL_WIDTH}px; margin: 0; }} '
+            f'QScrollBar::handle:vertical {{ background: {PRIMARY}; border-radius: 3px; min-height: 30px; }} '
+            'QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; } '
+            'QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }')
+
+    def _scroll_pages(self):
+        # Keep the tab bar and action row stationary. The shortcuts page
+        # already has its own scroll area, so never put it inside another.
+        if self._scrolling_pages:
+            return
+        self._scrolling_pages = True
+        current = self.tabs.currentIndex()
+        with QSignalBlocker(self.tabs):
+            for index in range(self.tabs.count()):
+                page = self.tabs.widget(index)
+                if isinstance(page, QScrollArea):
+                    continue
+                title = self.tabs.tabText(index)
+                self.tabs.removeTab(index)
+                scroll = QScrollArea()
+                self._style_scroll_area(scroll)
+                # Preserve the original content width on displays narrower than the dialog.
+                page.setMinimumWidth(SETTINGS_MINIMUM.width() - 42)
+                scroll.setWidget(page)
+                page.setAutoFillBackground(False)
+                self.tabs.insertTab(index, scroll, title)
+            self.tabs.setCurrentIndex(current)
+
+    def _fit_work_area(self, bounds):
+        # Leave a small inset for fractional-DPI frame rounding.
+        bounds = bounds.adjusted(4, 4, -4, -4)
+        frame = self.frameGeometry()
+        available = bounds.size() - (frame.size() - self.size())
+        minimum = QSize(SETTINGS_MINIMUM)
+        if available.isEmpty():
+            return
+        if available.width() < minimum.width() or available.height() < minimum.height():
+            self._scroll_pages()
+        if self._scrolling_pages:
+            minimum.setWidth(minimum.width() + SCROLL_WIDTH)
+        self.setMinimumSize(minimum.boundedTo(available))
+        self.setMaximumSize(available)
+        self.resize(self.size().boundedTo(available))
+        # On entry and screen changes, keep even the bottom row visible.
+        frame = self.frameGeometry()
+        self.move(max(bounds.left(), min(frame.x(), bounds.right() - frame.width() + 1)),
+                  max(bounds.top(), min(frame.y(), bounds.bottom() - frame.height() + 1)))
         self._schedule_info_fit()
 
     def _schedule_info_fit(self, *args):
@@ -825,17 +923,21 @@ class ProgramSettingsDialog(QDialog):
         self._info_fit_timer.start(0)
 
     def _fit_info_page(self):
-        # Wrapped legal/contact text can be taller with a different CJK font.
-        # Preserve the bottom inset instead of letting the layout spill past
-        # its tab page. Only grow when the currently visible page needs it.
-        if not self.isVisible() or self.tabs.currentWidget() is not self.info_page:
+        if not self.info_page.isVisible():
             return
         layout = self.info_page.layout()
         layout.invalidate()
         required = max(layout.minimumSize().height(), layout.totalHeightForWidth(self.info_page.width()))
         missing = required - self.info_page.height()
-        if missing > 0:
-            self.resize(self.width(), self.height() + missing)
+        if not self._scrolling_pages and missing > 0:
+            if self.height() + missing <= self.maximumHeight():
+                self.resize(self.width(), self.height() + missing)
+                self._fit_work_area(self._work_screen.availableGeometry())
+            else:
+                self._scroll_pages()
+                self._fit_work_area(self._work_screen.availableGeometry())
+        if self._scrolling_pages:
+            self.info_page.setMinimumHeight(required)
 
     def _create_history(self):
         try:
@@ -851,10 +953,20 @@ class ProgramSettingsDialog(QDialog):
             # Do not undo the newly restored language/theme as a discarded preview.
             QDialog.accept(self)
 
+    def _sync_startup_options(self):
+        # File startup bypasses both actions. Keep the preferences for the
+        # next time the user chooses realtime startup.
+        realtime = not self.startup_file_radio.isChecked()
+        self.startup_hint.setVisible(not realtime)
+        self.auto_check.setEnabled(realtime and self.last_check.isChecked())
+        self.preload_check.setEnabled(realtime)
+        for item, label in self.startup_labels.items():
+            label.setEnabled(item.isEnabledTo(self))
+
     def _last_changed(self, checked):
-        self.auto_check.setEnabled(checked)
         if not checked:
             self.auto_check.setChecked(False)
+        self._sync_startup_options()
 
     def _restore(self):
         if self.window.restore_all_settings():
@@ -862,7 +974,7 @@ class ProgramSettingsDialog(QDialog):
 
     def _build_audio_tab(self, window):
         """Stage audio preferences here and apply them through the existing save path."""
-        audio = BrandSurface()
+        audio = QWidget()
         audio_layout = QVBoxLayout(audio)
         audio_layout.setContentsMargins(18, 20, 18, 18)
         audio_layout.setSpacing(6)

@@ -17,6 +17,7 @@ namespace Blackwhale
             this.issue=issue;
             this.detail=detail;
         }
+        internal bool IsInvalidCatalog { get { return issue==DownloadIssue.Catalog; } }
         internal static DownloadError InvalidCatalog() { return new DownloadError(DownloadIssue.Catalog); }
         internal string MessageFor(string locale) { return issue==null ? Message : issue.Format(locale, detail); }
     }

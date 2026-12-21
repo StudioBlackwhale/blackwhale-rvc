@@ -65,8 +65,20 @@ class CheckedApplication(QApplication):
             assert self.font().family() == 'Pretendard JP'
             assert not window.windowIcon().isNull()
             assert not window.is_converting
-            assert set(window.title_bar.mode_actions) == {'realtime', 'file'}
-            assert not window.select_conversion_mode('text')
+            # Both the core and speech-enabled layouts are supported. A partial
+            # speech install still exposes the panel for repair instructions.
+            import tts_bridge
+            speech = tts_bridge.bundled_chatterbox()
+            expected = {'realtime', 'file', 'text'} if speech else {'realtime', 'file'}
+            assert set(window.title_bar.mode_actions) == expected
+            assert bool(window.select_conversion_mode('text')) == speech
+            if speech:
+                self.processEvents()
+                assert window._file_mode_active() and window._text_mode
+                assert window.grab().save(str(scratch / 'text-mode.png'))
+                assert window.select_conversion_mode('realtime')
+                self.processEvents()
+                assert not window._text_mode
             assert not window._file_mode_active()
             samples = verify_bundled_presets(root, window.presets)
             for relative in ('rvc_ui_layout_prototype/app.py', 'rvc_ui_layout_prototype/main_window.py',

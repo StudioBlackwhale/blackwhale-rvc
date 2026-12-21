@@ -46,10 +46,16 @@ static class AudioSetupText {
             return new JavaScriptSerializer().Deserialize<Dictionary<string,Dictionary<string,string>>>(reader.ReadToEnd());
     }
     public static IEnumerable<string> Codes { get { return Messages.Keys.Where(x=>x!="log"); } }
-    public static string Format(string code,int language,string report) {
+    public static string Message(string code,int language) {
         var locale=SetupText.Codes[language];
         var text=code!="log"&&Messages.ContainsKey(code??"")?Messages[code]:Messages["failed"];
-        return text[locale]+"\r\n"+Messages["log"][locale].Replace("{path}",report);
+        return text[locale];
+    }
+    public static string Log(int language,string report) {
+        return Messages["log"][SetupText.Codes[language]].Replace("{path}",report);
+    }
+    public static string Format(string code,int language,string report) {
+        return Message(code,language)+"\r\n"+Log(language,report);
     }
     public static string CodeFromReport(string path) {
         try {
@@ -125,6 +131,9 @@ static class SetupText {
         {"updateTitle",new[]{"Update to version 4.0","4.0으로 업데이트","4.0 に更新","更新至 4.0","更新至 4.0","Actualizar a la versión 4.0","Atualizar para a versão 4.0","Обновление до версии 4.0","Passer à la version 4.0","Auf Version 4.0 aktualisieren"}},
         {"detected",new[]{"Current version {0}","현재 버전 {0}","現在のバージョン {0}","当前版本 {0}","目前版本 {0}","Versión actual {0}","Versão atual {0}","Текущая версия {0}","Version actuelle {0}","Aktuelle Version {0}"}},
         {"updating",new[]{"Updating","업데이트 중","更新中","正在更新","正在更新","Actualizando","Atualizando","Обновление","Mise à jour en cours","Update wird installiert"}},
+        {"updateCancelled",new[]{"Update cancelled","업데이트 취소됨","更新を中止しました","更新已取消","更新已取消","Actualización cancelada","Atualização cancelada","Обновление отменено","Mise à jour annulée","Update abgebrochen"}},
+        {"updateError",new[]{"Update failed","업데이트를 완료하지 못했습니다","更新できませんでした","更新失败","更新失敗","No se pudo actualizar","Falha na atualização","Не удалось обновить приложение","Échec de la mise à jour","Update fehlgeschlagen"}},
+        {"updateWarning",new[]{"Update complete — check the log","업데이트 완료 · 이전 파일 확인 필요","更新完了 · 旧ファイルの確認が必要です","更新完成 · 请检查旧文件","更新完成 · 請檢查舊檔案","Actualización lista · revisa los archivos","Atualização concluída · confira os arquivos","Обновлено · проверьте файлы","Mise à jour terminée · vérifiez les fichiers","Update fertig · alte Dateien prüfen"}},
         {"updated",new[]{"Update complete","업데이트 완료","更新完了","更新完成","更新完成","Actualización completada","Atualização concluída","Обновление завершено","Mise à jour terminée","Update abgeschlossen"}},
         {"updateFiles",new[]{"Checking and replacing program files…","프로그램 파일 확인 및 교체 중","プログラムファイルの確認・置換中","正在检查并替换程序文件","正在檢查並取代程式檔案","Comprobando y reemplazando archivos del programa…","Verificando e substituindo arquivos do programa…","Проверка и замена файлов программы…","Vérification et remplacement des fichiers du programme…","Programmdateien werden geprüft und ersetzt…"}},
         {"recovery",new[]{"Finish the interrupted update","중단된 업데이트 복구","中断した更新の復旧","恢复中断的更新","恢復中斷的更新","Reanudar la actualización","Retomar atualização interrompida","Продолжить обновление","Reprendre la mise à jour","Update fortsetzen"}},
@@ -134,6 +143,7 @@ static class SetupText {
         {"occupied",new[]{"Check the destination folder and the setup log. If old files remain after uninstall, keep them and choose a new empty folder.","설치 경로와 로그를 확인하세요. 제거 후 기존 파일이 남아 있다면 보존하고 새 빈 폴더를 선택하세요.","インストール先とログを確認してください。古いファイルが残る場合は保管し、新しい空フォルダーを選択してください。","请检查安装目录和日志。如有旧文件请保留，另选空目录。","請檢查安裝目錄和日誌。如有舊檔案請保留，另選空目錄。","Revisa la carpeta de destino y el registro de instalación. Si quedaron archivos tras la desinstalación, consérvalos y elige otra carpeta vacía.","Confira a pasta de destino e o log de instalação. Se restarem arquivos após a desinstalação, mantenha-os e escolha outra pasta vazia.","Проверьте папку назначения и журнал установки. Если после удаления программы остались файлы, сохраните их и выберите другую пустую папку.","Vérifiez le dossier de destination et le journal d’installation. S’il reste des fichiers après la désinstallation, conservez-les et choisissez un autre dossier vide.","Prüfen Sie den Zielordner und das Installationsprotokoll. Falls nach der Deinstallation noch Dateien vorhanden sind, behalten Sie diese und wählen Sie einen anderen leeren Ordner."}},
         {"updateFailure",new[]{"Update could not finish. Check the setup log before retrying.","업데이트를 완료하지 못했습니다. 다시 시도하기 전에 설치 로그를 확인해 주세요.","更新できませんでした。再試行の前にログを確認してください。","更新未完成，请检查安装日志后重试。","更新未完成，請檢查安裝記錄後重試。","No se pudo completar la actualización. Revisa el registro de instalación antes de volver a intentarlo.","Não foi possível concluir a atualização. Confira o log de instalação antes de tentar novamente.","Не удалось завершить обновление. Проверьте журнал установки перед повторной попыткой.","La mise à jour a échoué. Consultez le journal d’installation avant de réessayer.","Das Update konnte nicht abgeschlossen werden. Prüfen Sie vor dem nächsten Versuch das Installationsprotokoll."}},
         {"cleanup",new[]{"Update installed. Some old files were kept for review. See the setup log.","업데이트를 설치했습니다. 확인이 필요한 구버전 파일을 남겨 두었습니다. 설치 로그를 확인해 주세요.","更新しました。一部の旧ファイルを保持しました。ログを確認してください。","更新已安装。部分旧文件已保留，请检查安装日志。","更新已安裝。部分舊檔案已保留，請檢查安裝記錄。","Se instaló la actualización. Se conservaron algunos archivos antiguos para su revisión. Consulta el registro de instalación.","Atualização instalada. Alguns arquivos antigos foram mantidos para revisão. Consulte o log de instalação.","Обновление установлено. Некоторые старые файлы сохранены для проверки. См. журнал установки.","Mise à jour installée. Certains anciens fichiers ont été conservés pour vérification. Consultez le journal d’installation.","Das Update wurde installiert. Einige alte Dateien wurden zur Prüfung aufbewahrt. Details stehen im Installationsprotokoll."}},
+        {"removalFresh",new[]{"Uninstall registration is incomplete. Check Apps in Windows Settings. If you cannot uninstall, keep the setup log and contact support.","제거 등록이 완료되지 않았습니다. Windows 설정에서 앱 목록을 확인하세요. 제거할 수 없으면 설치 로그를 보관하고 지원을 요청하세요.","アンインストール情報が未登録です。Windows の設定でアプリ一覧を確認し、削除できない場合はログを保存してサポートにご連絡ください。","卸载注册未完成。请查看 Windows 设置中的应用列表。如无法卸载，请保留安装日志并联系支持人员。","解除安裝登錄未完成。請查看 Windows 設定中的應用程式清單。若無法解除安裝，請保留安裝記錄並聯絡支援人員。","El registro de desinstalación está incompleto. Revisa Aplicaciones en Windows. Si no puedes desinstalar, guarda el registro y contacta con soporte.","O registro de desinstalação está incompleto. Verifique Aplicativos no Windows. Se não puder desinstalar, guarde o log e procure o suporte.","Ошибка регистрации удаления. Проверьте «Приложения» в параметрах Windows. Если удаление не работает, сохраните журнал и обратитесь в поддержку.","Désinstallation mal enregistrée. Vérifiez les applications dans les paramètres Windows. En cas d’échec, gardez le journal et contactez le support.","Deinstallation nicht registriert. Prüfen Sie die Apps in den Windows-Einstellungen. Bei Problemen Protokoll aufbewahren und Support kontaktieren."}},
         {"removalIncomplete",new[]{"Setup could not verify the removal entry. Keep the setup log and recovery files.","제거 프로그램 등록을 확인하지 못했습니다. 설치 로그와 복구 파일을 보존하세요.","アンインストール情報を確認できませんでした。セットアップログと復旧ファイルを保持してください。","无法验证卸载信息。请保留安装日志和恢复文件。","無法驗證解除安裝資訊。請保留安裝記錄和復原檔案。","No se pudo verificar el registro del desinstalador. Conserva el registro de instalación y los archivos de recuperación.","Não foi possível verificar o registro do desinstalador. Guarde o log de instalação e os arquivos de recuperação.","Не удалось проверить регистрацию программы удаления. Сохраните журнал установки и файлы восстановления.","Impossible de vérifier l’entrée de désinstallation. Conservez le journal d’installation et les fichiers de récupération.","Der Deinstallationseintrag konnte nicht geprüft werden. Bewahren Sie das Installationsprotokoll und die Wiederherstellungsdateien auf."}},
         {"currentVersion",new[]{"Version 4.0 is already installed.","이미 4.0이 설치되어 있습니다.","4.0 はインストール済みです。","已安装 4.0。","已安裝 4.0。","La versión 4.0 ya está instalada.","A versão 4.0 já está instalada.","Версия 4.0 уже установлена.","La version 4.0 est déjà installée.","Version 4.0 ist bereits installiert."}},
         {"wrongVersion",new[]{"Could not verify a supported installation. Check the version, folder and installed files.","기존 설치를 확인할 수 없습니다. 지원 버전과 설치 위치, 프로그램 파일을 확인해 주세요.","既存のインストールを確認できません。対応バージョン、場所とファイルを確認してください。","无法验证现有安装。请检查支持的版本、安装位置和文件。","無法驗證現有安裝。請檢查支援的版本、安裝位置和檔案。","No se pudo verificar la instalación existente. Revisa la versión, la carpeta y los archivos instalados.","Não foi possível confirmar a instalação existente. Verifique a versão, a pasta e os arquivos instalados.","Не удалось проверить установленную программу. Проверьте версию, папку и файлы программы.","Impossible de vérifier l’installation existante. Vérifiez la version, le dossier et les fichiers installés.","Die vorhandene Installation konnte nicht bestätigt werden. Prüfen Sie Version, Ordner und installierte Dateien."}},
@@ -159,7 +169,7 @@ static class SetupText {
         {"options",new[]{"Installation options","설치 옵션","インストール設定","安装选项","安裝選項","Opciones de instalación","Opções de instalação","Параметры установки","Options d’installation","Installationsoptionen"}},
         {"cable",new[]{"Install virtual audio cable (VB-Cable)","가상 오디오 케이블(VB-Cable) 설치","仮想オーディオケーブル (VB-Cable) をインストール","安装虚拟音频线缆 (VB-Cable)","安裝虛擬音訊線纜 (VB-Cable)","Instalar el cable de audio virtual (VB-CABLE)","Instalar o cabo de áudio virtual (VB-CABLE)","Установить виртуальный аудиокабель (VB-CABLE)","Installer le câble audio virtuel (VB-CABLE)","Virtuelles Audiokabel (VB-CABLE) installieren"}},
         {"cableNotice",new[]{"VB-CABLE is Donationware provided by VB-Audio Software. https://www.vb-cable.com\r\nIf you find it useful, you can support the developer by donating or purchasing a license.","VB-CABLE은 VB-Audio Software가 제공하는 Donationware입니다. https://www.vb-cable.com\r\n유용하게 사용했다면 기부 또는 라이선스 구매로 개발사를 지원할 수 있습니다.","VB-CABLE は VB-Audio Software が提供する Donationware です。https://www.vb-cable.com\r\n役に立った場合は、寄付またはライセンス購入で開発元を支援できます。","VB-CABLE 是 VB-Audio Software 提供的 Donationware。https://www.vb-cable.com\r\n如果您觉得有用，可以通过捐款或购买许可证支持开发者。","VB-CABLE 是 VB-Audio Software 提供的 Donationware。https://www.vb-cable.com\r\n如果您覺得有用，可以透過捐款或購買授權支持開發者。","VB-CABLE es un programa de VB-Audio Software financiado por donaciones. https://www.vb-cable.com\r\nSi te resulta útil, puedes apoyar al desarrollador con una donación o comprando una licencia.","VB-CABLE é um software da VB-Audio Software mantido por doações. https://www.vb-cable.com\r\nSe for útil para você, apoie o desenvolvedor com uma doação ou compre uma licença.","VB-CABLE — программа VB-Audio Software с поддержкой пожертвованиями. https://www.vb-cable.com\r\nЕсли она вам полезна, поддержите разработчика пожертвованием или покупкой лицензии.","VB-CABLE est un logiciel de VB-Audio Software financé par des dons. https://www.vb-cable.com\r\nS’il vous est utile, vous pouvez soutenir son développeur par un don ou l’achat d’une licence.","VB-CABLE ist Donationware von VB-Audio Software. https://www.vb-cable.com\r\nWenn Ihnen VB-CABLE hilft, können Sie den Entwickler mit einer Spende oder einem Lizenzkauf unterstützen."}},
-        {"rename",new[]{"Change virtual audio cable display names","가상 오디오 케이블 표시명 변경","仮想オーディオケーブルの表示名を変更","更改虚拟音频线缆显示名称","變更虛擬音訊線纜顯示名稱","Cambiar los nombres visibles del cable de audio virtual","Alterar os nomes de exibição do cabo de áudio virtual","Изменить отображаемые имена виртуального аудиокабеля","Modifier les noms affichés du câble audio virtuel","Anzeigenamen des virtuellen Audiokabels ändern"}},
+        {"rename",new[]{"Rename VB-CABLE devices in Windows to Blackwhale Mic, Blackwhale Output, etc.","VB-CABLE의 Windows 표시명을 Blackwhale Mic, Blackwhale Output 등으로 변경","Windows 上の VB-CABLE の表示名を Blackwhale Mic、Blackwhale Output などに変更","将 VB-CABLE 在 Windows 中的显示名称改为 Blackwhale Mic、Blackwhale Output 等","將 VB-CABLE 在 Windows 中的顯示名稱改為 Blackwhale Mic、Blackwhale Output 等","Renombrar los dispositivos VB-CABLE en Windows a Blackwhale Mic, Blackwhale Output, etc.","Renomear dispositivos VB-CABLE no Windows para Blackwhale Mic, Blackwhale Output etc.","Изменить имена VB-CABLE в Windows на Blackwhale Mic, Blackwhale Output и др.","Renommer les appareils VB-CABLE dans Windows en Blackwhale Mic, Blackwhale Output, etc.","VB-CABLE in Windows in Blackwhale Mic, Blackwhale Output usw. umbenennen"}},
         {"desktop",new[]{"Create a desktop shortcut","바탕 화면에 바로가기 만들기","デスクトップにショートカットを作成","创建桌面快捷方式","建立桌面捷徑","Crear un acceso directo en el escritorio","Criar um atalho na área de trabalho","Создать ярлык на рабочем столе","Créer un raccourci sur le bureau","Desktopverknüpfung erstellen"}},
         {"install",new[]{"Install","설치","インストール","安装","安裝","Instalar","Instalar","Установить","Installer","Installieren"}},
         {"working",new[]{"Installing","설치 중","インストール中","正在安装","正在安裝","Instalando","Instalando","Установка","Installation en cours","Installation läuft"}},
@@ -297,6 +307,10 @@ sealed class InstalledClient {
             if(record.Problem!=null)return record;
             string phase=ReadJournal(record.Folder);
             if(version=="4.0"){
+                // A fresh installation has no migration journal to resume.
+                // Keep overwrite blocked and show the applicable recovery advice.
+                if(phase==""&&!Directory.Exists(record.Folder+".upgrade-4.0")&&!RemovalReady(record.Folder,key))
+                    return new InstalledClient{Problem="removalFresh"};
                 bool repair=phase=="done"&&!RemovalReady(record.Folder,key);
                 if(!IsResumable(phase)&&!repair)return new InstalledClient{Problem="currentVersion"};
                 record.Resume=true;
@@ -363,6 +377,7 @@ sealed class SetupWizard : Form {
     Process adminWorker;NamedPipeServerStream adminPipe;BinaryReader adminReader;BinaryWriter adminWriter;
     readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=65536};
     bool restart,installed;
+    string restartNotice;
     readonly InstalledClient previous;
     bool UpdateMode {get{return previous!=null&&previous.Problem==null;}}
     bool Blocked {get{return previous!=null&&previous.Problem!=null;}}
@@ -376,7 +391,7 @@ sealed class SetupWizard : Form {
     }
     // The update flow needs less vertical space than the fresh install options.
     // Keep a single height while navigating, including retry and recovery.
-    int CompactBy {get{return UpdateMode?160:56;}}
+    int CompactBy {get{return !UpdateMode?56:RepairMode?160:188;}}
     const int CaptionColor=35,CaptionTextColor=36; // DWMWA_CAPTION_COLOR / TEXT_COLOR
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
@@ -415,13 +430,8 @@ sealed class SetupWizard : Form {
         footer=new Panel{Dock=DockStyle.Bottom,Height=68,BackColor=Color.FromArgb(247,249,252)}; Controls.Add(footer);
         footer.Paint+=(s,e)=>e.Graphics.DrawLine(new Pen(Border),0,0,footer.Width,0);
         footerStatus=new Label{Bounds=new Rectangle(32,20,340,35),Font=new Font(Font.FontFamily,9),ForeColor=Muted}; footer.Controls.Add(footerStatus);
-        back=ButtonAt(footer,412,15,108,38,()=>Navigate(-1)); next=ButtonAt(footer,532,15,108,38,()=>Navigate(1));
+        back=ButtonAt(footer,412,15,108,38,()=>Navigate(-1)); next=PrimaryButton(532,108,()=>Navigate(1));
         cancel=ButtonAt(footer,652,15,116,38,()=>RequestCancel());
-        next.BackColor=Ink; next.ForeColor=Color.White; next.FlatAppearance.MouseOverBackColor=Color.FromArgb(53,72,105);next.FlatAppearance.MouseDownBackColor=Color.FromArgb(78,100,139);
-        next.EnabledChanged+=(s,e)=>{
-            next.BackColor=next.Enabled?Ink:Color.FromArgb(185,199,218);
-            next.FlatAppearance.BorderColor=next.Enabled?Ink:Color.FromArgb(185,199,218);
-        };
         FormClosing+=(s,e)=>{if(!allowClose&&!finished){e.Cancel=true;RequestCancel();}};
         destination=DefaultPath(false);
         if(UpdateMode){
@@ -470,6 +480,15 @@ sealed class SetupWizard : Form {
         b.FlatAppearance.BorderColor=Border;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(232,238,247);b.FlatAppearance.MouseDownBackColor=Color.FromArgb(199,213,233);
         b.Click+=(s,e)=>action();parent.Controls.Add(b);return b;
     }
+    QuietButton PrimaryButton(int left,int width,Action action) {
+        var button=ButtonAt(footer,left,15,width,38,action);
+        button.BackColor=Ink; button.ForeColor=Color.White; button.FlatAppearance.MouseOverBackColor=Color.FromArgb(53,72,105);button.FlatAppearance.MouseDownBackColor=Color.FromArgb(78,100,139);
+        button.EnabledChanged+=(s,e)=>{
+            button.BackColor=button.Enabled?Ink:Color.FromArgb(185,199,218);
+            button.FlatAppearance.BorderColor=button.Enabled?Ink:Color.FromArgb(185,199,218);
+        };
+        return button;
+    }
     Label LabelAt(Control parent,string text,int x,int y,int w,int h,bool bold=false) {
         var l=new AlignedLabel{Text=text,Bounds=new Rectangle(x,y,w,h),ForeColor=Ink,Font=new Font(Font.FontFamily,10,bold?FontStyle.Bold:FontStyle.Regular)};parent.Controls.Add(l);return l;
     }
@@ -483,8 +502,20 @@ sealed class SetupWizard : Form {
         if(page==2&&folder!=null)destination=folder.Text.Trim();
         if(page==2&&cable!=null){installCable=cable.Checked;aliasCable=rename.Checked;desktopShortcut=desktop.Checked;}
     }
+    string ResultTitle() {
+        if(diagnostic.Length>0) {
+            if(UpdateMode)return T(installed?"updateWarning":"updateError");
+            return T(installed?"warning":"error");
+        }
+        if(cancelRequested)return T(UpdateMode?"updateCancelled":"cancelled");
+        return T(UpdateMode&&installed?"updated":"done");
+    }
     void Render() {
         SuspendLayout(); changing=true;
+#if ONLINE_SETUP
+        // Footer buttons outlive the body. A retry belongs only to the failed transfer.
+        if(onlineRetry!=null){onlineRetry.Dispose();onlineRetry=null;}
+#endif
         Font=new Font(SetupText.FontFor(lang),10);
         heading.Font=new Font(Font.FontFamily,19,FontStyle.Bold);
         footerStatus.Font=new Font(Font.FontFamily,9);
@@ -539,36 +570,45 @@ sealed class SetupWizard : Form {
                 agreement.CheckedChanged+=(s,e)=>next.Enabled=agreement.Checked;next.Enabled=accepted;
             } else if(page==2&&UpdateMode) {
                 subheading.Text=String.Format(T("detected"),previous.SourceVersion)+"   ·   "+T(allUsers?"all":"user");
-                if(!RepairMode)body.Bounds=new Rectangle(32,166,736,128);
+                if(!RepairMode)body.Bounds=new Rectangle(32,178,736,100);
                 LabelAt(body,T("location"),0,6,736,30,true);
                 folder=new TextBox{Text=destination,ReadOnly=true,Bounds=new Rectangle(0,42,736,34),Font=new Font(Font.FontFamily,11)};body.Controls.Add(folder);
                 if(RepairMode)LabelAt(body,T("recoverHint"),0,104,736,76);
             } else if(page==2) {
                 // Three decisions on one page. Keep the path close to Install.
                 subheading.Visible=false;body.Bounds=new Rectangle(32,108,736,376-CompactBy);
-                cable=CheckAt(T("cable"),0,installCable);rename=CheckAt(T("rename"),48,aliasCable);desktop=CheckAt(T("desktop"),96,desktopShortcut);
-                cableNotice=new LinkLabel{Text=T("cableNotice"),Bounds=new Rectangle(28,144,708,42),Font=new Font(Font.FontFamily,9),ForeColor=Muted,LinkColor=Ink,ActiveLinkColor=Ink,LinkBehavior=LinkBehavior.HoverUnderline,UseMnemonic=false,Visible=cable.Checked};
+                cable=CheckAt(T("cable"),0,installCable);
+                cableNotice=new LinkLabel{Text=T("cableNotice"),Bounds=new Rectangle(28,38,708,46),Font=new Font(Font.FontFamily,9),ForeColor=Muted,LinkColor=Ink,ActiveLinkColor=Ink,LinkBehavior=LinkBehavior.HoverUnderline,UseMnemonic=false,Visible=cable.Checked};
                 cableNotice.Links.Clear();cableNotice.Links.Add(cableNotice.Text.IndexOf(CableWebsite,StringComparison.Ordinal),CableWebsite.Length,CableWebsite);
                 cableNotice.LinkClicked+=(s,e)=>{try{Process.Start(new ProcessStartInfo(CableWebsite){UseShellExecute=true});}catch(Exception){ShowNotice(T("linkError")+"\r\n"+CableWebsite);}};
                 body.Controls.Add(cableNotice);
-                var optionDivider=new Panel{Name="optionDivider",Bounds=new Rectangle(0,cable.Checked?210:194,736,1),BackColor=Border};body.Controls.Add(optionDivider);
-                cable.CheckedChanged+=(s,e)=>{cableNotice.Visible=cable.Checked;optionDivider.Top=cable.Checked?210:194;};
+                rename=CheckAt(T("rename"),cable.Checked?94:48,aliasCable);
+                desktop=CheckAt(T("desktop"),cable.Checked?146:110,desktopShortcut);
+                var optionDivider=new Panel{Name="optionDivider",Bounds=new Rectangle(0,204,736,1),BackColor=Border};body.Controls.Add(optionDivider);
+                cable.CheckedChanged+=(s,e)=>{
+                    // Never leave a machine-wide rename selected by default after opting out.
+                    // Existing cable users may still request the rename independently.
+                    if(!cable.Checked)rename.Checked=false;
+                    cableNotice.Visible=cable.Checked;
+                    rename.Top=cable.Checked?94:48;
+                    desktop.Top=cable.Checked?146:110;
+                };
                 LabelAt(body,T("location"),0,228,736,28,true);
                 folder=new TextBox{Text=destination,Bounds=new Rectangle(0,266,590,32),Font=new Font(Font.FontFamily,11)};body.Controls.Add(folder);
                 var browse=ButtonAt(body,608,260,128,38,()=>{using(var d=new FolderBrowserDialog()){d.SelectedPath=folder.Text;d.Description=T("location");if(d.ShowDialog(this)==DialogResult.OK){try{folder.Text=ProductDestination(d.SelectedPath);}catch(Exception){ShowNotice(T("pathError"));}}}});browse.Text=T("browse");
             } else if(page==5) {
-                progress=new ProgressBar{Bounds=new Rectangle(0,143-CompactBy*3/4,736,22),Maximum=1000};body.Controls.Add(progress);
-                progressText=LabelAt(body,T("extract"),0,201-CompactBy*3/4,736,60);progressText.ForeColor=Muted;
+                int barTop=(body.Height-112)/2;
+                progress=new ProgressBar{Bounds=new Rectangle(0,barTop,736,22),Maximum=1000};body.Controls.Add(progress);
+                progressText=LabelAt(body,T("extract"),0,barTop+48,736,64);progressText.ForeColor=Muted;
             } else {
-                heading.Text=T(diagnostic.Length>0?(installed?"warning":"error"):cancelRequested?"cancelled":"done");
+                heading.Text=ResultTitle();
 #if ONLINE_SETUP
                 if(onlineInterrupted && cancelRequested && diagnostic.Length==0)
                     subheading.Text=OnlineSetup.L("stopped",lang);
 #endif
-                if(UpdateMode&&installed&&diagnostic.Length==0)heading.Text=T("updated");
+                if(restart)subheading.Text=restartNotice??T("reboot");
                 if(diagnostic.Length>0){var details=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Bounds=new Rectangle(0,0,736,Math.Min(236,body.Height)),Text=diagnostic};body.Controls.Add(details);}
-                else if(restart)LabelAt(body,T("reboot"),0,0,736,70);
-                else if(installed&&!cancelRequested){
+                else if(installed&&!cancelRequested&&!restart){
                     int center=footer.Top/2;
                     logo.Bounds=new Rectangle(50,center-135,208,270);
                     heading.Bounds=new Rectangle(300,center-52,468,44);
@@ -579,6 +619,14 @@ sealed class SetupWizard : Form {
             }
         }
         changing=false;ResumeLayout(true);
+        // Render replaces the body controls. Restore keyboard focus inside the
+        // page instead of leaving it on Cancel or a repurposed Install button.
+        if(page==0)ActiveControl=languages;
+        else if(page==1)ActiveControl=agreement;
+        else if(page==2) {
+            ActiveControl=UpdateMode?(Control)folder:cable;
+            if(UpdateMode)folder.Select(0,0); // Keep the read-only path focusable for copying.
+        }
     }
     void Navigate(int direction) {
         if(Blocked)return;
@@ -610,6 +658,8 @@ sealed class SetupWizard : Form {
         var buttons=new Panel{Bounds=new Rectangle(0,190,580,52),BackColor=Color.FromArgb(247,249,252)};dialog.Controls.Add(buttons);
         var yes=ButtonAt(buttons,328,8,104,36,()=>dialog.DialogResult=DialogResult.Yes);yes.Text=T("yes");
         var no=ButtonAt(buttons,444,8,112,36,()=>dialog.DialogResult=DialogResult.No);no.Text=T("no");
+        dialog.CancelButton=no;
+        dialog.ActiveControl=no;
         return dialog;
     }
     bool AskCancel() {
@@ -697,12 +747,20 @@ sealed class SetupWizard : Form {
             if(cancelRequested||current.IsCancellationRequested||error is OperationCanceledException) {
                 onlineInterrupted=true;finished=true;cancelRequested=true;page=6;Render();return false;
             }
+            // The catalog is embedded in this executable. Retrying the same
+            // setup cannot replace it. Show only the localized recovery action.
+            var download=error as Blackwhale.DownloadError;
+            if(download!=null&&download.IsInvalidCatalog) {
+                diagnostic=FailureText(download);
+                finished=true;page=6;Render();return false;
+            }
             heading.Text=OnlineSetup.L("paused",lang);
             bool shortfall=error is SetupSpaceException;
-            subheading.Text=shortfall?"":OnlineSetup.L(error.Message==T("running")?"closeClient":"recover",lang);
+            subheading.Text=shortfall?"":OnlineSetup.L("recover",lang);
             cancel.Enabled=true;
             progressText.Text=FailureText(error);
-            onlineRetry=ButtonAt(body,0,body.Height-44,180,40,OnlineRetry);
+            onlineRetry=PrimaryButton(cancel.Left-192,180,OnlineRetry);
+            onlineRetry.TabIndex=next.TabIndex;
             onlineRetry.Name="onlineRetry";
             onlineRetry.Text=OnlineSetup.L("retry",lang);
             onlineRetry.Focus();
@@ -804,7 +862,7 @@ sealed class SetupWizard : Form {
                    !InstalledClient.CleanupFinished(destination))
                     throw new SetupNotice(T("updateFailure")+"\r\n"+T("recoverHint")+"\r\n"+savedLog);
             }
-            else if(exitCode==33)throw new SetupNotice(T("removalIncomplete")+"\r\n"+savedLog);
+            else if(exitCode==33)throw new SetupNotice(T(UpdateMode?"removalIncomplete":"removalFresh")+"\r\n"+savedLog);
             else if(UpdateMode&&exitCode==32)diagnostic=T("cleanup")+"\r\n"+savedLog;
             else if(exitCode!=0&&exitCode!=3010){
                 if(cancelRequested&&exitCode!=31&&(!UpdateMode||EngineReported(engineLog,"BW-ROLLBACK-OK")))
@@ -812,7 +870,7 @@ sealed class SetupWizard : Form {
                 throw new SetupNotice((UpdateMode?T("updateFailure")+"\r\n"+T("recoverHint"):T("occupied"))+" ("+exitCode+")\r\n"+savedLog);
             }
             if(!InstalledClient.RemovalRegistered(destination,allUsers))
-                throw new SetupNotice(T("removalIncomplete")+"\r\n"+savedLog);
+                throw new SetupNotice(T(UpdateMode?"removalIncomplete":"removalFresh")+"\r\n"+savedLog);
             restart=exitCode==3010;
         }
         // Commit completed: cancellation must no longer promise to undo files.
@@ -829,9 +887,16 @@ sealed class SetupWizard : Form {
             File.AppendAllText(log,DateTime.Now.ToString("o")+"\r\n"+ex.ToString()+"\r\n",Encoding.UTF8);
             var failure=ex as AudioSetupFailure;
             string reason=failure!=null?failure.Code:ex is UnauthorizedAccessException?"access_denied":ex is TimeoutException?"timeout":"failed";
-            diagnostic+=(diagnostic.Length>0?"\r\n":"")+T("audioWarning")+"\r\n"+AudioSetupText.Format(reason,lang,log);
+            AddAudioWarning(reason,log);
         }}
         SetStatus("done",1000);
+    }
+    void AddAudioWarning(string reason,string log) {
+        // The localized not_ready action already includes the Windows restart.
+        bool moveToHeader=restart&&reason=="not_ready";
+        if(moveToHeader)restartNotice=AudioSetupText.Message(reason,lang);
+        diagnostic+=(diagnostic.Length>0?"\r\n":"")+T("audioWarning")+"\r\n"+
+            (moveToHeader?AudioSetupText.Log(lang,log):AudioSetupText.Format(reason,lang,log));
     }
     int RunHelper(string script,string args) {
         var start=new ProcessStartInfo(Path.Combine(destination,"BlackwhaleRVC.exe"),"-B "+Quote(Path.Combine(destination,"tools",script))+" "+args){WorkingDirectory=destination,UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,RedirectStandardOutput=true};
@@ -1151,11 +1216,16 @@ sealed class SetupWizard : Form {
                 Assert(w.body.Controls.OfType<Label>().Count(c=>c.Text.Contains(entry.SourceVersion))==1,"One source version on welcome page");
                 w.Navigate(1);Assert(!w.next.Enabled,"License still required");w.agreement.Checked=true;w.Navigate(1);
                 Assert(w.next.Text==w.T("update")&&w.folder.ReadOnly&&w.folder.Text==root,"Update confirmation");
+                Assert(w.ActiveControl==w.folder,"Update confirmation should not initially focus Update");
                 Assert(!w.installCable&&!w.aliasCable&&w.cable==null&&w.desktopShortcut==entry.Desktop,"No cable changes");
                 Assert(w.body.Controls.OfType<Label>().Single().Text==w.T("location"),"Keep update confirmation concise");
                 w.Navigate(-1);w.Navigate(1);Assert(w.destination==root,"Keep path after back");
                 w.page=5;w.Render();Assert(w.heading.Text==w.T("updating"),"Update status");
                 w.installed=true;w.page=6;w.Render();Assert(w.heading.Text==w.T("updated"),"Update completion");
+                w.diagnostic=w.T("cleanup");w.Render();Assert(w.heading.Text==w.T("updateWarning"),"Update warning");
+                w.installed=false;w.Render();Assert(w.heading.Text==w.T("updateError"),"Update failure");
+                w.diagnostic="";w.cancelRequested=true;w.Render();Assert(w.heading.Text==w.T("updateCancelled"),"Update cancellation");
+                w.cancelRequested=false;
             }
         }
         using(var blocked=new SetupWizard(InstalledClient.Select(user,machine))){
@@ -1168,10 +1238,12 @@ sealed class SetupWizard : Form {
         for(int l=0;l<SetupText.Codes.Length;l++) {
             lang=l;page=0;allUsers=false;accepted=false;destination=DefaultPath(false);Render();
             Assert(languages.Items.Cast<string>().SequenceEqual(SetupText.Names),"Language names must not include recommendations");
+            Assert(ActiveControl==languages,"Focus the language selector after redrawing");
             Assert(body.Controls.OfType<Label>().All(x=>x.Left==languages.Left)&&current.Left==languages.Left,"First page alignment");
             all.Checked=true;Assert(destination==DefaultPath(true),"All-users destination");
             current.Checked=true;Assert(destination==DefaultPath(false),"Current-user destination");
             Navigate(1);Assert(page==1&&!next.Enabled,"Agreement must be required");
+            Assert(ActiveControl==agreement,"Focus the agreement rather than Cancel");
             Assert(next.BackColor==Color.FromArgb(185,199,218),"Disabled button must be blue-gray");
             Assert(agreement.Right==body.ClientSize.Width,"Agreement must be right-aligned");
             Assert(!subheading.Visible&&body.Top>=logo.Bottom,"License is clear of the header");
@@ -1183,13 +1255,15 @@ sealed class SetupWizard : Form {
             agreement.Checked=true;Assert(next.Enabled&&next.BackColor==Ink,"Enabled button color");
             Navigate(1);Assert(page==2&&next.Text==T("install"),"Install directly from combined options page");
             Assert(cable.Checked&&rename.Checked&&!desktop.Checked,"Default options");
+            Assert(ActiveControl==cable,"Install should not have initial focus");
             var divider=body.Controls["optionDivider"];
             Assert(cableNotice.Text==T("cableNotice")&&cableNotice.Links.Count==1&&Equals(cableNotice.Links[0].LinkData,CableWebsite),"Donationware notice and official source");
-            Assert(cableNotice.Top>=desktop.Bottom&&cableNotice.Bottom<divider.Top&&divider.Top<folder.Top,"Donationware notice fits below options");
+            Assert(cableNotice.Top>=cable.Bottom&&cableNotice.Bottom<rename.Top&&rename.Bottom<desktop.Top&&desktop.Bottom<divider.Top&&divider.Top<folder.Top,"Donationware notice fits the VB-CABLE group");
             Assert(TextRenderer.MeasureText(cableNotice.Text,cableNotice.Font,new Size(cableNotice.Width,Int32.MaxValue),TextFormatFlags.WordBreak).Height<=cableNotice.Height,"Donationware notice text fits");
             for(int toggle=0;toggle<3;toggle++) {
-                cable.Checked=false;Assert(!cableNotice.Visible&&divider.Top==194,"Unchecked cable hides notice");
-                cable.Checked=true;Assert(cableNotice.Visible==body.Visible&&divider.Top==210,"Checked cable restores notice");
+                cable.Checked=false;Assert(!cableNotice.Visible&&!rename.Checked&&rename.Enabled,"Cable opt-out clears rename but permits explicit opt-in");
+                rename.Checked=true;SavePage();Assert(!installCable&&aliasCable,"Existing VB-CABLE can be renamed");
+                cable.Checked=true;Assert(cableNotice.Visible==body.Visible&&rename.Checked,"Checked cable restores notice");
             }
             Assert(cable.Top<folder.Top&&rename.Top<folder.Top&&desktop.Top<folder.Top,"Tasks above folder");
             Assert(body.Controls.OfType<Label>().Where(c=>c!=cableNotice).Single().Text==T("location"),"No storage estimate on the install page");
@@ -1197,10 +1271,11 @@ sealed class SetupWizard : Form {
             cable.Checked=false;rename.Checked=false;desktop.Checked=true;folder.Text=Path.Combine(DefaultPath(false),"Custom");
             string custom=folder.Text;Navigate(-1);Assert(page==1,"Back to license");Navigate(1);
             Assert(page==2&&!cable.Checked&&!rename.Checked&&desktop.Checked&&folder.Text==custom,"Options survive navigation");
-            Assert(!cableNotice.Visible&&body.Controls["optionDivider"].Top==194,"Deselected notice stays hidden after navigation");
+            Assert(!cableNotice.Visible&&cable.Bottom<rename.Top&&rename.Bottom<desktop.Top,"Deselected notice stays hidden after navigation");
             SavePage();Assert(!installCable&&!aliasCable&&desktopShortcut&&destination==custom,"Installer gets current options");
             using(var d=CreateCancelDialog()) {
                 Assert(d.Text==T("cancelTitle")&&d.AcceptButton==null,"Cancel title / no mouse snap default");
+                Assert(d.ActiveControl!=null&&d.ActiveControl==d.CancelButton&&d.ActiveControl.Text==T("no"),"Safe cancellation focus and Escape");
                 Assert(d.Controls.OfType<PictureBox>().Single().Image==sadCharacter,"Sad character resource");
                 Assert(d.Controls.OfType<Label>().All(x=>x.Left==204&&x.Right<=d.ClientSize.Width),"Cancel text layout");
             }
@@ -1215,7 +1290,7 @@ sealed class SetupWizard : Form {
     }
     public void CapturePreview(string output,int language,int targetPage,bool machine,bool accept=true,bool useCable=true) {
         if(targetPage==6){installed=true;diagnostic="";restart=false;cancelRequested=false;}
-        lang=language;allUsers=machine;destination=DefaultPath(machine);accepted=accept;installCable=useCable;page=targetPage;Render();
+        lang=language;allUsers=machine;destination=DefaultPath(machine);accepted=accept;installCable=aliasCable=useCable;page=targetPage;Render();
         if(page==5){progressText.Text=T("files");progress.Value=350;}
         Show();Application.DoEvents();
         if(page==2)Assert(cableNotice.Visible==useCable,"Rendered donationware notice visibility");

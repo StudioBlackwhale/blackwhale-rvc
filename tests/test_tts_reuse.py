@@ -204,6 +204,53 @@ class WarmWorkerTests(unittest.TestCase):
             launch.assert_called_once()
             self.assertIsNone(bridge._worker)
 
+    def test_cancel_while_real_worker_pipe_is_full(self):
+        # A stalled child never drains stdin. Give it a bounded lifetime so a
+        # regression fails the test instead of hanging the whole suite.
+        entry = self.base / 'tts_runner.py'
+        entry.write_text("import time; time.sleep(8)", encoding="utf-8")
+        for warm in (False, True):
+            with self.subTest(warm=warm):
+                abort = threading.Event()
+                sent = threading.Event()
+                original = bridge._send_request
+
+                def notify(proc, payload, stop):
+                    sent.set()
+                    return original(proc, payload, stop)
+
+                def cancel():
+                    if sent.wait(3):
+                        abort.wait(.25)
+                    abort.set()
+
+                stopper = threading.Thread(target=cancel, daemon=True)
+                stopper.start()
+                import time
+                started = time.monotonic()
+                with patch.object(bridge, '_send_request', notify), self.assertRaises(bridge.FileConversionAborted):
+                    self.send(text='가' * 65536, warm=warm, abort=abort)
+                stopper.join(1)
+                self.assertTrue(sent.is_set())
+                self.assertLess(time.monotonic() - started, 5)
+                self.assertIsNone(bridge._worker)
+
+    def test_reference_decode_cancel_is_not_a_bad_recording(self):
+        from file_media import check_cancel
+        stop = threading.Event()
+
+        def cancelled_read(_path, _rate, cancel):
+            cancel.set()
+            check_cancel(cancel)
+
+        with patch.object(bridge, 'decode_audio', side_effect=cancelled_read):
+            with self.assertRaises(bridge.FileConversionAborted):
+                bridge.synthesize(request(reference='temporary.wav'), self.base, stop)
+        with patch.object(bridge, 'decode_audio', side_effect=ValueError('unreadable')):
+            with self.assertRaises(bridge.SynthesisError) as caught:
+                bridge.synthesize(request(reference='broken.wav'), self.base, threading.Event())
+            self.assertEqual(str(caught.exception), bridge.BAD_REFERENCE)
+
     def test_unresponsive_worker_after_failed_delivery_is_reaped(self):
         with patch.object(bridge, '_launch') as launch:
             proc = launch.return_value

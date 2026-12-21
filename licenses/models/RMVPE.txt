@@ -1,0 +1,48 @@
+RMVPE pitch estimation weights
+
+RVC pretrained models © lj1995_huggingface
+
+The RVC project credits yxlllc and RVC-Boss for training and testing RMVPE.
+https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/main/docs/en/README.en.md
+
+Installed files and SHA-256
+assets/rmvpe/rmvpe.pt
+6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193
+assets/rmvpe/rmvpe.onnx
+5370e71ac80af8b4b7c793d27efd51fd8bf962de3a7ede0766dac0befa3660fd
+
+Both files were published together in the following model repository.
+https://huggingface.co/lj1995/VoiceConversionWebUI/tree/e6d0c1a17da07c33557852f9dfa2bd44cc75737d
+
+The repository-wide notice includes research-use wording. In response
+to an explicit question about that wording and redistribution of the
+pretrained models in a free application, including conversion of rmvpe.pt,
+RVC-Boss recommended following the MIT license and giving the credit
+shown above.
+https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/issues/2881#issuecomment-6801664890
+
+The PT and ONNX files contain the same trained model at different
+precisions. Source checkpoint for comparison
+https://github.com/yxlllc/RMVPE/releases/tag/230917
+
+MIT License
+
+Copyright (c) 2022 lj1995
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

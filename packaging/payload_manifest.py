@@ -12,6 +12,7 @@ import re
 
 LAYOUTS = {'unified': {'runtime': 'python314.dll'}}
 PINS = json.loads(Path(__file__).with_name('runtime-pins.json').read_text(encoding='utf-8'))
+TORCH_VARIANTS = {'cuda': PINS['runtime']['torch'], 'cpu': '2.15.0+cpu'}
 MODULE_PROVIDERS = {
     'onnxruntime': {'onnxruntime-windowsml', 'onnxruntime-directml', 'onnxruntime',
                     'onnxruntime-gpu', 'onnxruntime-openvino', 'onnxruntime-qnn', 'onnxruntime-cuda',
@@ -121,7 +122,7 @@ def check_locked_packages(packages, lock_path):
         raise RuntimeError(f'Unlisted packages in locked runtime: {extra}')
 
 
-def runtime_packages(root, layout):
+def runtime_packages(root, layout, *, torch_variant='cuda'):
     """Read staged metadata without importing torch, Qt or any provider on the build host."""
     root = Path(root).resolve()
     if layout not in LAYOUTS:
@@ -140,7 +141,10 @@ def runtime_packages(root, layout):
         if path.name.lower() not in {'python3.dll', dll}:
             raise RuntimeError(f'Unexpected Python DLL in runtime: {path.name}')
     packages = _inventory(folder)
-    _require_versions(packages, 'runtime', PINS['runtime'])
+    if torch_variant not in TORCH_VARIANTS:
+        raise ValueError(f'Unknown torch variant: {torch_variant}')
+    pins = dict(PINS['runtime'], torch=TORCH_VARIANTS[torch_variant])
+    _require_versions(packages, 'runtime', pins)
     if 'torch-directml' in packages or (folder / 'Lib/site-packages/torch_directml').exists():
         raise RuntimeError('torch-directml must not be in the unified runtime')
     return [packages[key] for key in sorted(packages)]
@@ -168,9 +172,9 @@ def check_chatterbox_models(rows, packages):
             raise RuntimeError(f'Chatterbox Japanese dependency missing or changed: {name}')
 
 
-def main(root, output, layout, *, lock=None):
+def main(root, output, layout, *, lock=None, torch_variant='cuda'):
     root = Path(root).resolve()
-    packages = runtime_packages(root, layout)
+    packages = runtime_packages(root, layout, torch_variant=torch_variant)
     if lock is not None:
         check_locked_packages(packages, lock)
     print(f'Validated {layout} runtime layout: {len(packages)} packages')
@@ -202,7 +206,8 @@ if __name__ == '__main__':
     parser.add_argument('--layout', required=True, choices=LAYOUTS)
     parser.add_argument('--check-only', action='store_true', help='Validate only, without writing files')
     parser.add_argument('--lock', type=Path, help='Compare all package names and versions with this hash-pinned lock')
+    parser.add_argument('--torch-variant', choices=TORCH_VARIANTS, default='cuda')
     args = parser.parse_args()
     if args.check_only == (args.output is not None):
         parser.error('Supply either an output path or --check-only')
-    main(args.root, args.output, args.layout, lock=args.lock)
+    main(args.root, args.output, args.layout, lock=args.lock, torch_variant=args.torch_variant)

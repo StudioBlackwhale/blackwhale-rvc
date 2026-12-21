@@ -377,6 +377,28 @@ class DialogTests(unittest.TestCase):
         self.assertFalse(dialog.restart_requested)
         self.assertEqual(cb.load_preference(self.data), cb.DEFAULT_PREFERENCE)
 
+    def test_restart_action_matches_pending_changes_and_discloses_shared_save(self):
+        self.addCleanup(ui_i18n.set_language, ui_i18n.language)
+        ui_i18n.set_language("ko_KR")
+        dialog = self.dialog([NVIDIA])
+        self.assertEqual(dialog.windowTitle(), ui_i18n.tr("GPU・CPU 設定"))
+        self.assertEqual(dialog.save_button.text(), "저장")
+        for control in (dialog.dpdfnet_cuda_check, dialog.fp32_check):
+            control.click()
+            self.assertEqual(dialog.save_button.text(), "저장 후 재시작")
+            self.assertIn("다른 탭", dialog.save_button.toolTip())
+            control.click()
+            self.assertEqual(dialog.save_button.text(), "저장")
+        self.choose(dialog, cb.CPU)
+        with patch.object(compute_dialog, "AppMessageDialog") as prompt:
+            prompt.return_value.exec.return_value = QDialog.Rejected
+            dialog.accept()
+        self.assertIn("다른 탭", ui_i18n.tr(prompt.call_args.args[1]))
+        self.assertEqual(ui_i18n.tr(prompt.call_args.kwargs["confirm_text"]), "재시작")
+        self.assertFalse(dialog.restart_requested)
+        self.assertFalse((self.data / cb.PREFERENCE_FILE).exists())
+        dialog.reject()
+
     def test_confirmed_change_is_saved_and_requests_a_restart(self):
         dialog = self.dialog([INTEL, RADEON])
         self.choose(dialog, cb.WINDOWS_ML)
@@ -425,7 +447,7 @@ class DialogTests(unittest.TestCase):
                     self.assertIn("AMD MIGraphX", dialog.hint.text())
                     self.assertTrue(dialog.save_button.isEnabled())
                     actions = [w.text() for w in dialog.findChildren(QPushButton) if w.isVisible()]
-                    self.assertCountEqual(actions, [ui_i18n.tr("保存"), ui_i18n.tr("キャンセル"),
+                    self.assertCountEqual(actions, [ui_i18n.tr(compute_dialog.SAVE_RESTART), ui_i18n.tr("キャンセル"),
                                                     dialog.cache_panel.action.text()])
             prompt.assert_not_called()
         dialog.reject()
@@ -434,7 +456,8 @@ class DialogTests(unittest.TestCase):
     def test_every_new_text_is_translated(self):
         self.addCleanup(ui_i18n.set_language, "ja_JP")
         sources = [text for _, text in compute_dialog.MODE_LABELS if text != "CPU"]
-        sources += [compute_dialog.RESTART_TITLE, compute_dialog.RESTART_MESSAGE, "デバイス設定（ベータ）",
+        sources += [compute_dialog.RESTART_TITLE, compute_dialog.RESTART_MESSAGE, "GPU・CPU 設定",
+                    compute_dialog.SAVE_RESTART, "再起動",
                     "処理方式", "使用するGPU", "FP32を強制", "変更", "変更は再起動後に適用されます。",
                     entry.COMPUTE_FALLBACK_MESSAGE, compute_dialog.CPU_RECOVERY, compute_dialog.WINML_RECOVERY,
                     cb.UNSUPPORTED_WINML, cb.UNAVAILABLE, compute_dialog.AUTO_HINT, compute_dialog.WINML_HINT,
@@ -443,7 +466,9 @@ class DialogTests(unittest.TestCase):
                     'リアルタイム変換とファイル変換に適用されます。CUDAが使えない場合はCPUを使用します。',
                     'CUDAでAI入力ノイズ除去を実行できないため、CPUに切り替えました。',
                     '音声モデルを準備しています', 'HuBERTを準備しています', 'RMVPEを準備しています']
-        for language in ("ko_KR", "en_US", "zh_CN", "zh_TW"):
+        for language in ui_i18n.SUPPORTED_LANGUAGES:
+            if language == "ja_JP":
+                continue
             ui_i18n.set_language(language)
             for source in sources:
                 self.assertTrue(ui_i18n._catalog.get(source), (language, source))

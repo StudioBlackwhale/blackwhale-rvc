@@ -1,0 +1,435 @@
+{
+  "archives": [
+    {
+      "package": "qtbase",
+      "version": "6.12.1",
+      "archive": "qtbase-everywhere-src-6.12.1.zip",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.zip",
+      "bytes": 80452323,
+      "sha256": "b6e3d1eeff882e75cd81b95bf73af33a1209e4f829bc3e3d4b15d938e39bf2af",
+      "git": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634"
+    },
+    {
+      "package": "pyside-setup",
+      "version": "6.12.1",
+      "archive": "pyside-setup-everywhere-src-6.12.1.zip",
+      "source": "https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.zip",
+      "bytes": 23466149,
+      "sha256": "caf0ce32dc884bd9da97b1d66a2a98a33b2d5dea0dfaf5fc8994e2719db79d9e"
+    },
+    {
+      "package": "qtimageformats",
+      "version": "6.12.1",
+      "archive": "qtimageformats-everywhere-src-6.12.1.zip",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtimageformats-everywhere-src-6.12.1.zip",
+      "bytes": 2720578,
+      "sha256": "8f61ad3ba4e4f849d98ed76033db67078b49fcbe8ac10af0e81c9357777c698a",
+      "git": "032f617fbb10c3116e1cf23b630974f9f729efd1"
+    },
+    {
+      "package": "qttranslations",
+      "version": "6.12.1",
+      "archive": "qttranslations-everywhere-src-6.12.1.zip",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qttranslations-everywhere-src-6.12.1.zip",
+      "bytes": 3553784,
+      "sha256": "de90ad5524c10a05690d43824e325f8dcd5aedcec84196d68ee4a4912f95e5f3",
+      "git": "201bdab42f65751f1392b38a5f64ecccc9a0657d"
+    },
+    {
+      "package": "qtsvg",
+      "version": "6.12.1",
+      "archive": "qtsvg-everywhere-src-6.12.1.zip",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.zip",
+      "bytes": 3046319,
+      "sha256": "384c9d4c237929be99baec19480cdf4f92554b0d489180659a1886d4ec1c1d83",
+      "git": "ce2d9787bf7c6e4d9ab79b33b99ebbcfec7aef00"
+    }
+  ],
+  "notice_inputs": [
+    {
+      "component": "d3d12memoryallocator",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/D3D12MemoryAllocator/LICENSE.txt",
+      "sha256": "b9ee49d92c874e73539482a82c141713c16bbbbd119f7a1c25ad4fb70da6bc09",
+      "notice": 1
+    },
+    {
+      "component": "vulkanmemoryallocator",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/VulkanMemoryAllocator/LICENSE.txt",
+      "sha256": "deda61fda1f67febebee5659a892c2a5abe50220aa9520f3efb748cbdb0d893b",
+      "notice": 2
+    },
+    {
+      "component": "blake2",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/blake2/COPYING",
+      "sha256": "647ff7348273c8acf099f3837833ee6858248f8273d77c7db7c06c61fd8acb87",
+      "notice": 3
+    },
+    {
+      "component": "doubleconversion",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/double-conversion/LICENSE",
+      "sha256": "befd10530f302b2108022be94d74eed4943880fc0626ab762ca7b53521813eeb",
+      "notice": 4
+    },
+    {
+      "component": "easing",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/easing/LICENSE",
+      "sha256": "45237edb6ae41c7aa67e2ca9de302206a31d55657f849a9c17ee5207c01345f5",
+      "notice": 5
+    },
+    {
+      "component": "emoji-segmenter",
+      "package": "qtbase",
+      "source_path": "LICENSES/Apache-2.0.txt",
+      "sha256": "870e20c217d15bcfcbe53d7c5867cd8fac44a4ca0b41fc1eb843557e16063eba",
+      "notice": 6
+    },
+    {
+      "component": "forkfd",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/forkfd/LICENSE",
+      "sha256": "c271ebb270608d2cec506a4824dc2487eb913a178543fb603d2405d3c2e3067b",
+      "notice": 7
+    },
+    {
+      "component": "freetype",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/freetype/LICENSE.txt",
+      "sha256": "bc5ba3fc28b2bee0bf8b35d226efa253242f3602b58ea74b9ee873a70d064ca2",
+      "notice": 8
+    },
+    {
+      "component": "freetype",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/freetype/docs/FTL.TXT",
+      "sha256": "308dca54b5aaa4a6ba0880621fe3bcf287956821aa948430263062a8333625c0",
+      "notice": 9
+    },
+    {
+      "component": "freetype-zlib",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/freetype/ZLIB-LICENSE.txt",
+      "sha256": "bc82e519d6a282651fe9ee0b93e3be5cd999962badef68ff7ce624636965ce1a",
+      "notice": 10
+    },
+    {
+      "component": "freetype-bdf",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/freetype/BDF-LICENSE.txt",
+      "sha256": "d87ffc9bfd9f829877b9a0c1ad02f156f26c07a172854b44cf0b1b16f7738099",
+      "notice": 11
+    },
+    {
+      "component": "freetype-pcf",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/freetype/PCF-LICENSE.txt",
+      "sha256": "09b6bff9e0270444ddca37daf4da0732e4cf664851dee7132b3cf1282645f1f2",
+      "notice": 12
+    },
+    {
+      "component": "harfbuzz-ng",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/harfbuzz-ng/COPYING",
+      "sha256": "bd836c0ddca8ea0bab54a03cd32b6ff7256cbb3840fca2edc1249a4ed92c5b02",
+      "notice": 13
+    },
+    {
+      "component": "icc-srgb-color-profile",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/icc/LICENSE.txt",
+      "sha256": "38beed26819b3bf9fc3fb0c217b9be0293ff49bc8654663c2ad52d6b39dc95d5",
+      "notice": 14
+    },
+    {
+      "component": "libjpeg",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/libjpeg/LICENSE",
+      "sha256": "cff8701dc999e39b5044ece8f22ed65b3a10d6a8dbddca8ffb802d24580181db",
+      "notice": 15
+    },
+    {
+      "component": "libjpeg",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/libjpeg/ijg-license.txt",
+      "sha256": "591843026517f5072df6c777d16029f48bb07090785b7f2fc89e48581fcee542",
+      "notice": 16
+    },
+    {
+      "component": "libpng",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/libpng/LICENSE",
+      "sha256": "452390433ba0f88aa3e2b122c647741b72a0c117cd6ed7a329b49785aecb5511",
+      "notice": 17
+    },
+    {
+      "component": "psl-data",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/libpsl/PSL-LICENSE.txt",
+      "sha256": "9221c2f936159b8446d329249fb4c0f25be510f447383a0f13336ac7985668a3",
+      "notice": 18
+    },
+    {
+      "component": "libpsl",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/libpsl/src/LICENSE.chromium",
+      "sha256": "cc0cbfbfc29b0d31156ed78cf759b632004c6b1d6e22125e66ac51e26fec6218",
+      "notice": 19
+    },
+    {
+      "component": "md4",
+      "package": "qtbase",
+      "source_path": "LICENSES/CC0-1.0.txt",
+      "sha256": "f4e7f373b9b996950337e8d41a4a2939c2d90b7725e9baf3d5084a22717ad328",
+      "notice": 20
+    },
+    {
+      "component": "md4c",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/md4c/LICENSE.md",
+      "sha256": "979cf3aae846114cbdce641a28cb46b2f4ce60dab8448c723e6476919d223458",
+      "notice": 21
+    },
+    {
+      "component": "md5",
+      "package": "qtbase",
+      "source_path": "LICENSES/CC0-1.0.txt",
+      "sha256": "f4e7f373b9b996950337e8d41a4a2939c2d90b7725e9baf3d5084a22717ad328",
+      "notice": 20
+    },
+    {
+      "component": "pcre2",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/pcre2/LICENCE.md",
+      "sha256": "4195c519dcfe4a4ffedc4b8ccc5d49e4dd02efd5ece6b69a4fba5d20080902a9",
+      "notice": 22
+    },
+    {
+      "component": "pcre2-sljit",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/pcre2/LICENSE-SLJIT",
+      "sha256": "37c7a090fc61388430d63fc97bf8a22ffce92d3ca2249aac572cfaf411d3070f",
+      "notice": 23
+    },
+    {
+      "component": "pixman",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/pixman/LICENSE",
+      "sha256": "fc08df9f3e3ebd57dfeba12f1bedb7a0ca487500416ebcdbd01bd0b6cf4597ac",
+      "notice": 24
+    },
+    {
+      "component": "rfc6234",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/rfc6234/LICENSE",
+      "sha256": "532d9994b97124f63cdb50bc4c1ba0ac700e4a44731155fccca3f97dacf33e3b",
+      "notice": 25
+    },
+    {
+      "component": "sha1",
+      "package": "qtbase",
+      "source_path": "LICENSES/LicenseRef-SHA1-Public-Domain.txt",
+      "sha256": "5c2b0221a61137bbfaacb3dd902770dc7e6e7e2977f97c781a786c8997a01563",
+      "notice": 26
+    },
+    {
+      "component": "sha3_endian",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/sha3/BRG_ENDIAN_LICENSE",
+      "sha256": "fbec333250b8cd75e1eac4d442762fddc444db557af7a931921652449f5e4df0",
+      "notice": 27
+    },
+    {
+      "component": "sha3_keccak",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/sha3/CC0_LICENSE",
+      "sha256": "dfdb52abd51dac81d289e314964be541c23d353b1de9fc12f0b96849d60a72a6",
+      "notice": 28
+    },
+    {
+      "component": "siphash",
+      "package": "qtbase",
+      "source_path": "LICENSES/CC0-1.0.txt",
+      "sha256": "f4e7f373b9b996950337e8d41a4a2939c2d90b7725e9baf3d5084a22717ad328",
+      "notice": 20
+    },
+    {
+      "component": "tinycbor",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/tinycbor/LICENSE",
+      "sha256": "a164c0d1600a6ae3dda400f6f3365ac21577aa146c9330c34f6e142ab47562fe",
+      "notice": 29
+    },
+    {
+      "component": "wintab",
+      "package": "qtbase",
+      "source_path": "LICENSES/LicenseRef-Lcs-Telegraphics.txt",
+      "sha256": "84d2be44294787d7c29783a77cb6df6d36f8cd4411de9d6d823f77f5512df865",
+      "notice": 30
+    },
+    {
+      "component": "zlib",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/zlib/LICENSE",
+      "sha256": "7835e731da238372611797f1c24d7214f8b55f57cbd80141a73715eeb2ad7d6d",
+      "notice": 31
+    },
+    {
+      "component": "tlexpected",
+      "package": "qtbase",
+      "source_path": "LICENSES/CC0-1.0.txt",
+      "sha256": "f4e7f373b9b996950337e8d41a4a2939c2d90b7725e9baf3d5084a22717ad328",
+      "notice": 20
+    },
+    {
+      "component": "tika-mimetypes",
+      "package": "qtbase",
+      "source_path": "LICENSES/Apache-2.0.txt",
+      "sha256": "870e20c217d15bcfcbe53d7c5867cd8fac44a4ca0b41fc1eb843557e16063eba",
+      "notice": 6
+    },
+    {
+      "component": "unicode-character-database",
+      "package": "qtbase",
+      "source_path": "LICENSES/Unicode-3.0.txt",
+      "sha256": "859afd3cf7ec0b9c7fcffbf1fc7fce0b924a8395bbb1a5b02395a28ac0ae0ad0",
+      "notice": 32
+    },
+    {
+      "component": "unicode-cldr",
+      "package": "qtbase",
+      "source_path": "LICENSES/Unicode-3.0.txt",
+      "sha256": "859afd3cf7ec0b9c7fcffbf1fc7fce0b924a8395bbb1a5b02395a28ac0ae0ad0",
+      "notice": 32
+    },
+    {
+      "component": "opengl-headers",
+      "package": "qtbase",
+      "source_path": "src/gui/opengl/LICENSE.KHRONOS.txt",
+      "sha256": "58d955844ce5c8e69f81f73b575528a4ba1ae9ba3fbf5ea9c0fa07534b28f525",
+      "notice": 33
+    },
+    {
+      "component": "opengl-es2-headers",
+      "package": "qtbase",
+      "source_path": "src/gui/opengl/LICENSE.KHRONOS.txt",
+      "sha256": "58d955844ce5c8e69f81f73b575528a4ba1ae9ba3fbf5ea9c0fa07534b28f525",
+      "notice": 33
+    },
+    {
+      "component": "grayraster",
+      "package": "qtbase",
+      "source_path": "src/3rdparty/freetype/LICENSE.txt",
+      "sha256": "bc5ba3fc28b2bee0bf8b35d226efa253242f3602b58ea74b9ee873a70d064ca2",
+      "notice": 8
+    },
+    {
+      "component": "smooth-scaling-algorithm",
+      "package": "qtbase",
+      "source_path": "src/gui/painting/LICENSE.QIMAGETRANSFORM.txt",
+      "sha256": "8f7e00a8707432a31fc56ab2e9b14ab1d0ab45fd0019d661abd9b9ff9d91caa7",
+      "notice": 34
+    },
+    {
+      "component": "xserverhelper",
+      "package": "qtbase",
+      "source_path": "src/gui/painting/LICENSE.XCONSORTIUM.txt",
+      "sha256": "cd4cddc08cfa5258210a1953802524465ca4736bdcbd202efb4a22d8b95baf93",
+      "notice": 35
+    },
+    {
+      "component": "rhi-miniengine-d3d12-mipmap",
+      "package": "qtbase",
+      "source_path": "src/gui/rhi/LICENSE.MiniEngine.txt",
+      "sha256": "d3757d7fb7dd73bb027391905f06d4cf3000f79e8652d861e466d02ac028fac2",
+      "notice": 36
+    },
+    {
+      "component": "aglfn",
+      "package": "qtbase",
+      "source_path": "src/gui/text/LICENSE.AGLFN.txt",
+      "sha256": "9b767a85b74bd65017b8010925272f279b97e7de2056762aedeb96d304e5baf0",
+      "notice": 37
+    },
+    {
+      "component": "xsvg",
+      "package": "qtbase",
+      "source_path": "src/gui/util/LICENSE.XSVG.txt",
+      "sha256": "c5c512493297ca632327dbc2bdadabf42ef79ed3b1273542ac53cc0a18007c58",
+      "notice": 38
+    },
+    {
+      "component": "xsvg",
+      "package": "qtbase",
+      "source_path": "LICENSES/HPND.txt",
+      "sha256": "808bff7f698b4069859528c934df4fc7a636aa27fcfe638ffefaa6d6d705c014",
+      "notice": 39
+    },
+    {
+      "component": "vulkan-xml-spec",
+      "package": "qtbase",
+      "source_path": "src/gui/vulkan/LICENSE.txt",
+      "sha256": "a27e4276667be9f562ae570fe74ede07477a11ce0256ec761ad200fe2566a80e",
+      "notice": 40
+    },
+    {
+      "component": "catch2",
+      "package": "qtbase",
+      "source_path": "src/testlib/3rdparty/catch2/LICENSE.txt",
+      "sha256": "beb8e42e9d6b4284e03304d05a81a0755200a965fc8d0a5e0aea1e84cf805d6e",
+      "notice": 41
+    },
+    {
+      "component": "cycle",
+      "package": "qtbase",
+      "source_path": "src/testlib/3rdparty/cycle/LICENSE.txt",
+      "sha256": "e8c8a6557074b6c02b2dd0bcc6f3be3599836533ddbafafb8e72138ec3d1853e",
+      "notice": 42
+    },
+    {
+      "component": "python",
+      "package": "pyside-setup",
+      "source_path": "sources/shiboken6/libshiboken/bufferprocs_py37.h (license header)",
+      "sha256": "345d7fdb45d45817c0d0e4660732ded073e4bb8dd8d7b9a02e0be7a1ad4d5d40",
+      "notice": 43
+    },
+    {
+      "component": "python",
+      "package": "pyside-setup",
+      "source_path": "sources/shiboken6/shibokenmodule/files.dir/shibokensupport/signature/PSF-3.7.0.txt",
+      "sha256": "96f7756ae0a7a06fe845e3c6431c49a8b66de55a62925ee319937e37a11bfb2d",
+      "notice": 44
+    },
+    {
+      "component": "libtiff",
+      "package": "qtimageformats",
+      "source_path": "src/3rdparty/libtiff/COPYRIGHT",
+      "sha256": "8f859efd8916b7df374bd39dc9eeea9d53dbcf35e62fcf670d2b3b4c4d8f251a",
+      "notice": 45
+    },
+    {
+      "component": "libwebp",
+      "package": "qtimageformats",
+      "source_path": "src/3rdparty/libwebp/COPYING",
+      "sha256": "17c029a902ad45a199dfe8e3a1c39305ab28d302b0703360c4a27351a4673dcb",
+      "notice": 46
+    },
+    {
+      "component": "libwebp",
+      "package": "qtimageformats",
+      "source_path": "src/3rdparty/libwebp/PATENTS",
+      "sha256": "d578b7a471d48406a16c64e3c6a8685e66292f3c6709214c49ca55b2f22ed7cd",
+      "notice": 47
+    },
+    {
+      "component": "qsvghandler",
+      "package": "qtsvg",
+      "source_path": "LICENSES/HPND-sell-variant.txt",
+      "sha256": "c5c512493297ca632327dbc2bdadabf42ef79ed3b1273542ac53cc0a18007c58",
+      "notice": 47
+    }
+  ]
+}

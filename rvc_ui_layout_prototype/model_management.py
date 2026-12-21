@@ -12,12 +12,11 @@ from window_presentation import PreparedDialog
 from ui_i18n import LocalLabel, tr, retranslate_tree, ALGORITHM_TOOLTIP
 from widgets import (button, checkbox, combo_box, slider_row, AppMessageDialog, avatar, FilePickerRow,
                      cover_source_rect, RoundedMenu)
-from brand_background import BrandScrollArea
 from file_dialog_style import NavigationIcon
 from settings_widgets import BackupTable, TableFrame, EqualTabBar
 from model_settings import (factory_settings, restore_settings, encode_settings,
                             GENERAL_PARAMETER_ROWS, PERFORMANCE_PARAMETER_ROWS)
-from realtime_timing import FADE_KEY, LOOKAHEAD_KEY
+from rvc_ui_layout_prototype.realtime_timing import FADE_KEY, LOOKAHEAD_KEY
 from fade_modes import MODE_KEY
 from fade_controls import FadeControls
 from sample_models import is_sample
@@ -98,7 +97,7 @@ class SnapshotPage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         self._wheel_controls = set()
-        scroll = self.scroll = BrandScrollArea()
+        scroll = self.scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.NoFrame)
         import design_tokens
@@ -203,6 +202,7 @@ class SnapshotPage(QWidget):
                                               self.integrated_fade_check, values, self)
         layout.addStretch()
         scroll.setWidget(body)
+        body.setAutoFillBackground(False)
         root.addWidget(scroll, 1)
         self._parameter_tooltips = PARAMETER_TOOLTIPS
         self.algorithm.currentTextChanged.connect(self._sync_availability)
@@ -334,9 +334,12 @@ class SnapshotEditor(PreparedDialog):
         root.addWidget(self.mode, 0, Qt.AlignLeft)
         root.addWidget(self.stack, 1)
         actions = QHBoxLayout()
-        actions.addStretch()
+        save_hint = LocalLabel('確定するには設定画面で保存してください。')
+        save_hint.setObjectName('SettingsHint')
+        save_hint.setWordWrap(True)
+        actions.addWidget(save_hint, 1)
         cancel = button('キャンセル', 'DialogOutlined', fixed_height=40)
-        save = button('保存', 'DialogPrimary', fixed_height=40)
+        save = button('編集を反映', 'DialogPrimary', fixed_height=40)
         cancel.setToolTip('この編集を破棄して閉じます。')
         save.setToolTip('編集内容を設定画面に反映します。確定するには設定画面でも保存してください。')
         cancel.clicked.connect(self.reject)
@@ -463,18 +466,11 @@ class ModelSettingsPanel(QWidget):
             box.addWidget(control, 0, Qt.AlignCenter)
             self.visibility[preset['id']] = control
             self.table.setCellWidget(row, 1, cell)
-        table_frame = TableFrame(self.table)
-        table_frame.setStyleSheet('QFrame#RoundedTableFrame { background: transparent; }')
-        table_frame.setAutoFillBackground(False)
+        root.addWidget(TableFrame(self.table), 1)
         self.table.setObjectName('BackupTable')
-        self.table.setProperty('transparentRows', True)
-        self.table.setAutoFillBackground(False)
-        self.table.viewport().setAutoFillBackground(False)
-        self.table.viewport().setStyleSheet('background: transparent;')
-        root.addWidget(table_frame, 1)
         actions = QHBoxLayout()
-        self.edit_button = button('編集', 'DialogOutlined', fixed_height=40)
-        self.delete_button = button('削除', 'DialogOutlined', fixed_height=40)
+        self.edit_button = button('設定を編集', 'DialogOutlined', fixed_height=40)
+        self.delete_button = button('設定を削除', 'DialogOutlined', fixed_height=40)
         self.edit_button.setToolTip('モデル名・画像と、このモードの保存設定を編集します。実行中の変換には適用しません。')
         self.delete_button.setToolTip('このモードの保存設定だけを削除します。モデルは削除しません。')
         for widget in (self.edit_button, self.delete_button):
@@ -497,11 +493,8 @@ class ModelSettingsPanel(QWidget):
 
     def set_all_visible(self, visible):
         for preset in self.drafts:
-            if not visible:
-                in_file_use = bool(self._owner._file_mode_active() and self._owner.file_conversion.is_running
-                                   and preset['id'] == self._owner.selected_preset_id)
-                if self._owner._preset_in_use(preset['id']) or in_file_use:
-                    continue
+            if not visible and self._owner._preset_in_use(preset['id']):
+                continue
             self.visibility[preset['id']].setChecked(visible)
 
     def settings_key(self):
@@ -517,7 +510,7 @@ class ModelSettingsPanel(QWidget):
     def refresh(self):
         from theme_manager import is_dark
         blocker = QSignalBlocker(self.table)
-        self.table.setHorizontalHeaderLabels([tr(t) for t in ('モデル名', '表示', '状態')])
+        self.table.setHorizontalHeaderLabels([tr(t) for t in ('モデル名', '表示', '変換設定')])
         key = self.settings_key()
         for row, preset in enumerate(self.drafts):
             name = self.table.item(row, 0)
@@ -534,7 +527,7 @@ class ModelSettingsPanel(QWidget):
             self.table.setItem(row, 2, item)
         preset = self.selected()
         saved = bool(preset and preset.get(key))
-        self.edit_button.setText('編集' if saved else '作成')
+        self.edit_button.setText('設定を編集' if saved else '設定を作成')
         self.edit_button.setEnabled(preset is not None)
         self.delete_button.setEnabled(saved)
         self.hide_all_button.setEnabled(bool(self.drafts))
@@ -558,7 +551,7 @@ class ModelSettingsPanel(QWidget):
         preset = self.selected()
         if preset is None:
             return
-        if AppMessageDialog('保存設定の削除', 'このモードの保存設定を削除しますか？モデルは削除されません。', self, confirm=True).exec():
+        if AppMessageDialog('保存設定の削除', 'このモードの保存設定を削除しますか？モデルは削除されません。', self, confirm=True, confirm_text='設定を削除').exec():
             preset.pop(self.settings_key(), None)
             self.refresh()
 

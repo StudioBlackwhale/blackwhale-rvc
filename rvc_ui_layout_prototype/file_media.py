@@ -14,6 +14,8 @@ import tempfile
 import av
 import numpy as np
 
+from error_text import FILE_ACCESS_DENIED, FILE_NOT_FOUND, file_error_text
+
 logger = logging.getLogger(__name__)
 
 
@@ -23,6 +25,23 @@ class MediaError(Exception):
 
 class MediaCancelled(Exception):
     pass
+
+
+def media_error_text(exc):
+    """Only return catalog messages. The file list already identifies the source."""
+    if isinstance(exc, MediaError):
+        return str(exc)
+    if isinstance(exc, (av.error.InvalidDataError, EOFError)):
+        return '音声データが空か、壊れています。'
+    message = file_error_text(exc)
+    if message:
+        # A path is already provided by the row tooltip, not part of the reason.
+        return message.partition(': ')[0].removesuffix('。') + '。'
+    if isinstance(exc, FileNotFoundError):
+        return FILE_NOT_FOUND + '。'
+    if isinstance(exc, PermissionError):
+        return FILE_ACCESS_DENIED + '。'
+    return '音声処理に失敗しました。詳細はログを確認してください。'
 
 
 def check_cancel(cancel):
@@ -193,7 +212,7 @@ class Inspection:
 def open_input(path):
     # Local files only; disable nested HTTP/network access in playlist/container inputs.
     if not Path(path).is_file():
-        raise MediaError('入力ファイルが見つかりません: ' + str(path))
+        raise MediaError(FILE_NOT_FOUND + '。')
     return av.open(str(path), options={'protocol_whitelist': 'file,pipe', 'err_detect': 'explode'})
 
 
@@ -229,7 +248,7 @@ def probe(path):
     except MediaError:
         raise
     except Exception as exc:
-        raise MediaError('メディアを読み込めません: ' + str(exc)) from exc
+        raise MediaError(media_error_text(exc)) from exc
 
 
 def _matroska_opus(stream, format_name):
@@ -419,7 +438,7 @@ def _copy_stream_properties(original, target):
 
 
 def mux(path, audio, rate, audio_key, source_path=None, track=0, video_format='', preview=False, cancel=None):
-    """Copy video/subtitles; replace a selected track or all tracks. No video decoder."""
+    """Copy video/subtitles; replace a selected track or all tracks. No video transcoding."""
     check_cancel(cancel)
     spec = audio_format(audio_key)
     fmt = video_muxer(source_path, video_format)[0] if video_format else spec.muxer
@@ -452,7 +471,9 @@ def mux(path, audio, rate, audio_key, source_path=None, track=0, video_format=''
                         if original.type == 'audio' and not _allowed_audio_codec(fmt, original.codec_context.name):
                             raise MediaError('出力音声形式に対応していません: ' + original.codec_context.name)
                         if hasattr(output, 'add_stream_from_template'):
-                            clone = output.add_stream_from_template(original)
+                            # PyAV otherwise looks up a video encoder even for packet copy.
+                            # Keep the input codec context for audio, subtitles and video.
+                            clone = output.add_stream_from_template(original, opaque=True)
                         else:  # PyAV 10
                             clone = output.add_stream(template=original)
                         _copy_stream_properties(original, clone)
@@ -525,6 +546,7 @@ def preflight(path, audio_key='wav', rate=0, video_format='', track=None, cancel
     info = None
     chosen = track
     compatible = None
+    testing_output = False
     try:
         check_cancel(cancel)
         info = probe(path)
@@ -546,17 +568,22 @@ def preflight(path, audio_key='wav', rate=0, video_format='', track=None, cancel
                 sample = np.zeros(source_rate // 4, dtype=np.float32)
                 if chosen == 'all' and video_format:
                     sample = {t.ordinal: sample for t in info.tracks}
+                testing_output = True
                 mux(Path(folder) / ('check.' + output_suffix(path, audio_key, video_format)),
                     sample, source_rate, audio_key, path, chosen,
                     video_format, preview=True, cancel=cancel)
+                testing_output = False
         if fingerprint(path) != info.stamp:
             raise MediaError('検査中に入力ファイルが変更されました。再検査してください。')
         return Inspection(info, chosen, video_formats=compatible)
     except MediaCancelled:
         raise
     except Exception as exc:
-        message = str(exc)
-        if video_format:
+        if not isinstance(exc, MediaError) or exc.__cause__:
+            logger.warning('Media inspection failed for %s', path, exc_info=True)
+        message = media_error_text(exc)
+        # Input, permission and disk errors are not format incompatibilities.
+        if testing_output and video_format and not isinstance(exc, OSError):
             message = ('この動画と出力形式の組み合わせでは保存できません。'
                        'MKV と FLAC、MP4 と AAC、または音声のみを選択して再検査してください。\n{error}').format(error=message)
         return Inspection(info, chosen or 0, message, compatible)

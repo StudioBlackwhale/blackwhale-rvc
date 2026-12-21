@@ -1,0 +1,22 @@
+Eigen source for Microsoft ONNX Runtime 1.32.0 (Windows x64)
+
+Eigen files covered by the Mozilla Public License, version 2.0, remain
+available under that license, including applicable changes. The license
+text appears in the Eigen section of onnxruntime/ThirdPartyNotices.txt.
+The license is also available at https://www.mozilla.org/en-US/MPL/2.0/.
+
+The ONNX Runtime 1.32.0 source tree lists this Eigen revision
+https://github.com/eigen-mirror/eigen/tree/bc3b39870ecb690a623a3f49149a358b95c5781d
+Download the source at no charge from
+https://github.com/eigen-mirror/eigen/archive/bc3b39870ecb690a623a3f49149a358b95c5781d/eigen-bc3b39870ecb690a623a3f49149a358b95c5781d.zip
+
+The two changes used in the release build definition are available at
+https://raw.githubusercontent.com/microsoft/onnxruntime/v1.32.0/cmake/patches/eigen/s390x-build-werror.patch
+https://raw.githubusercontent.com/microsoft/onnxruntime/v1.32.0/cmake/patches/eigen/sse2-pcmp-lt-int64-sign.patch
+
+The build instructions and pinned dependency list are available at
+https://github.com/microsoft/onnxruntime/blob/v1.32.0/cmake/external/eigen.cmake
+https://github.com/microsoft/onnxruntime/blob/v1.32.0/cmake/deps.txt
+
+This entry concerns ONNX Runtime. The separate AMD MIGraphX build has
+its own Eigen source information in amd/notices/Eigen-source.txt.

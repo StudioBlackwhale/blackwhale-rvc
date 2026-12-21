@@ -38,6 +38,22 @@ class InstallationDefaultsTests(unittest.TestCase):
         self.assertFalse(seed_language(self.root, self.state))
         self.assertEqual(json.loads(self.state.read_text('utf-8'))['language'], 'ko_KR')
 
+    def test_non_object_or_malformed_language_cannot_interrupt_startup(self):
+        marker = self.root / 'install-language.json'
+        for body in ('null', '[]', '{"language":[]}', '{"language":{}}'):
+            with self.subTest(body=body):
+                marker.write_text(body, encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    seed_language(self.root, self.state)
+                self.assertFalse(self.state.exists())
+
+    def test_bom_state_and_invalid_old_language(self):
+        self.state.parent.mkdir()
+        self.state.write_text('{"language":[],"volume":0.61}', encoding="utf-8-sig")
+        (self.root / 'install-language.json').write_text('{"language":"ko_KR"}', encoding="utf-8-sig")
+        self.assertTrue(seed_language(self.root, self.state))
+        self.assertEqual(json.loads(self.state.read_bytes()), {"language":"ko_KR", "volume":0.61})
+
     def test_missing_marker_no_change(self):
         self.assertFalse(seed_language(self.root, self.state))
         self.assertFalse(self.state.exists())

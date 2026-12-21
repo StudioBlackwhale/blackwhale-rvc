@@ -11,9 +11,10 @@ from ui_i18n import tr
 
 
 class InlineErrorLabel(QLabel):
-    """Keep the footer height stable; retain complete errors in tooltip/accessibility."""
-    def __init__(self, parent=None):
+    """Keep a status row stable and retain the full text for hover and assistive tools."""
+    def __init__(self, parent=None, *, elide_mode=Qt.ElideRight):
         super().__init__(parent)
+        self._elide_mode = elide_mode
         self._full_text = ''
         self._source_text = ''
         self.setTextFormat(Qt.PlainText)
@@ -33,7 +34,7 @@ class InlineErrorLabel(QLabel):
 
     def _fit_text(self):
         line = ' '.join(self._full_text.splitlines())
-        super().setText(self.fontMetrics().elidedText(line, Qt.ElideRight, max(0, self.width())))
+        super().setText(self.fontMetrics().elidedText(line, self._elide_mode, max(0, self.width())))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -53,21 +54,19 @@ class BackupRowDelegate(QStyledItemDelegate):
         hover = index.row() == table.hover_row
         background = ('#354B6B' if is_dark() else '#DEE7F4') if selected else colors['FIELD'] if hover else colors['BG']
         painter.save()
-        transparent = bool(table.property('transparentRows'))
-        if not transparent:
-            painter.fillRect(option.rect, QColor(background))
+        painter.fillRect(option.rect, QColor(background))
         opt = QStyleOptionViewItem(option)
         opt.state &= ~(QStyle.State_Selected | QStyle.State_MouseOver | QStyle.State_HasFocus)
         opt.backgroundBrush = QBrush(Qt.NoBrush)
         opt.palette.setColor(QPalette.Text, QColor(colors['TEXT']))
-        if transparent and selected:
+        if selected:
             opt.font.setBold(True)
         super().paint(painter, opt, index)
-        accent = transparent and hover and not selected
+        accent = hover and not selected
         painter.setPen(QPen(QColor(colors['PRIMARY'] if accent else colors['BORDER']),
                             1))
         painter.drawLine(option.rect.bottomLeft(), option.rect.bottomRight())
-        if transparent and selected and index.column() == 0:
+        if selected and index.column() == 0:
             painter.setPen(QPen(QColor(colors['PRIMARY']), 2))
             painter.drawLine(option.rect.topLeft(), option.rect.bottomLeft())
         painter.restore()

@@ -25,8 +25,12 @@ def button_feedback_style():
 
 class CheckIconEngine(QIconEngine):
     """Rounded vector strokes, independent of font glyphs and screen scale."""
+    def __init__(self, foreground='TEXT'):
+        super().__init__()
+        self.foreground = foreground
+
     def clone(self):
-        return CheckIconEngine()
+        return CheckIconEngine(self.foreground)
 
     def paint(self, painter, rect, mode, state):
         from theme_manager import current
@@ -34,7 +38,7 @@ class CheckIconEngine(QIconEngine):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.translate(rect.x(), rect.y())
         painter.scale(rect.width() / 16.0, rect.height() / 16.0)
-        key = 'TEXT_MUTED' if mode == QIcon.Disabled else 'TEXT'
+        key = 'TEXT_MUTED' if mode == QIcon.Disabled else self.foreground
         pen = QPen(QColor(current()[key]), 1.9, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
         painter.setPen(pen)
         path = QPainterPath(QPointF(3, 8))

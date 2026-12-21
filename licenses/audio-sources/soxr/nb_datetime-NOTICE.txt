@@ -1,0 +1,9 @@
+/*
+    src/nb_datetime.cpp: conversion between datetime objects and their integer fields
+
+    Copyright (c) 2023 Hudson River Trading LLC <opensource@hudson-trading.com>
+    Copyright (c) 2026 Wenzel Jakob
+
+    All rights reserved. Use of this source code is governed by a
+    BSD-style license that can be found in the LICENSE file.
+*/

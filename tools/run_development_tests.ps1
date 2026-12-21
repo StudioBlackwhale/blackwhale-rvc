@@ -69,7 +69,11 @@ foreach($name in @('COPYRIGHT-NOTICE.txt','ui_smoke_checks.py','Launcher.cs','La
                    'online\WebTransfer.cs','online\OnlineBuild.ps1','online\pack_release.py',
                    'build_setup_wizard.ps1','build_launcher.ps1','compile_installer.ps1',
                    'install-notice.txt','README-KO.txt','stage_notices.py','addon\prepare_addon.py','addon\addon.iss',
-                   'deduplicate_runtime.py','unify_vendored.py')){
+                   'deduplicate_runtime.py','unify_vendored.py',
+                   'trim_cuda_runtime.py','prepare_qt_runtime.py','verify_reviewed_runtime.py','reviewed-runtime.json',
+                   'runtime-314-cpu.lock','runtime-314-chatterbox-cpu.lock','prepare_cpu_torch.py',
+                   'prepare_msvc_runtime.py','msvc-runtime.json','prepare_faiss_runtime.py','prepare_numba.py',
+                   'source_delivery.py','verify_source_archive.py','check_portaudio.py','prepare_stage_cli.py')){
   Copy-Item -LiteralPath "$root\packaging\$name" -Destination "$source\packaging\$name"
 }
 New-Item -ItemType Junction -Path "$source\runtime" -Target $runtime|Out-Null

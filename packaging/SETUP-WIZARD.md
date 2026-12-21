@@ -10,13 +10,18 @@ User preferences and audio-route migration stay in the original Windows account.
 
 ## Online installation and updates
 
+The [automatic installer](online/automatic/README.md) combines two matching
+online builds. It selects one complete package based on the presence of an
+NVIDIA display adapter. The other package uses CPU PyTorch and retains the AMD
+and Intel backends. The following steps describe each individual online build.
+
 For a prepared release workspace, pass `-OnlineTag v4.0.0` to `build_package.ps1`
 in addition to the normal release arguments. The default repository is
 StudioBlackwhale/blackwhale-rvc. OnlineRepo accepts a GitHub owner/repository.
 OnlineDir must be new and outside the stage. Omit all online parameters to
 retain the existing offline build. Building never publishes anything.
 
-- The distributable entry point is the small signed OnlineSetup.exe in the release
+- Each build produces a signed OnlineSetup.exe in the release
   folder. It contains the wizard, installation engine and fixed resource catalog.
   Place the exact filenames from the generated assets folder directly on the
   matching GitHub release. Keep the catalog with the build records. A local copy

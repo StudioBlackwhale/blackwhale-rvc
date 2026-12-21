@@ -1,0 +1,588 @@
+{
+  "make": {
+    "name": "make",
+    "url": "https://repo.msys2.org/msys/x86_64/make-4.4.1-3-x86_64.pkg.tar.zst",
+    "sha256": "af0bdba17f06fe037f0194069adaa31a8fe45f1a11381501896aea1fae37bd5d",
+    "license": [
+      "GPL3"
+    ],
+    "version": "4.4.1-3",
+    "deps": [
+      "libintl",
+      "sh"
+    ],
+    "size": 514683
+  },
+  "mingw-w64-ucrt-x86_64-gcc": {
+    "name": "mingw-w64-ucrt-x86_64-gcc",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gcc-16.2.0-7-any.pkg.tar.zst",
+    "sha256": "c7c5ac5a7413e9a3b5afa367288568058dcecce8fdd690059c5bbfa07def01b9",
+    "license": [
+      "spdx:GPL-3.0-or-later WITH GCC-exception-3.1 AND GFDL-1.3-or-later"
+    ],
+    "version": "16.2.0-7",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-binutils",
+      "mingw-w64-ucrt-x86_64-crt",
+      "mingw-w64-ucrt-x86_64-headers",
+      "mingw-w64-ucrt-x86_64-isl",
+      "mingw-w64-ucrt-x86_64-gmp",
+      "mingw-w64-ucrt-x86_64-mpfr",
+      "mingw-w64-ucrt-x86_64-mpc",
+      "mingw-w64-ucrt-x86_64-libgcc=16.2.0-7",
+      "mingw-w64-ucrt-x86_64-libstdc++=16.2.0-7",
+      "mingw-w64-ucrt-x86_64-windows-default-manifest",
+      "mingw-w64-ucrt-x86_64-winpthreads",
+      "mingw-w64-ucrt-x86_64-zlib",
+      "mingw-w64-ucrt-x86_64-zstd"
+    ],
+    "size": 48090750
+  },
+  "mingw-w64-ucrt-x86_64-binutils": {
+    "name": "mingw-w64-ucrt-x86_64-binutils",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-binutils-2.47-5-any.pkg.tar.zst",
+    "sha256": "5a7d1127df76c2a06e37659cee57b18a3e4a59b2714e71469aa90049831a667d",
+    "license": [
+      "spdx:GPL-3.0-or-later AND GPL-2.0-or-later AND LGPL-3.0-or-later AND LGPL-2.0-or-later"
+    ],
+    "version": "2.47-5",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-gettext-runtime",
+      "mingw-w64-ucrt-x86_64-libwinpthread",
+      "mingw-w64-ucrt-x86_64-zlib",
+      "mingw-w64-ucrt-x86_64-zstd"
+    ],
+    "size": 6625711
+  },
+  "mingw-w64-ucrt-x86_64-gettext-runtime": {
+    "name": "mingw-w64-ucrt-x86_64-gettext-runtime",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gettext-runtime-1.0-1-any.pkg.tar.zst",
+    "sha256": "ba693dda4ac375af76ce481ff3a6e7481286546cc7dc6d56c7021dae34084157",
+    "license": [
+      "spdx:GPL-3.0-or-later AND LGPL-2.1-or-later"
+    ],
+    "version": "1.0-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-cc-libs",
+      "mingw-w64-ucrt-x86_64-libiconv"
+    ],
+    "size": 417977
+  },
+  "mingw-w64-ucrt-x86_64-cc-libs": {
+    "name": "mingw-w64-ucrt-x86_64-cc-libs",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-cc-libs-16.2.0-7-any.pkg.tar.zst",
+    "sha256": "bf7dea230d49527d4634cb959a9e500b0f15f44e8ccfc690b99cba2299f17797",
+    "license": [
+      "spdx:GPL-3.0-or-later WITH GCC-exception-3.1 AND GFDL-1.3-or-later"
+    ],
+    "version": "16.2.0-7",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-libgcc=16.2.0-7",
+      "mingw-w64-ucrt-x86_64-libstdc++=16.2.0-7"
+    ],
+    "size": 2359
+  },
+  "mingw-w64-ucrt-x86_64-libgcc": {
+    "name": "mingw-w64-ucrt-x86_64-libgcc",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libgcc-16.2.0-7-any.pkg.tar.zst",
+    "sha256": "bc0ae31c582e0847964b4c8c4b55bb2404a9b7ddce7ebf0b176b6693b76e0c62",
+    "license": [
+      "spdx:GPL-3.0-or-later WITH GCC-exception-3.1 AND GFDL-1.3-or-later"
+    ],
+    "version": "16.2.0-7",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-libwinpthread"
+    ],
+    "size": 77135
+  },
+  "mingw-w64-ucrt-x86_64-libwinpthread": {
+    "name": "mingw-w64-ucrt-x86_64-libwinpthread",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libwinpthread-14.0.0.r777.g38da246f8-2-any.pkg.tar.zst",
+    "sha256": "521ff237e112e56378d0a29457e88dabdccc1d8d1718d26cd813ab22e25ea875",
+    "license": [
+      "spdx:MIT AND BSD-3-Clause"
+    ],
+    "version": "14.0.0.r777.g38da246f8-2",
+    "deps": [],
+    "size": 39344
+  },
+  "mingw-w64-ucrt-x86_64-libstdc++": {
+    "name": "mingw-w64-ucrt-x86_64-libstdc++",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libstdc++-16.2.0-7-any.pkg.tar.zst",
+    "sha256": "4dd4b216b0e92ffa160127dd50620372609e98cb219ff1c5dcb9b3fbfe153253",
+    "license": [
+      "spdx:GPL-3.0-or-later WITH GCC-exception-3.1 AND GFDL-1.3-or-later"
+    ],
+    "version": "16.2.0-7",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-libgcc=16.2.0-7",
+      "mingw-w64-ucrt-x86_64-libwinpthread",
+      "mingw-w64-ucrt-x86_64-tzdata"
+    ],
+    "size": 795665
+  },
+  "mingw-w64-ucrt-x86_64-tzdata": {
+    "name": "mingw-w64-ucrt-x86_64-tzdata",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-tzdata-2026f-1-any.pkg.tar.zst",
+    "sha256": "dd8af2f770b3241d8c299343c12cd4d7e3b94c47195608158d28788a01575323",
+    "license": [
+      "custom: public domain"
+    ],
+    "version": "2026f-1",
+    "deps": [],
+    "size": 225917
+  },
+  "mingw-w64-ucrt-x86_64-libiconv": {
+    "name": "mingw-w64-ucrt-x86_64-libiconv",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst",
+    "sha256": "8a45dc317a285a036bddd79e01505d67b79e44ff49fc3f6e7177a5ea98d098cf",
+    "license": [
+      "spdx:LGPL-2.1-or-later",
+      "documentation:spdx:GPL-3.0-or-later"
+    ],
+    "version": "1.19.1-1",
+    "deps": [],
+    "size": 742799
+  },
+  "mingw-w64-ucrt-x86_64-zlib": {
+    "name": "mingw-w64-ucrt-x86_64-zlib",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-zlib-1.4-3-any.pkg.tar.zst",
+    "sha256": "6fdf77245cf360cb487e5494178092fc6108fdc6271f8c058af84cf679be9356",
+    "license": [
+      "spdx:Zlib"
+    ],
+    "version": "1.4-3",
+    "deps": [],
+    "size": 924740
+  },
+  "mingw-w64-ucrt-x86_64-zstd": {
+    "name": "mingw-w64-ucrt-x86_64-zstd",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-zstd-1.6.0-1-any.pkg.tar.zst",
+    "sha256": "d3595d9ea9f2f8dc40c497c7386a4a666479833d9b46cc3a4ea8b70cf524e0e5",
+    "license": [
+      "spdx:BSD-3-Clause OR GPL-2.0-or-later"
+    ],
+    "version": "1.6.0-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-cc-libs"
+    ],
+    "size": 564732
+  },
+  "mingw-w64-ucrt-x86_64-crt": {
+    "name": "mingw-w64-ucrt-x86_64-crt",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-crt-14.0.0.r777.g38da246f8-2-any.pkg.tar.zst",
+    "sha256": "70e07cad0db01e5f2d8a84a8c30df1704a7e9e470af3eb887d08cdb6648ef8a5",
+    "license": [
+      "spdx:ZPL-2.1"
+    ],
+    "version": "14.0.0.r777.g38da246f8-2",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-headers"
+    ],
+    "size": 7502882
+  },
+  "mingw-w64-ucrt-x86_64-headers": {
+    "name": "mingw-w64-ucrt-x86_64-headers",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-headers-14.0.0.r777.g38da246f8-2-any.pkg.tar.zst",
+    "sha256": "b4e4ac07e2985c7e9e8c2a2f012ab01bc868f2e7bf8e981d9fe24fffd2283468",
+    "license": [
+      "spdx:ZPL-2.1 AND LGPL-2.1-or-later"
+    ],
+    "version": "14.0.0.r777.g38da246f8-2",
+    "deps": [],
+    "size": 10027754
+  },
+  "mingw-w64-ucrt-x86_64-isl": {
+    "name": "mingw-w64-ucrt-x86_64-isl",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-isl-0.28-1-any.pkg.tar.zst",
+    "sha256": "8594e01a253d5a72646c586cf5a1626c1b1c2be7c30060fe67abd9bebe3fe223",
+    "license": [
+      "spdx:MIT"
+    ],
+    "version": "0.28-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-gmp"
+    ],
+    "size": 1540719
+  },
+  "mingw-w64-ucrt-x86_64-gmp": {
+    "name": "mingw-w64-ucrt-x86_64-gmp",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gmp-6.3.0-3-any.pkg.tar.zst",
+    "sha256": "c9b9a57e997e450ce420adc8878aac8a5625b918f40eba399a38b0d2cbc5aa91",
+    "license": [
+      "spdx:LGPL-3.0-or-later AND GPL-2.0-or-later"
+    ],
+    "version": "6.3.0-3",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-cc-libs"
+    ],
+    "size": 702295
+  },
+  "mingw-w64-ucrt-x86_64-mpfr": {
+    "name": "mingw-w64-ucrt-x86_64-mpfr",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-mpfr-4.2.2-5-any.pkg.tar.zst",
+    "sha256": "54a8730cade5b615ad4c8dd8eb7eb3e064d69ad830b047f6b31c5e8c7d7b30ff",
+    "license": [
+      "spdx:LGPL-3.0-or-later"
+    ],
+    "version": "4.2.2-5",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-gmp",
+      "mingw-w64-ucrt-x86_64-libgcc"
+    ],
+    "size": 683278
+  },
+  "mingw-w64-ucrt-x86_64-mpc": {
+    "name": "mingw-w64-ucrt-x86_64-mpc",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-mpc-1.4.1-1-any.pkg.tar.zst",
+    "sha256": "f06556e811c711ce91609484e31d358e4f495811ba29813bf2284a3b236d82ce",
+    "license": [
+      "spdx:LGPL-3.0-or-later"
+    ],
+    "version": "1.4.1-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-gmp",
+      "mingw-w64-ucrt-x86_64-mpfr"
+    ],
+    "size": 139585
+  },
+  "mingw-w64-ucrt-x86_64-windows-default-manifest": {
+    "name": "mingw-w64-ucrt-x86_64-windows-default-manifest",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-windows-default-manifest-20260815-1-any.pkg.tar.zst",
+    "sha256": "b39039f754a600cc0dec49df7d675a59a3cb2b63691d91b4ae60735ee7075eca",
+    "license": [
+      "custom:Public Domain"
+    ],
+    "version": "20260815-1",
+    "deps": [],
+    "size": 2652
+  },
+  "mingw-w64-ucrt-x86_64-winpthreads": {
+    "name": "mingw-w64-ucrt-x86_64-winpthreads",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-winpthreads-14.0.0.r777.g38da246f8-2-any.pkg.tar.zst",
+    "sha256": "69f8c86b48ef19de90537423be321ce315bb0342213532b448330a48d1408f79",
+    "license": [
+      "spdx:MIT AND BSD-3-Clause"
+    ],
+    "version": "14.0.0.r777.g38da246f8-2",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-crt",
+      "mingw-w64-ucrt-x86_64-libwinpthread=14.0.0.r777.g38da246f8"
+    ],
+    "size": 56022
+  },
+  "mingw-w64-ucrt-x86_64-nasm": {
+    "name": "mingw-w64-ucrt-x86_64-nasm",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-nasm-3.02-1-any.pkg.tar.zst",
+    "sha256": "e60cf678bedee3d6c9a9264f8dec5897520e5ff7e3ae80c2b90b2628c5f51d58",
+    "license": [
+      "BSD"
+    ],
+    "version": "3.02-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-zlib"
+    ],
+    "size": 452146
+  },
+  "mingw-w64-ucrt-x86_64-pkgconf": {
+    "name": "mingw-w64-ucrt-x86_64-pkgconf",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-pkgconf-1~3.0.11-2-any.pkg.tar.zst",
+    "sha256": "68c157c7c19f9015b6b0b65cfef16046da6dd628aea816e2cdfe385b710263ad",
+    "license": [
+      "spdx:ISC"
+    ],
+    "version": "1~3.0.11-2",
+    "deps": [],
+    "size": 149408
+  },
+  "mingw-w64-ucrt-x86_64-lame": {
+    "name": "mingw-w64-ucrt-x86_64-lame",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-lame-4.1-1-any.pkg.tar.zst",
+    "sha256": "62680c16fdcc8f1498551c9fca8996852de020af3e6294ee291781214a9520c0",
+    "license": [
+      "LGPL"
+    ],
+    "version": "4.1-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-libiconv",
+      "mingw-w64-ucrt-x86_64-mpg123"
+    ],
+    "size": 421519
+  },
+  "mingw-w64-ucrt-x86_64-mpg123": {
+    "name": "mingw-w64-ucrt-x86_64-mpg123",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-mpg123-1.34.1-1-any.pkg.tar.zst",
+    "sha256": "1525d88d026995ca728e402e44077ed44617cc67d3234f56e81993ccd0401571",
+    "license": [
+      "spdx:LGPL-2.1-or-later"
+    ],
+    "version": "1.34.1-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-cc-libs"
+    ],
+    "size": 710859
+  },
+  "mingw-w64-ucrt-x86_64-libvorbis": {
+    "name": "mingw-w64-ucrt-x86_64-libvorbis",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libvorbis-1.3.7-3-any.pkg.tar.zst",
+    "sha256": "d013d2c7489b175299f9ea8bd9b70cf456337943b0f13e6eb470beb6c3fc251f",
+    "license": [
+      "custom"
+    ],
+    "version": "1.3.7-3",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-libogg"
+    ],
+    "size": 367465
+  },
+  "mingw-w64-ucrt-x86_64-libogg": {
+    "name": "mingw-w64-ucrt-x86_64-libogg",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libogg-1.3.6-1-any.pkg.tar.zst",
+    "sha256": "110a34239e8f122da15e041b2601e2f3c6d4c909d738bdf978700601e0f64449",
+    "license": [
+      "spdx:BSD-3-Clause"
+    ],
+    "version": "1.3.6-1",
+    "deps": [],
+    "size": 216262
+  },
+  "mingw-w64-ucrt-x86_64-speex": {
+    "name": "mingw-w64-ucrt-x86_64-speex",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-speex-1.2.1-1-any.pkg.tar.zst",
+    "sha256": "bed78c12555879a6463a6585b01fea72746143c0e98d7015ae99b8e9bb8daba4",
+    "license": [
+      "BSD"
+    ],
+    "version": "1.2.1-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-libogg",
+      "mingw-w64-ucrt-x86_64-speexdsp"
+    ],
+    "size": 542036
+  },
+  "mingw-w64-ucrt-x86_64-speexdsp": {
+    "name": "mingw-w64-ucrt-x86_64-speexdsp",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-speexdsp-1.2.1-2-any.pkg.tar.zst",
+    "sha256": "397f3e3b7922cc7016c965ba42a67c22372ab8e0c4c144eddd26092a562acbf8",
+    "license": [
+      "spdx:BSD-3-Clause"
+    ],
+    "version": "1.2.1-2",
+    "deps": [],
+    "size": 487391
+  },
+  "mingw-w64-ucrt-x86_64-opus": {
+    "name": "mingw-w64-ucrt-x86_64-opus",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-opus-1.6.1-2-any.pkg.tar.zst",
+    "sha256": "bb114bcf26225f50f874497ebfd6b8224fff2a20bda3f8ee45cd07ce5f02657b",
+    "license": [
+      "spdx:BSD-3-Clause"
+    ],
+    "version": "1.6.1-2",
+    "deps": [],
+    "size": 344930
+  },
+  "mingw-w64-ucrt-x86_64-opencore-amr": {
+    "name": "mingw-w64-ucrt-x86_64-opencore-amr",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-opencore-amr-0.1.6-1-any.pkg.tar.zst",
+    "sha256": "65c6b5a2795ff12fd1839fa52b59785210ca1c2154fcbb73d7ea39767ea11fc4",
+    "license": [
+      "Apache"
+    ],
+    "version": "0.1.6-1",
+    "deps": [],
+    "size": 174483
+  },
+  "mingw-w64-ucrt-x86_64-dav1d": {
+    "name": "mingw-w64-ucrt-x86_64-dav1d",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-dav1d-1.5.5-1-any.pkg.tar.zst",
+    "sha256": "9c52b6d0beb6f1b82107be11d7f98be5b8132b00c787949eba59d5cddc415b84",
+    "license": [
+      "spdx:BSD-2-Clause"
+    ],
+    "version": "1.5.5-1",
+    "deps": [],
+    "size": 902194
+  },
+  "mingw-w64-ucrt-x86_64-libvpx": {
+    "name": "mingw-w64-ucrt-x86_64-libvpx",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libvpx-1.17.0-1-any.pkg.tar.zst",
+    "sha256": "8ff6919dbb88ea26ce28d22fd81d6f0d6e200cf56a4dd81ffc2d33124fe98024",
+    "license": [
+      "spdx:BSD-3-Clause"
+    ],
+    "version": "1.17.0-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-libwinpthread"
+    ],
+    "size": 1625301
+  },
+  "mingw-w64-ucrt-x86_64-libwebp": {
+    "name": "mingw-w64-ucrt-x86_64-libwebp",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libwebp-1.6.0-1-any.pkg.tar.zst",
+    "sha256": "34ff8396c403d484c8777ad49ad0fc06dfb94fadf6f14bcf84d50c45bc6fd17e",
+    "license": [
+      "spdx:BSD-3-Clause"
+    ],
+    "version": "1.6.0-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-giflib",
+      "mingw-w64-ucrt-x86_64-libjpeg-turbo",
+      "mingw-w64-ucrt-x86_64-libpng",
+      "mingw-w64-ucrt-x86_64-libtiff"
+    ],
+    "size": 623411
+  },
+  "mingw-w64-ucrt-x86_64-giflib": {
+    "name": "mingw-w64-ucrt-x86_64-giflib",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-giflib-6.1.3-2-any.pkg.tar.zst",
+    "sha256": "13454826342505ddff8f38e2646bb1ce70ad3356778a8a0142815e6e4ac2ec4e",
+    "license": [
+      "spdx:MIT"
+    ],
+    "version": "6.1.3-2",
+    "deps": [],
+    "size": 115045
+  },
+  "mingw-w64-ucrt-x86_64-libjpeg-turbo": {
+    "name": "mingw-w64-ucrt-x86_64-libjpeg-turbo",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libjpeg-turbo-3.2.2-1-any.pkg.tar.zst",
+    "sha256": "9506260ab33fe5dcee87ae6832d8308f5978863ca968a2fdc6f8c5ceec434953",
+    "license": [
+      "custom:BSD-like"
+    ],
+    "version": "3.2.2-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-cc-libs"
+    ],
+    "size": 1363440
+  },
+  "mingw-w64-ucrt-x86_64-libpng": {
+    "name": "mingw-w64-ucrt-x86_64-libpng",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libpng-1.6.59-2-any.pkg.tar.zst",
+    "sha256": "6cc296f5029220e1a226c4bc50294212b20ab8fcabeb00b5a002667f4a882edc",
+    "license": [
+      "custom"
+    ],
+    "version": "1.6.59-2",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-zlib"
+    ],
+    "size": 401066
+  },
+  "mingw-w64-ucrt-x86_64-libtiff": {
+    "name": "mingw-w64-ucrt-x86_64-libtiff",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libtiff-4.7.2-2-any.pkg.tar.zst",
+    "sha256": "258e08a91e6b1703d41730ffe6080c2a40968fe90896b45716c1b41042775076",
+    "license": [
+      "spdx:MIT"
+    ],
+    "version": "4.7.2-2",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-cc-libs",
+      "mingw-w64-ucrt-x86_64-jbigkit",
+      "mingw-w64-ucrt-x86_64-lerc",
+      "mingw-w64-ucrt-x86_64-libjpeg-turbo",
+      "mingw-w64-ucrt-x86_64-libdeflate",
+      "mingw-w64-ucrt-x86_64-libwebp",
+      "mingw-w64-ucrt-x86_64-xz",
+      "mingw-w64-ucrt-x86_64-zlib",
+      "mingw-w64-ucrt-x86_64-zstd"
+    ],
+    "size": 709209
+  },
+  "mingw-w64-ucrt-x86_64-jbigkit": {
+    "name": "mingw-w64-ucrt-x86_64-jbigkit",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-jbigkit-2.2-1-any.pkg.tar.zst",
+    "sha256": "19cca297cc393036972d6cef1c42e63271241a3334df4e573c980f05b2a825ad",
+    "license": [
+      "spdx:GPL-2.0"
+    ],
+    "version": "2.2-1",
+    "deps": [],
+    "size": 122602
+  },
+  "mingw-w64-ucrt-x86_64-lerc": {
+    "name": "mingw-w64-ucrt-x86_64-lerc",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-lerc-4.3.1-1-any.pkg.tar.zst",
+    "sha256": "80336f65b73bf6eaa3e84581dc1ddfce8b6bdba2f53031c128bb764501bf9ed0",
+    "license": [
+      "spdx:Apache-2.0"
+    ],
+    "version": "4.3.1-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-cc-libs"
+    ],
+    "size": 376388
+  },
+  "mingw-w64-ucrt-x86_64-libdeflate": {
+    "name": "mingw-w64-ucrt-x86_64-libdeflate",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libdeflate-1.27-1-any.pkg.tar.zst",
+    "sha256": "eb22af2c0fa5c4873073fbc5f3741cc153a494d9e39fbadf33f0d8983f69bbe4",
+    "license": [
+      "spdx:MIT"
+    ],
+    "version": "1.27-1",
+    "deps": [],
+    "size": 98620
+  },
+  "mingw-w64-ucrt-x86_64-xz": {
+    "name": "mingw-w64-ucrt-x86_64-xz",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-xz-5.8.5-1-any.pkg.tar.zst",
+    "sha256": "7e4c5483916e2e8419c0804a570ddc1cf1e437f4ec88e245d8c4ebad8e30102d",
+    "license": [
+      "spdx:0BSD AND LGPL-2.1-or-later AND GPL-2.0-or-later"
+    ],
+    "version": "5.8.5-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-gettext-runtime"
+    ],
+    "size": 1136875
+  },
+  "mingw-w64-ucrt-x86_64-libvpl": {
+    "name": "mingw-w64-ucrt-x86_64-libvpl",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libvpl-2.17.0-1-any.pkg.tar.zst",
+    "sha256": "ae9c80f22fa62e533fbef09d4650e1152588e905b9a42b8f7ae4a2c12c27ae77",
+    "license": [
+      "spdx:MIT"
+    ],
+    "version": "2.17.0-1",
+    "deps": [
+      "mingw-w64-ucrt-x86_64-cc-libs"
+    ],
+    "size": 378143
+  },
+  "mingw-w64-ucrt-x86_64-svt-av1": {
+    "name": "mingw-w64-ucrt-x86_64-svt-av1",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-svt-av1-4.3.1-1-any.pkg.tar.zst",
+    "sha256": "ee06ad6b0d5bd4539ed7404fb2adb307e8323e50cb2387d33bb394268945335d",
+    "license": [
+      "spdx:BSD-3-Clause-Clear"
+    ],
+    "version": "4.3.1-1",
+    "deps": [],
+    "size": 7328491
+  },
+  "mingw-w64-ucrt-x86_64-amf-headers": {
+    "name": "mingw-w64-ucrt-x86_64-amf-headers",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-amf-headers-1.5.3-1-any.pkg.tar.zst",
+    "sha256": "fc9e6ef0e78c476540ef231dccde2fad3ee1c1673498c133b7c13ff63c33f524",
+    "license": [
+      "spdx:MIT"
+    ],
+    "version": "1.5.3-1",
+    "deps": [],
+    "size": 68357
+  },
+  "mingw-w64-ucrt-x86_64-ffnvcodec-headers": {
+    "name": "mingw-w64-ucrt-x86_64-ffnvcodec-headers",
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-ffnvcodec-headers-13.0.19.0-1-any.pkg.tar.zst",
+    "sha256": "e0bc995b1be487c6288b4d780d3c7e5325d476c8a6c4932ee0210f9177c3f493",
+    "license": [
+      "spdx:MIT"
+    ],
+    "version": "13.0.19.0-1",
+    "deps": [],
+    "size": 71944
+  }
+}

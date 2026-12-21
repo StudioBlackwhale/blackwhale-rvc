@@ -1,0 +1,196 @@
+{
+  "catalogue": {
+    "documents": {
+      "catalogue/LICENSE": {
+        "sha256": "f7f74ea82f9a10d7ce2ba05dd7e460c8c2bb42a6cc7d9ae71ab35661b5f71c9b",
+        "source": "catalogue-2.0.10.dist-info/LICENSE"
+      }
+    },
+    "upstream": "https://pypi.org/project/catalogue/2.0.10/",
+    "version": "2.0.10",
+    "wheel_sha256": "58c2de0020aa90f4a2da7dfad161bf7b3b054c86a5f09fcedc0b2b740c109a9f"
+  },
+  "chatterbox-tts": {
+    "changes": "Metadata for CPython 3.14, safetensors 0.8.0, pinned S3Tokenizer and Perth. Gradio moved to optional demo dependencies. ChineseCangjieConverter reads local Cangjie5_TC.json and spacy_ontonotes only. Missing files stop loading. Japanese readings use local SudachiPy with SudachiDict Core. Model inference and watermark code unchanged.",
+    "documents": {
+      "chatterbox-tts/LICENSE": {
+        "sha256": "7d6744b52e52960d42c69b29b55b4b9e0b4656cf52569ab710093f7707f7a067",
+        "source": "chatterbox_tts-0.1.7+blackwhale.cu132.py314.offline2.dist-info/licenses/LICENSE"
+      }
+    },
+    "upstream": "https://github.com/resemble-ai/chatterbox/tree/ab55923c27757c90cfcc407baa57dc25a7d25217",
+    "version": "0.1.7+blackwhale.cu132.py314.offline2",
+    "wheel_sha256": "88808f55b15cda34d6f7d50e6b515e56d9fd72f766757dfb4a47c557cc7ee94d"
+  },
+  "conformer": {
+    "documents": {
+      "conformer/LICENSE": {
+        "sha256": "02cf6ed7df17f94fafa61e67a089ee51faac006db35ffa173c70e6763c253cf6",
+        "source": "conformer-0.3.2.dist-info/LICENSE"
+      }
+    },
+    "upstream": "https://pypi.org/project/conformer/0.3.2/",
+    "version": "0.3.2",
+    "wheel_sha256": "b957faa683e9e75061257f77407318428f2ad0fb5262bfc2e9b55fc2fffdfa03"
+  },
+  "diffusers": {
+    "documents": {
+      "diffusers/LICENSE": {
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "source": "diffusers-0.29.0.dist-info/LICENSE"
+      }
+    },
+    "upstream": "https://pypi.org/project/diffusers/0.29.0/",
+    "version": "0.29.0",
+    "wheel_sha256": "4c194d2379644a0f7ef9b4ff12c8cf5de4c6324e811265754f08e2f839b8cedb"
+  },
+  "importlib-metadata": {
+    "documents": {
+      "importlib-metadata/LICENSE": {
+        "sha256": "e2f7bb0557e7a381499f15baa7c1d776d83d6616599179d71d3109b8e39f7b25",
+        "source": "importlib_metadata-10.2.0.dist-info/licenses/LICENSE"
+      }
+    },
+    "upstream": "https://pypi.org/project/importlib-metadata/10.2.0/",
+    "version": "10.2.0",
+    "wheel_sha256": "c7a4bf1c7479601f6b8e437cfc14f4f77028ba62a8f34ae95cd93d9774dfba51"
+  },
+  "lazy-importer": {
+    "documents": {
+      "lazy-importer/LICENSE": {
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "source": "lazy_importer-0.1.0.dist-info/licenses/LICENSE"
+      }
+    },
+    "upstream": "https://pypi.org/project/lazy-importer/0.1.0/",
+    "version": "0.1.0",
+    "wheel_sha256": "bd93fab7bef18e842eea02b839410954d37889140dc64ca4d9680aec6880c739"
+  },
+  "omegaconf": {
+    "documents": {
+      "omegaconf/LICENSE": {
+        "sha256": "b31375ed5d5cbe7ec2d0c4c14df8afa7a8e5501bbe25f70b6cbc461685f4b91a",
+        "source": "omegaconf-2.4.0.dist-info/licenses/LICENSE"
+      },
+      "omegaconf/vendor-antlr-4.11.1.LICENSE.txt": {
+        "sha256": "3db1fb3ee79a4b4f9918fc4d0f6133bf18a3cf787f126cd22f8aa9b862281c0c",
+        "source": "https://github.com/antlr/antlr4/blob/4.11.1/LICENSE.txt"
+      }
+    },
+    "upstream": "https://pypi.org/project/omegaconf/2.4.0/",
+    "version": "2.4.0",
+    "wheel_sha256": "f141a664c777582405e3cc6e0545ecc79429e79f844995b1a6e71c35946a025c"
+  },
+  "pydub": {
+    "documents": {
+      "pydub/AUTHORS": {
+        "sha256": "0326363d2f48d9e9cec819d49f17297805fe36730d58b413e320ed83c208cbbf",
+        "source": "pydub-0.25.1.dist-info/AUTHORS"
+      },
+      "pydub/LICENSE": {
+        "sha256": "ae856536224cc7a389e968771fc5f259814bdd0da63539cf72282adbaef6897a",
+        "source": "pydub-0.25.1.dist-info/LICENSE"
+      }
+    },
+    "upstream": "https://pypi.org/project/pydub/0.25.1/",
+    "version": "0.25.1",
+    "wheel_sha256": "65617e33033874b59d87db603aa1ed450633288aefead953b30bded59cb599a6"
+  },
+  "pyloudnorm": {
+    "documents": {
+      "pyloudnorm/LICENSE": {
+        "sha256": "1616faebaa2add8b57d4f76403c0c4aa427fdb0d241d8e52b7a12dce4906beaa",
+        "source": "pyloudnorm-0.2.0.dist-info/licenses/LICENSE"
+      }
+    },
+    "upstream": "https://pypi.org/project/pyloudnorm/0.2.0/",
+    "version": "0.2.0",
+    "wheel_sha256": "9bb69afb904f59d007a7f9ba3d75d16fb8aeef35c44d6df822a9f192d69cf13f"
+  },
+  "resemble-perth": {
+    "documents": {
+      "resemble-perth/LICENSE": {
+        "sha256": "4543f6777abede354f09bc2ba6580bd475c364e7d6f39315bf9d315d033b48f4",
+        "source": "https://github.com/resemble-ai/Perth/blob/ff1c8ac55a976971245cdd53c18d6131ca00d993/LICENSE"
+      }
+    },
+    "upstream": "https://github.com/resemble-ai/Perth/tree/ff1c8ac55a976971245cdd53c18d6131ca00d993",
+    "version": "1.1.0",
+    "wheel_sha256": "a48e71df723415ea523ef389d9769f9a76a237baa94a670f19fd45cebb44e4a8"
+  },
+  "s3tokenizer": {
+    "changes": "Build metadata moved pre-commit to the dev extra. Inference code unchanged.",
+    "documents": {
+      "s3tokenizer/LICENSE": {
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "source": "s3tokenizer-0.3.0+blackwhale.inference.dist-info/licenses/LICENSE"
+      }
+    },
+    "upstream": "https://pypi.org/project/s3tokenizer/0.3.0/",
+    "version": "0.3.0+blackwhale.inference",
+    "wheel_sha256": "18c0a671e438398365e8d33de41898fe96e4cfedf3dd76d82614395da4c2cb0c"
+  },
+  "spacy-pkuseg": {
+    "documents": {
+      "spacy-pkuseg/LICENSE": {
+        "sha256": "c64252f055bbebb730634f6d43c7b936ee52c6644f8d0120cfa92ca46fc94498",
+        "source": "spacy_pkuseg-1.0.2.dist-info/licenses/LICENSE"
+      }
+    },
+    "upstream": "https://pypi.org/project/spacy-pkuseg/1.0.2/",
+    "version": "1.0.2",
+    "wheel_sha256": "b8b2ac54634209dd064461df053c74b0ea422b5f03c4a5bd4e10725560c131ce"
+  },
+  "srsly": {
+    "documents": {
+      "srsly/LICENSE": {
+        "sha256": "65970ad1daa80696ad98dfb1ba116bc2e63e7529d207c261918d57e5fb10c74d",
+        "source": "srsly-2.5.6.dist-info/licenses/LICENSE"
+      }
+    },
+    "upstream": "https://pypi.org/project/srsly/2.5.6/",
+    "version": "2.5.6",
+    "wheel_sha256": "fcc6b213af4f04d9229460874aeed1f0f3c415d93dfbf298214d009b95b02f09"
+  },
+  "sudachidict-core": {
+    "documents": {
+      "sudachidict-core/LEGAL": {
+        "sha256": "725a8776b38e058b185e905594bc9a2437dbf3787df022fffeefedb9a84e4665",
+        "source": "https://github.com/WorksApplications/SudachiDict/blob/v20261015/LEGAL"
+      },
+      "sudachidict-core/LICENSE-2.0.txt": {
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "source": "sudachidict_core-20261015.dist-info/licenses/LICENSE-2.0.txt"
+      }
+    },
+    "upstream": "https://pypi.org/project/sudachidict-core/20261015/",
+    "version": "20261015",
+    "wheel_sha256": "6d7774b518e64c88a0578975d569590b3dae3b3c834f166486aa611879ee9d98"
+  },
+  "sudachipy": {
+    "documents": {
+      "sudachipy/LICENSE": {
+        "sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+        "source": "sudachipy-0.7.0.dist-info/licenses/LICENSE"
+      },
+      "sudachipy/RUST-NOTICES.txt": {
+        "sha256": "bcfe319ef2abc7663e2116ff944852e1a8c0042bfef4a70549b57b136c03ea9a",
+        "source": "SudachiPy 0.7.0 wheel SBOM, crate licenses included in RUST-NOTICES.txt"
+      }
+    },
+    "upstream": "https://pypi.org/project/sudachipy/0.7.0/",
+    "version": "0.7.0",
+    "wheel_sha256": "8d0429db2d02d408daa7dccd062a6d8c2984a07f8e448b49a3ea694377617658"
+  },
+  "zipp": {
+    "documents": {
+      "zipp/LICENSE": {
+        "sha256": "9755a18519666e5f0f4cae3daad3d7012bcae48a600b31237d75e9fe134e6683",
+        "source": "zipp-4.1.2.dist-info/licenses/LICENSE"
+      }
+    },
+    "upstream": "https://pypi.org/project/zipp/4.1.2/",
+    "version": "4.1.2",
+    "wheel_sha256": "b30cb6cd253122169c47de245ca24a86bac2a5d3802ba15bf7ba6414eb9e144d"
+  }
+}

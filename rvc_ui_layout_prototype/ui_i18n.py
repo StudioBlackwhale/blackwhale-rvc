@@ -179,6 +179,21 @@ def tr(text):
     return text
 
 
+def backend_message_source(message):
+    """Use the same source for the popup, the footer and the mini window."""
+    text = str(message or "")
+    if not text.startswith(("Traceback (most recent call last):", "Traceback\n",
+                            "[WinError ", "[Errno ")):
+        return text
+    from error_text import describe_error
+    detail = text.strip().splitlines()[-1]
+    cause = detail.partition(": ")[2] or detail
+    source = describe_error(RuntimeError(cause))
+    if tr(source) != source or is_catalog_message(source):
+        return source
+    return "音声処理に失敗しました。詳細はログを確認してください。"
+
+
 def localize_shortcut_editor(editor):
     field = editor.findChild(QLineEdit)
     if field is not None:

@@ -67,7 +67,7 @@ namespace Blackwhale
         {
             return file+".bw-"+f.sha256.Substring(0,12)+".partial";
         }
-        internal FileStream OpenStage(LocalFile desc)
+        internal FileStream OpenStage(LocalFile desc, bool trimExcess=false)
         {
             string tmp=TempOf(desc);
             Directory.CreateDirectory(Path.GetDirectoryName(tmp));
@@ -78,8 +78,9 @@ namespace Blackwhale
             {
                 HandleInfo info;
                 if (!GetFileInformationByHandle(file.SafeFileHandle, out info) || info.Links!=1 ||
-                    (info.Attributes & (uint)FileAttributes.ReparsePoint)!=0 || file.Length>desc.size)
+                    (info.Attributes & (uint)FileAttributes.ReparsePoint)!=0 || (!trimExcess && file.Length>desc.size))
                     throw new DownloadError(DownloadIssue.UnsafeTemp);
+                if (file.Length>desc.size) file.SetLength(desc.size);
                 return file;
             }
             catch {file.Dispose();throw;}

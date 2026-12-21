@@ -4,7 +4,7 @@ from PySide6.QtCore import QObject, Signal, QSignalBlocker
 
 from fade_modes import (COMBINED_MAX, INTEGRATED_HINT, SEPARATE_HINT, INTEGRATED_FADE_TIP,
                         read_fade_modes, mode_pair, switch_fade_mode)
-from realtime_timing import FADE_KEY, LOOKAHEAD_KEY, FADE_MIN, FADE_MAX
+from rvc_ui_layout_prototype.realtime_timing import FADE_KEY, LOOKAHEAD_KEY, FADE_MIN, FADE_MAX
 from ui_i18n import tr, with_parameter_aliases
 
 

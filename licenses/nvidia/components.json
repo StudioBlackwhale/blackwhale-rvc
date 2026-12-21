@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "path": "runtime/Lib/site-packages/torch/lib/",
+  "source": {
+    "package": "torch",
+    "version": "2.15.0+cu132",
+    "wheel": "https://download-r2.pytorch.org/whl/cu132/torch-2.15.0%2Bcu132-cp314-cp314-win_amd64.whl",
+    "wheel_sha256": "f070bea62298fa4964c365b0d8788754a2f50610ea5885f7a3d1d103bb8de64b",
+    "notices": "runtime/Lib/site-packages/torch-2.15.0+cu132.dist-info/licenses/"
+  },
+  "terms": {
+    "cuda": {
+      "version": "CUDA Toolkit 13.2 Update 2",
+      "url": "https://docs.nvidia.com/cuda/archive/13.2.2/eula/index.html",
+      "sections": [
+        "1.1.2",
+        "1.2",
+        "2.1",
+        "2.2",
+        "2.6 Attachment A"
+      ]
+    },
+    "cudnn": {
+      "version": "cuDNN 9.26.0",
+      "url": "https://docs.nvidia.com/deeplearning/cudnn/backend/v9.26.0/reference/eula.html",
+      "sections": [
+        "Distribution Requirements",
+        "Limitations",
+        "cuDNN Supplement"
+      ]
+    }
+  },
+  "files": [
+    {
+      "name": "cublas64_13.dll",
+      "size": 51572848,
+      "sha256": "91200c2ff57b8477e94254a4501030d75e1bb35a2de3a476e7ab66df897cb046",
+      "terms": "cuda"
+    },
+    {
+      "name": "cublasLt64_13.dll",
+      "size": 455685232,
+      "sha256": "8f54d7b3e5173bf2659f45bad6ae789ffef8218ab6254f10c0cc0cc5e3ec874c",
+      "terms": "cuda"
+    },
+    {
+      "name": "cudart64_13.dll",
+      "size": 555120,
+      "sha256": "47c6fc219d98fb4bd4e569ce56fb08795e28d89ec0ce1b44753ca0c072a6345c",
+      "terms": "cuda"
+    },
+    {
+      "name": "cudnn64_9.dll",
+      "size": 270448,
+      "sha256": "1a0728a6bd5c704bcdd1347cc6127fb6085fce773aaf9f1824281e9846c7b090",
+      "terms": "cudnn"
+    },
+    {
+      "name": "cudnn_adv64_9.dll",
+      "size": 105227888,
+      "sha256": "235134b2f410569d3517da2df3cccc5bc8b3ed8466bb49c2503702598d2bf12a",
+      "terms": "cudnn"
+    },
+    {
+      "name": "cudnn_cnn64_9.dll",
+      "size": 1533040,
+      "sha256": "f479a762f5e8b10ae737a8a279cef630e41ce4d4b32618f1fd9f943f61ff18d5",
+      "terms": "cudnn"
+    },
+    {
+      "name": "cudnn_engines_precompiled64_9.dll",
+      "size": 224516720,
+      "sha256": "c289ff5cab82e2be6a2ad116f966f4c655c94e11731e146bc3963d809eb46fc8",
+      "terms": "cudnn"
+    },
+    {
+      "name": "cudnn_engines_runtime_compiled64_9.dll",
+      "size": 32993904,
+      "sha256": "30a222f73ea8b89c216cc5384080addff3632a77ae6eed0d1eaa87fb57d9b184",
+      "terms": "cudnn"
+    },
+    {
+      "name": "cudnn_engines_tensor_ir64_9.dll",
+      "size": 156272,
+      "sha256": "b97ef392f51923ee8dc616dca596fbc6f979281b135eb76991e8cadd43c6294f",
+      "terms": "cudnn"
+    },
+    {
+      "name": "cudnn_ext64_9.dll",
+      "size": 130160,
+      "sha256": "ba3a74ab3996caee8ca893825db87b27e97f00ab14a13f7e985fd2ebc7683ea0",
+      "terms": "cudnn"
+    },
+    {
+      "name": "cudnn_graph64_9.dll",
+      "size": 116192880,
+      "sha256": "8f98ea372de52da536559b538f84739b0f1c50ae7f32a07e7fd111f4938fb641",
+      "terms": "cudnn"
+    },
+    {
+      "name": "cudnn_heuristic64_9.dll",
+      "size": 73166960,
+      "sha256": "7ff562ba7530ff390575abd62794338565d397cd5627760bb94028e6d256012d",
+      "terms": "cudnn"
+    },
+    {
+      "name": "cudnn_ops64_9.dll",
+      "size": 37461616,
+      "sha256": "bf813ebb0a8c1e09dd95499ac701b5e45e3d066d5624b2716a289ed5a2ca1c28",
+      "terms": "cudnn"
+    },
+    {
+      "name": "cufft64_12.dll",
+      "size": 290169456,
+      "sha256": "57a6d34c6e63dcf5e6b9929acd607ec4ba66632b8f0c7f3e460c6bc038de5933",
+      "terms": "cuda"
+    },
+    {
+      "name": "cufftw64_12.dll",
+      "size": 201328,
+      "sha256": "88d089792ac4946fe7c0766d587ca12fa1c68b5e3ed8cfd11e2637c427eb6074",
+      "terms": "cuda"
+    },
+    {
+      "name": "cupti64_2026.1.2.dll",
+      "size": 2951792,
+      "sha256": "1f82aab84add537795a0d92da79b93c56c630988d389172cc5bb2eda67814769",
+      "terms": "cuda"
+    },
+    {
+      "name": "curand64_10.dll",
+      "size": 59196016,
+      "sha256": "dcbf088500cdd791153b43a883c7494d48230c292c846f42199530f5b9506e19",
+      "terms": "cuda"
+    },
+    {
+      "name": "cusolver64_12.dll",
+      "size": 144745072,
+      "sha256": "65093eea22c870d1d1d7bfe6803ec1be88b8240d15c297c2564046b6f52e2ef9",
+      "terms": "cuda"
+    },
+    {
+      "name": "cusparse64_12.dll",
+      "size": 163263600,
+      "sha256": "1065d73bd9d604101886b99c9f34aec28e828e7d88c38ea69eaaddf08a9e0e7b",
+      "terms": "cuda"
+    },
+    {
+      "name": "nvJitLink_130_0.dll",
+      "size": 88482416,
+      "sha256": "c0bcb78bb540a4dab10fcadbceebab4ef2dca80dd8ae71e3f02a00caa48992ae",
+      "terms": "cuda"
+    },
+    {
+      "name": "nvToolsExt64_1.dll",
+      "size": 48128,
+      "sha256": "0fe54f1b80ad3e44da2a3d9f0956e7c3903029d6319689ce1c4068f7a20932f3",
+      "terms": "cuda"
+    },
+    {
+      "name": "nvrtc-builtins64_132.dll",
+      "size": 4535408,
+      "sha256": "dad405d84c454335a52e15b4adad8ce6dbb50ec8a767d551eed5bb5f6604d02a",
+      "terms": "cuda"
+    },
+    {
+      "name": "nvrtc64_130_0.dll",
+      "size": 94862448,
+      "sha256": "811de6ca8c45be6436174fd6e7446b6d76dab27490a6aec6b0dd8374b8d329ca",
+      "terms": "cuda"
+    }
+  ]
+}

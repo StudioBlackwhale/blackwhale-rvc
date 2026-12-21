@@ -1883,7 +1883,7 @@ class HeadlessRealtimeEngine:
             error = error.__cause__ or error.__context__
         return False
 
-    def _start_stream_once(self) -> bool:
+    def _start_stream_once(self, *, asio_retry=False) -> bool:
         diagnostic_event("stream_setup_begin")
         settings = self.settings
         if settings is None:
@@ -1900,16 +1900,35 @@ class HeadlessRealtimeEngine:
         if is_asio:
             # Resolve the selected device without resetting every host API.
             # A full reset is reserved for explicit recovery or failed ASIO open.
-            self.update_devices(settings.audio_host)
+            if self._cancelled():
+                return False
+            self.update_devices(settings.audio_host, reset=asio_retry)
+            if self._cancelled():
+                return False
             self.set_devices(
                 settings.audio_input,
                 settings.audio_output,
                 settings.audio_input_index,
                 settings.audio_output_index,
             )
+            # A driver reset, or a cached start after a control panel edit,
+            # can change both the native rate and the channel count.
+            if (self.get_device_samplerate() != self.samplerate
+                    or self.get_device_channels() != self.channels):
+                self._prepared_signature = None
+                if not self.prepare(settings, warmup=True):
+                    return False
+                if self._before_stream is not None and not self._before_stream(settings):
+                    return False
         diagnostic_event("stream_validation_begin")
         extra_settings = self._validate_stream_settings()
         diagnostic_event("stream_validation_complete")
+        # A file conversion may have changed the PM tool's frequency range.
+        # On a cached model the full warmup is skipped. Prime before capture.
+        if (getattr(settings, "f0method", None) == "pm"
+                and getattr(getattr(self, "rvc", None), "if_f0", 0) == 1):
+            from infer.lib.pitch_track import pitch_track
+            pitch_track(np.zeros(5600, dtype=np.float32), 16000, 0.01, 65, 1100)
         # The user can enable the vocoder after the model was preloaded.
         self._warmup_phase_vocoder(settings)
         if self._cancelled():
@@ -1947,25 +1966,16 @@ class HeadlessRealtimeEngine:
                              blocksize=self.block_frame, channels=self.channels)
             stream = sd.Stream(**stream_kwargs)
         except Exception as exc:
-            if not is_asio:
+            if self._cancelled():
+                return False
+            if not is_asio or asio_retry:
                 _logger.error("Audio stream open failed: %s", exc)
                 raise BackendError(audio_error_text(exc)) from exc
             # A failed ASIO load can leave PortAudio's driver state stale.
             # Reset it once and retry the same legacy duplex open.
             _logger.warning("ASIO stream open failed; resetting PortAudio and retrying once")
             diagnostic_event("stream_create_asio_retry")
-            self.update_devices(settings.audio_host, reset=True)
-            self.set_devices(
-                settings.audio_input,
-                settings.audio_output,
-                settings.audio_input_index,
-                settings.audio_output_index,
-            )
-            try:
-                stream = sd.Stream(**stream_kwargs)
-            except Exception as retry_exc:
-                _logger.error("ASIO stream retry failed: %s", retry_exc)
-                raise BackendError(audio_error_text(retry_exc)) from retry_exc
+            return self._start_stream_once(asio_retry=True)
         diagnostic_event("stream_create_complete")
         if self._cancelled():
             self._close_stream_object(stream)
@@ -2032,12 +2042,19 @@ class HeadlessRealtimeEngine:
         exclusive = wasapi and settings.wasapi_exclusive
         auto = wasapi and not exclusive and settings.auto_device_sample_rate
         try:
+            if exclusive:
+                # Shared-mode mixer support says nothing about exclusive-mode
+                # hardware support. Probe exactly the format we will open.
+                extra = sd.WasapiSettings(exclusive=True)
+                args = dict(channels=self.channels, dtype="float32", samplerate=self.samplerate,
+                            extra_settings=extra)
+                sd.check_input_settings(device=self.input_device_index, **args)
+                sd.check_output_settings(device=self.output_device_index, **args)
+                return extra
             input_extra = check_endpoint(sd, "input", self.input_device_index, self.channels,
                                          self.samplerate, allow_conversion=auto)
             output_extra = check_endpoint(sd, "output", self.output_device_index, self.channels,
                                           self.samplerate, allow_conversion=auto)
-            if exclusive:
-                return sd.WasapiSettings(exclusive=True)
             if input_extra is not None or output_extra is not None:
                 return input_extra, output_extra
             return None
@@ -2523,7 +2540,10 @@ class HeadlessRealtimeEngine:
         if reset:
             if self.stream is not None or self.monitor_output is not None or self._closing_stream:
                 raise BackendError("オーディオ接続がまだ終了していないため、初期化を中止しました。")
-            sd._terminate()
+            # Failed reinitialization leaves sounddevice's reference count at
+            # zero. Terminating again would fail before recovery could run.
+            if vars(sd).get("_initialized", 1) != 0:
+                sd._terminate()
             sd._initialize()
         devices = list(sd.query_devices())
         hostapis = list(sd.query_hostapis())

@@ -88,6 +88,8 @@ htmlcov/
 # Dependency locks for the unified Windows runtime
 !packaging/runtime-314.lock
 !packaging/runtime-314-chatterbox.lock
+!packaging/runtime-314-cpu.lock
+!packaging/runtime-314-chatterbox-cpu.lock
 /assets/
 /runtime-*/
 /vendor/

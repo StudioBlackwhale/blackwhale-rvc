@@ -4,6 +4,7 @@
 
 ## 코드 위치
 
+- [자동 구성 선택](online/automatic/README.md)에서 CPU용과 CUDA용 온라인 설치기를 하나로 묶는 과정과 설치 시 장치 판별 방식을 확인할 수 있습니다.
 - 사용자 화면과 관리자 작업은 [SetupWizard.cs](SetupWizard.cs), [SetupAdmin.cs](SetupAdmin.cs)를 참고하세요.
 - [OnlineSetup.cs](OnlineSetup.cs)와 [online/](online/)에서 설치 파일 목록, 이어받기, 검증, 관리자 전달을 처리합니다.
 - [installer.iss](installer.iss)는 설치 엔진이며 [UninstallWizard.cs](UninstallWizard.cs)는 제거 화면입니다.

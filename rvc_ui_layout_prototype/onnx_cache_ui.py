@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout, QWidget
 
 from infer.modules.onnx.graph_cache_policy import DEFAULT_LIMIT
 from ui_i18n import LocalLabel, tr
-from widgets import AppMessageDialog, button, settings_detail_hint
+from widgets import AppMessageDialog, button
 
 TITLE = 'AMD・Intel ONNXキャッシュ'
 LIMIT_HINT = 'キャッシュが{limit}を超えると古い順に自動で整理します。最近使った共有HuBERTキャッシュを1つ残します。'
@@ -75,6 +75,7 @@ def _in_use(owner):
 
 class OnnxCachePanel(QWidget):
     clearing_changed = Signal(bool)
+    layout_changed = Signal()
 
     def __init__(self, owner, parent=None):
         super().__init__(parent)
@@ -86,6 +87,7 @@ class OnnxCachePanel(QWidget):
         self._job = None
         self.clearing = False
         self._used = None
+        self._device_active = False
         self._timer = QTimer(self, interval=50)
         self._timer.timeout.connect(self._poll)
 
@@ -98,7 +100,7 @@ class OnnxCachePanel(QWidget):
         self.title = LocalLabel(TITLE)
         self.size_label = LocalLabel(READING)
         self.size_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.action = button(CLEAR, 'DialogOutlined')
+        self.action = button(CLEAR, 'DialogOutlined', fixed_height=40)
         self.action.setEnabled(False)
         self.action.setAutoDefault(False)
         self.action.clicked.connect(self._clicked)
@@ -106,14 +108,27 @@ class OnnxCachePanel(QWidget):
         row.addWidget(self.title)
         row.addWidget(self.size_label, 1)
         row.addWidget(self.action)
-        self.hint = settings_detail_hint('')
-        self.hint.set_formatted_text(LIMIT_HINT, limit=_size(DEFAULT_LIMIT))
-        column.addWidget(self.hint)
+        # Keep the retention policy available without taking up a full row.
+        policy = LIMIT_HINT.format(limit=_size(DEFAULT_LIMIT))
+        self.title.setToolTip(policy)
+        self.size_label.setToolTip(policy)
         self.notice = LocalLabel()
         self.notice.setWordWrap(True)
         self.notice.setTextFormat(Qt.PlainText)
         self.notice.hide()
         column.addWidget(self.notice)
+
+    def set_device_active(self, active):
+        self._device_active = active
+        self._update_visibility()
+
+    def _update_visibility(self):
+        # A user who switched to CPU/CUDA still needs access to existing graphs,
+        # scan errors, and any result of a cleanup they have just requested.
+        visible = self._device_active or self._used != 0 or bool(self.notice.text())
+        if visible == self.isHidden():
+            self.setVisible(visible)
+            self.layout_changed.emit()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -130,13 +145,14 @@ class OnnxCachePanel(QWidget):
         self._fit_rows()
 
     def _fit_rows(self):
-        # The wrapping hint and status need their full heights even when the
+        # The wrapping status needs its full height even when the
         # parent dialog hides its CUDA rows and shrinks to its minimum size.
         layout = self.layout()
         layout.invalidate()
-        height = layout.totalHeightForWidth(self.width())
+        height = max(layout.minimumSize().height(), layout.totalHeightForWidth(self.width()))
         if height > 0 and height != self.minimumHeight():
             self.setMinimumHeight(height)
+            self.layout_changed.emit()
 
     def _clicked(self):
         if self._job is not None:
@@ -206,3 +222,4 @@ class OnnxCachePanel(QWidget):
             self.notice.set_formatted_text(CLEARED, size=_size(freed))
             self.notice.show()
             self._fit_rows()
+        self._update_visibility()

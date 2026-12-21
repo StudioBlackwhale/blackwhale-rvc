@@ -10,7 +10,8 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout
 
 import design_tokens as colors
 from error_text import describe_error
-from ui_i18n import LocalButton as QPushButton, LocalLabel as QLabel, font_family, retranslate_tree, tr
+from ui_i18n import (LocalButton as QPushButton, LocalLabel as QLabel, font_family,
+                     is_catalog_message, retranslate_tree, tr)
 from widgets import radio
 from window_presentation import PreparedDialog as QDialog
 
@@ -84,9 +85,25 @@ class BlockRecommendDialog(QDialog):
         self.model_label.setObjectName("RecBody")
         self.model_label.setTextFormat(Qt.PlainText)
         self.model_label.setWordWrap(True)
-        self.model_label.set_formatted_text("モデル: {name} / 現在のサンプリング長さ: {block}秒", name=model_name,
-                                            block=_seconds(rec.to_ticks(settings.block_time)))
         root.addWidget(self.model_label)
+        self.model_label.ensurePolished()
+        # Qt word wrapping cannot split long model filenames. Keep both ends
+        # visible and expose the full, untranslated name on hover.
+        self.model_label.setProperty("literalText", True)
+        self.model_label.setToolTip(model_name)
+        self.model_label.setAccessibleName(model_name)
+        margins = root.contentsMargins()
+        template = "モデル: {name} / 現在のサンプリング長さ: {block}秒"
+        metrics = self.model_label.fontMetrics()
+        prefix = tr(template).partition("{name}")[0]
+        reserved = margins.left() + margins.right() + metrics.horizontalAdvance(prefix) + 8
+        full_width = reserved + metrics.horizontalAdvance(model_name)
+        # Widen only when doing so can preserve the full name in a compact dialog.
+        if self.width() < full_width <= min(540, self.screen().availableGeometry().width() - 24):
+            self.setFixedWidth(full_width)
+        available = self.width() - reserved
+        name = metrics.elidedText(model_name, Qt.ElideMiddle, available)
+        self.model_label.set_formatted_text(template, name=name, block=_seconds(rec.to_ticks(settings.block_time)))
         self.body = QLabel(
             "現在の設定のまま、処理が間に合う最も短いサンプリング長さを測定します。"
             "マイクは使わず、音も出しません。変更されるのはサンプリング長さだけです"
@@ -272,7 +289,11 @@ class BlockRecommendDialog(QDialog):
             self._finish("none", "閉じる")
 
     def _on_failed(self, message):
-        self.body.set_formatted_text("測定できませんでした: {error}", error=tr(message))
+        translated = tr(message)
+        if translated == message and not is_catalog_message(message):
+            self.body.setText("測定できませんでした。詳細はログを確認してください。")
+        else:
+            self.body.set_formatted_text("測定できませんでした: {error}", error=translated)
         self._finish("failed", "閉じる")
 
     def _on_cancelled(self):

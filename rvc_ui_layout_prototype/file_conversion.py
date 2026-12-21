@@ -20,7 +20,7 @@ from configs import compute_backend
 from infer.lib.model_identity import model_file_signature
 
 from file_media import (MediaCancelled, audio_formats, check_cancel, decode, fingerprint, input_suffixes,
-                        output_suffix, preflight, validate_destination, write_result)
+                        media_error_text, output_suffix, preflight, validate_destination, write_result)
 
 logger = logging.getLogger(__name__)
 
@@ -186,14 +186,13 @@ def decode_audio(path, sr=16000, cancel=None):
         audio = _resample(mono, source_sr, sr)
     except MediaCancelled:
         raise
-    except Exception as first_error:
+    except Exception:
         try:
             audio = _decode_with_av(path, sr, cancel)
         except (FileConversionError, MediaCancelled):
             raise
         except Exception as second_error:
-            raise FileConversionError(
-                "音声ファイルを読み込めません: %s / %s" % (first_error, second_error)) from second_error
+            raise FileConversionError(media_error_text(second_error)) from second_error
     if audio.size == 0 or not np.isfinite(audio).all():
         raise FileConversionError("音声データが空か、壊れています。")
     return audio
@@ -267,11 +266,8 @@ class FileConversionEngine:
         if key == self.model_key:
             return
         import torch
-        from infer.lib.infer_pack.models import (
-            SynthesizerTrnMs256NSFsid, SynthesizerTrnMs256NSFsid_nono,
-            SynthesizerTrnMs768NSFsid, SynthesizerTrnMs768NSFsid_nono)
         from infer.lib.path_compat import torch_load
-        from infer.lib.model_identity import normalize_sample_rate
+        from infer.lib.model_identity import load_voice_synthesizer
         from infer.modules.vc.pipeline import Pipeline
         # The previous model is dropped first (VRAM); forget its key too, so a failed load
         # never leaves "already loaded" pointing at a model that is gone.
@@ -282,18 +278,10 @@ class FileConversionEngine:
         checkpoint = torch_load(str(path), map_location="cpu")
         if model_file_signature(path) != key:
             raise FileConversionError("検査中に入力ファイルが変更されました。再検査してください。")
-        config = list(checkpoint["config"])
-        self.target_sr = config[-1] = normalize_sample_rate(config[-1])
-        config[-3] = checkpoint["weight"]["emb_g.weight"].shape[0]
+        net_g = load_voice_synthesizer(checkpoint, is_half=self.config.is_half)
+        self.target_sr = checkpoint["config"][-1]
         self.if_f0 = checkpoint.get("f0", 1)
         self.version = checkpoint.get("version", "v1")
-        synthesizer = {
-            ("v1", 1): SynthesizerTrnMs256NSFsid, ("v1", 0): SynthesizerTrnMs256NSFsid_nono,
-            ("v2", 1): SynthesizerTrnMs768NSFsid, ("v2", 0): SynthesizerTrnMs768NSFsid_nono,
-        }.get((self.version, self.if_f0), SynthesizerTrnMs256NSFsid)
-        net_g = synthesizer(*config, is_half=self.config.is_half)
-        del net_g.enc_q
-        net_g.load_state_dict(checkpoint["weight"], strict=False)
         net_g.eval().to(self.config.device)
         self.net_g = net_g.half() if self.config.is_half else net_g.float()
         previous = self.pipeline
@@ -720,6 +708,8 @@ class FileConversionWorker(QThread):
                     logger.exception("file conversion failed: %s", job.source)
                     report(1)
                     self.file_finished.emit(index, "", describe_error(exc))
+                    if os.environ.get(compute_backend.ENV_BLOCKED):
+                        break  # Offer device recovery before decoding another entire file.
                 else:
                     report(1)
                     self.file_finished.emit(index, target or job.target, "")

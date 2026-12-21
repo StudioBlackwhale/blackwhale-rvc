@@ -1,14 +1,39 @@
-Blackwhale RVCv2 Client
+Blackwhale RVCv2 Client 4.0
 
-This package includes the RVC engine and its Python and CUDA dependencies.
+INSTALLATION AND UPDATES
+Close the client from the system tray. Run setup and choose Install or Update.
+Online setup downloads and verifies the files, then starts installation.
+If you received an assets folder, keep it next to setup. For an offline ZIP,
+extract all files together and keep the BIN file next to the executable.
+Keep Windows security protections enabled.
+
+When Windows lists one supported installation, setup updates it in place.
+Supported versions are 1.1.0, 1.1.1, 1.1.2, 2.0.0 (final November 4 build),
+3.0.0, 3.0.1, 3.1.1, 3.1.2 and 3.1.3.
+Setup verifies the new files before removing obsolete program files.
+If setup stops or reports incomplete cleanup, keep the recovery folder and
+logs. Close the client and retry with the matching installer. Do not reuse
+a file that failed verification.
+
+This package includes the RVC engine and its Python 3.14 runtime.
 {{CHATTERBOX}}
-NVIDIA driver installation is not included.
-The licensed Tsukuyomi-chan sample model is included. Personal voice models are
-not included; add other models you have permission to use.
+NVIDIA drivers and personal voice models are not included.
+Only use voice models and reference recordings you have permission to use.
 
-Existing model settings and device choices are retained in:
-%LOCALAPPDATA%\NewRVCv2 Realtime Client
-Close existing RVC clients from the tray before installing or configuring audio.
+TSUKUYOMI-CHAN SAMPLE
+The free つくよみちゃん公式RVCモデル (© Rei Yumesaki) is included.
+When sharing converted speech, credit the official model and the source voice.
+You may omit credit for your own voice if you are clearly the speaker.
+For another person's voice or synthesized speech, confirm permission to
+convert and publish it. Credit both the source and the official model.
+When sharing images or video of the character in the app, make sure
+Blackwhale RVCv2 Client is identifiable.
+https://tyc.rei-yumesaki.net/work/software/rvc/
+https://tyc.rei-yumesaki.net/work/software/rvc/terms/
+
+In real-time mode, choose ASIO® under Audio devices if available.
+Set the sample rate in your audio interface’s driver control panel.
+ASIO is a registered trademark of Steinberg Media Technologies GmbH.
 
 Optional virtual audio component: VB-CABLE by VB-Audio Software
 Official origin: https://www.vb-cable.com
@@ -16,40 +41,23 @@ VB-CABLE is donationware. Contributions and license purchases are welcome:
 https://vb-audio.com/Services/licensing.htm
 Its original installer, driver, provider, files and license remain unchanged.
 Only the official setup wizard can request optional endpoint display names.
-The internal engine alone keeps the existing names.
-VB-CABLE is installed only if it is not already present. Administrator approval
+Setup installs VB-CABLE only if selected and missing. Administrator approval
 and a Windows restart are needed for a new driver installation.
 The driver is shared with other audio applications and is NOT removed when
 this client is uninstalled. Other applications may display the new names.
 
-RELEASE CANDIDATE
-The current VB-Audio web policy permits conditional installer bundling, but
-the package readme requests author agreement for installation integration.
-Confirm the intended distribution context with VB-Audio before public release.
-Keep Windows security protections enabled during installation. Clean-machine installation/reboot and live
-audio routing still require integration validation.
-
-Studio Blackwhale's original code is licensed under the MIT License.
-See COPYRIGHT-NOTICE.txt for the full text and third-party notices.
-Brand assets, artwork and models have separate terms.
-All upstream and third-party licenses remain in the installed package.
-
-UPGRADING TO 4.0
-Close the app and its tray icon. Start online setup to download and verify the files.
-If the assets folder was supplied, keep it next to setup. For an offline ZIP, extract
-all files together and keep the companion BIN file next to the executable.
-Setup updates a single supported registration in its original location. Supported
-versions are 1.1.0, 1.1.1, 1.1.2, 2.0.0 (final November 4 build), 3.0.0, 3.0.1,
-3.1.1, 3.1.2 and 3.1.3.
-The installer verifies the new files before removing the old program files.
-Keep the recovery directory if setup reports an interruption or incomplete cleanup.
-Endpoint naming requests administrator approval separately from user-settings migration.
-Failed legacy naming journals no longer block repair merely because unrelated settings changed.
-If the update stops, keep the recovery folder and logs. Close the app and retry
-with the matching installer. Do not reuse a file that failed integrity checks.
-Finish recovery before adding Chatterbox. Uninstall a separate Chatterbox
-add-on before removing Core.
+SETTINGS AND REMOVAL
+Settings and device choices are stored in
+%LOCALAPPDATA%\NewRVCv2 Realtime Client
+If you have a separate Chatterbox add-on, uninstall it before removing Core.
 Uninstall keeps settings by default. Per-user installations allow the owner to
 request removal of app settings and records. All-users removal keeps user profiles.
 Settings backups in the upgrade recovery folder are retained separately.
 Models, recordings, external links, and VB-CABLE remain separate from app-state cleanup.
+
+LICENSES
+Studio Blackwhale's original code is licensed under the MIT License.
+Brand assets, artwork, models and third-party components have separate terms.
+See COPYRIGHT-NOTICE.txt in the installation folder for terms and notice locations.
+The licenses and runtime folders include library and font notices.
+VB-CABLE notices are in vendor/VB-CABLE.

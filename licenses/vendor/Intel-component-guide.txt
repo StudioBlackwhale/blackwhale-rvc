@@ -1,0 +1,17 @@
+Additional notices for the Intel GPU runtime
+
+The MIT license for Intel.ML.OnnxRuntime.EP.OpenVINO 1.9.0 and its
+third-party-programs.txt remain in the Intel provider directory.
+
+OpenVINO 2026.5.1 and oneTBB 2021.13.1 both use the Apache License 2.0.
+Their Apache license texts are identical. The shared text is in
+OpenVINO-2026.5.1-LICENSE.txt.
+
+OpenVINO-runtime-third-party-programs.txt
+OpenVINO-onednn_third-party-programs.txt
+OpenVINO-onetbb_third-party-programs.txt
+oneTBB-2021.13.1-third-party-programs.txt
+
+These upstream notices cover multiple configurations. Each term applies
+to the components to which it pertains. This product uses a subset of the
+Windows x64 libraries.

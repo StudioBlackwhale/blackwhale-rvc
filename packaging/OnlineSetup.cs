@@ -112,20 +112,55 @@ static class OnlineSetup
         return data;
     }
     // Matching media can travel beside this very same setup for offline use.
-    static string[] Media(DownloadFile file) {
+    static IEnumerable<string[]> Media(DownloadFile file) {
         string home=Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         string adjacent=Path.Combine(home,SliceName);
-        if(File.Exists(adjacent)&&new FileInfo(adjacent).Length==file.size)return new[]{adjacent};
+        if(File.Exists(adjacent))yield return new[]{adjacent};
         var result=new List<string>();
         foreach(var part in file.parts) {
             string name=Path.GetFileName(new Uri(part.url).AbsolutePath);
-            if(!name.EndsWith("-"+part.sha256+".part",StringComparison.Ordinal))return null;
+            if(!name.EndsWith("-"+part.sha256+".part",StringComparison.Ordinal))yield break;
             Catalog.CheckName(name);
             string path=Path.Combine(home,"assets",name);
-            if(!File.Exists(path)||new FileInfo(path).Length!=part.size)return null;
+            if(!File.Exists(path))yield break;
             result.Add(path);
         }
-        return result.ToArray();
+        yield return result.ToArray();
+    }
+
+    // A stale adjacent file must not mask good split media or the resume cache.
+    // Keep the verified handles open. CopySlice still verifies the bytes it receives.
+    static bool Matches(IEnumerable<FileStream> inputs,DownloadFile file,Action<long> report,CancellationToken token) {
+        long done=0;
+        var bytes=new byte[BlockSize];
+        using(var digest=new SHA256CryptoServiceProvider()) {
+            foreach(var input in inputs) {
+                int n;
+                while((n=input.Read(bytes,0,bytes.Length))>0) {
+                    token.ThrowIfCancellationRequested();
+                    digest.TransformBlock(bytes,0,n,null,0);
+                    done+=n;report(done);
+                }
+                input.Position=0;
+            }
+            digest.TransformFinalBlock(bytes,0,0);
+            return done==file.size && String.Equals(BitConverter.ToString(digest.Hash).Replace("-",""),
+                file.sha256,StringComparison.OrdinalIgnoreCase);
+        }
+    }
+    static bool OpenMatchingMedia(DownloadFile file,Action<long> report,CancellationToken token) {
+        foreach(string[] paths in Media(file)) {
+            token.ThrowIfCancellationRequested();
+            bool ok=false;
+            try {
+                OpenSource(paths);
+                if(Matches(sources,file,report,token)) {ok=true;return true;}
+            } catch(InvalidDataException) {
+            } catch(IOException) {
+            } catch(UnauthorizedAccessException) {
+            } finally {if(!ok)Release(false);}
+        }
+        return false;
     }
 
     static long StageBytes { get {return SetupPayloadInfo.SliceBytes+128L*1024*1024;} }
@@ -163,16 +198,14 @@ static class OnlineSetup
         catch(ArgumentException){throw DownloadError.InvalidCatalog();}
         catch(InvalidOperationException){throw DownloadError.InvalidCatalog();}
         var file=plan.packages[0].files[0];
-        string[] media=Media(file);
-        var volumes=Required(destination,machine,resume,file,media!=null);
+        bool media=OpenMatchingMedia(file,done=>report(L("verify",lang),done),token);
+        var volumes=Required(destination,machine,resume,file,media);
         foreach(var volume in volumes) {
             token.ThrowIfCancellationRequested();
             SetupSpaceException.Require(volume.Key,volume.Value,key=>SetupText.Get(key,lang));
         }
-        if(media!=null) {
-            report(L("media",lang),0);
-            OpenSource(media);
-            // The outer CopySlice verifies the entire concatenation before starting Inno.
+        if(media) {
+            report(L("media",lang),file.size);
             return;
         }
         string cache=CacheFor(file.sha256);
@@ -183,22 +216,15 @@ static class OnlineSetup
         if(File.Exists(saved)) {
             bool valid=false;
             using(var input=File.OpenRead(saved))
-            using(var digest=new SHA256CryptoServiceProvider()) {
-                if(input.Length==file.size) {
-                    var bytes=new byte[BlockSize];
-                    int read;
-                    while((read=input.Read(bytes,0,bytes.Length))>0) {
-                        token.ThrowIfCancellationRequested();
-                        digest.TransformBlock(bytes,0,read,null,0);
-                        report(L("verify",lang),input.Position);
-                    }
-                    digest.TransformFinalBlock(bytes,0,0);
-                    valid=String.Equals(BitConverter.ToString(digest.Hash).Replace("-",""),file.sha256,StringComparison.OrdinalIgnoreCase);
-                }
-            }
+                valid=input.Length==file.size && Matches(new[]{input},file,done=>report(L("verify",lang),done),token);
             if(!valid)File.Delete(storage.PathOf(file));
         }
         if(!File.Exists(saved)) {
+            // Only repair a digest-specific setup partial, after the ordinary
+            // hard-link and reparse-point checks. Runner verifies every prefix.
+            string partial=storage.TempOf(file);
+            if(File.Exists(partial) && new FileInfo(partial).Length>file.size)
+                using(storage.OpenStage(file,true)) {}
             report(L("transfer",lang),0);
             Runner.Run(cache,plan.packages,p=>{
                 string stage=p.Status.Contains("확인")?"verify":p.Status.Contains("연결")?"reconnect":"transfer";
@@ -218,8 +244,7 @@ static class OnlineSetup
         {"reconnect",new[]{"Reconnecting","다시 연결 중","再接続中","正在重新连接","正在重新連線","Reconectando","Reconectando","Повторное подключение","Reconnexion","Verbindung wird wiederhergestellt"}},
         {"paused",new[]{"Setup files could not be prepared","설치 파일을 준비하지 못했습니다","インストールファイルを準備できませんでした","无法准备安装文件","無法準備安裝檔案","No se pudieron preparar los archivos","Falha ao preparar os arquivos de instalação","Не удалось подготовить файлы установки","Échec de la préparation des fichiers","Vorbereitung der Dateien fehlgeschlagen"}},
         {"stopped",new[]{"Open this setup again to resume the download.","이 설치 프로그램을 다시 열면 중단한 부분부터 이어받을 수 있습니다.","再度セットアップを実行するとダウンロードを再開できます。","再次打开此安装程序即可继续下载。","再次開啟這個安裝程式即可繼續下載。","Vuelve a abrir este instalador para reanudar la descarga.","Abra este instalador novamente para retomar o download.","Снова откройте этот установщик, чтобы продолжить загрузку.","Rouvrez ce programme d’installation pour reprendre le téléchargement.","Öffnen Sie dieses Installationsprogramm erneut, um den Download fortzusetzen."}},
-        {"closeClient",new[]{"Close RVC and retry. Setup will reuse the downloaded data.","RVC를 종료한 뒤 다시 시도하세요. 받은 데이터는 그대로 사용합니다.","RVC を終了して再試行してください。取得済みのデータを再利用します。","请关闭 RVC 后重试。将重新使用已下载的数据。","請關閉 RVC 後重試。將重複使用已下載的資料。","Cierra RVC y vuelve a intentarlo. Se reutilizarán los datos descargados.","Feche o RVC e tente novamente. Os dados baixados serão reutilizados.","Закройте RVC и повторите попытку. Загруженные данные будут использованы повторно.","Fermez RVC et réessayez. Les données téléchargées seront réutilisées.","Schließen Sie RVC und versuchen Sie es erneut. Bereits geladene Daten werden weiterverwendet."}},
-        {"recover",new[]{"Check connection and disk space, then retry. Setup will reuse saved data.","네트워크와 여유 공간을 확인하고 다시 시도하세요. 받은 데이터는 이어서 사용합니다.","接続と空き容量を確認し、再試行してください。保存済みのデータを再利用します。","请检查网络和磁盘空间后重试。将重复使用已保存的数据。","請檢查網路和磁碟空間後重試。將重複使用已儲存的資料。","Revisa la conexión y el espacio en disco y vuelve a intentarlo. Se reutilizarán los datos guardados.","Verifique a conexão e o espaço em disco e tente novamente. Os dados salvos serão reutilizados.","Проверьте сеть и место на диске. Повторите попытку, чтобы продолжить загрузку.","Vérifiez la connexion et l’espace disque, puis réessayez. Les données enregistrées seront réutilisées.","Prüfen Sie Netzwerk und Speicherplatz. Der Download wird beim nächsten Versuch fortgesetzt."}},
+        {"recover",new[]{"Setup will reuse downloaded data.","받은 데이터는 이어서 사용합니다.","ダウンロード済みのデータは再利用します。","将继续使用已下载的数据。","將繼續使用已下載的資料。","Se reutilizarán los datos descargados.","Os dados baixados serão reutilizados.","Уже загруженные данные будут использованы повторно.","Les données téléchargées seront réutilisées.","Bereits heruntergeladene Daten werden wiederverwendet."}},
         {"cached",new[]{"Ready to install","설치 준비 완료","インストールの準備完了","准备安装","準備安裝","Todo listo para instalar","Tudo pronto para instalar","Всё готово к установке","Prêt pour l’installation","Bereit zur Installation"}}
     };
     internal static IEnumerable<string> Keys {get{return Strings.Keys;}}

@@ -110,6 +110,7 @@ def _share_weights(work, payload, files, hashes, cancel):
     """
     data = files[1]
     destination = payload / data
+    donors = None
     candidate = work / (".weights-" + uuid.uuid4().hex)
     try:
         for bucket in work.parent.parent.iterdir():
@@ -129,6 +130,15 @@ def _share_weights(work, payload, files, hashes, cancel):
                 if not _plain(folder) or {p.name for p in folder.iterdir()} != set(files):
                     continue
                 source = folder / data
+                # A damaged co-owner would make the new graph ineligible for
+                # eviction. Only join a fully accounted-for, intact group.
+                if isinstance(record["identity"], dict) and record["identity"].get("schema") == 2:
+                    from .graph_cache_policy import shareable_weights
+
+                    if donors is None:
+                        donors = shareable_weights(work.parent.parent, hashes[data], cancel=cancel)
+                    if source not in donors:
+                        continue
                 # Windows temp cleanup may clear a read-only flag. Never give
                 # it a link to a donor whose attributes it would need to change.
                 if (not _plain(source) or not source.is_file() or not os.access(source, os.W_OK)

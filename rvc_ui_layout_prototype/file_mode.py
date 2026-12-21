@@ -26,7 +26,7 @@ from file_preflight import PreflightController
 from file_denoise import NOISE_CONTROLS
 from model_settings import restore_settings
 from file_dialog_style import NavigationIcon
-from ui_i18n import tr, retranslate_tree, with_parameter_aliases, ALGORITHM_TOOLTIP
+from ui_i18n import tr, retranslate_tree, with_parameter_aliases, ALGORITHM_TOOLTIP, is_catalog_message
 from widgets import AppMessageDialog, LinkedSliderRow, button, card, checkbox, combo_box, label, radio, slider_row
 
 FILE_STATE_KEY = "file_converter"
@@ -174,6 +174,7 @@ def _clamp(value, minimum, maximum, default, kind):
 class FileList(QListWidget):
     filesDropped = Signal(list)
     addRequested = Signal()
+    EMPTY_HINT = "クリックするか、ここにファイルをドロップしてください。"
 
     def __init__(self):
         super().__init__()
@@ -217,7 +218,7 @@ class FileList(QListWidget):
         self.refresh_theme()
         empty = self.editable and self.count() == 0
         self.viewport().setCursor(Qt.PointingHandCursor if empty else Qt.ArrowCursor)
-        tip = 'クリックしてファイルを追加、またはここにドラッグ＆ドロップ' if empty else ''
+        tip = self.EMPTY_HINT if empty else ''
         name = 'ファイル追加' if empty else 'ファイル'
         self.setProperty('i18n_toolTip', tip)
         self.setToolTip(tr(tip))
@@ -238,7 +239,16 @@ class FileList(QListWidget):
         tint.setCompositionMode(QPainter.CompositionMode_SourceIn)
         tint.fillRect(pixmap.rect(), QColor(current()['PRIMARY']))
         tint.end()
-        painter.drawPixmap(center.x() - 24, center.y() - 24, pixmap)
+        # Use the same centered block for one- and two-line translations.
+        hint = tr(self.EMPTY_HINT)
+        area = self.viewport().rect().adjusted(12, 0, -12, 0)
+        flags = Qt.AlignHCenter | Qt.TextWordWrap
+        height = painter.boundingRect(area, flags, hint).height()
+        top = center.y() - (48 + 10 + height) // 2
+        painter.drawPixmap(center.x() - 24, top, pixmap)
+        area.setTop(top + 58)
+        painter.setPen(QColor(current()['TEXT_SECONDARY']))
+        painter.drawText(area, flags, hint)
         painter.end()
 
     def _drop_paths(self, event):
@@ -373,8 +383,9 @@ class FileModeActions:
             rate = saved.get("sample_rate")
             self.file_rate_combo.setCurrentIndex(
                 OUTPUT_SAMPLE_RATES.index(rate) if rate in OUTPUT_SAMPLE_RATES and not isinstance(rate, bool) else 0)
-            if saved.get("video_format") in VIDEO_FORMATS:
-                self.file_video_combo.setCurrentIndex(self.file_video_combo.findData(saved["video_format"]))
+            # A previous queue may have filtered out the restored container.
+            video = saved.get("video_format")
+            self._populate_video_formats(VIDEO_FORMATS, video if video in VIDEO_FORMATS else "")
             protect = _clamp(saved.get('protect', 0.5), 0.0, 0.5, 0.5, 'float')
             _set_exact(self._file_row('子音・息の保護'), protect_to_strength(protect))
             radius = _clamp(saved.get('filter_radius', 0), 0, 7, 0, 'int')
@@ -549,20 +560,20 @@ class FileModeActions:
         self.file_list.currentItemChanged.connect(self._show_file_inspection)
         layout.addWidget(self.file_list)
         layout.addSpacing(8)
-        self.file_inspection_label = label("", "SubText")
+        from settings_widgets import InlineErrorLabel
+        self.file_inspection_label = InlineErrorLabel()
+        self.file_inspection_label.setObjectName("SubText")
         self.file_inspection_label.setFixedHeight(20)
-        self.file_inspection_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-        self.file_inspection_label.retranslate = self._show_file_inspection
 
         actions = QHBoxLayout()
         actions.setContentsMargins(0, 0, 0, 0)
         actions.setSpacing(8)
         self.file_add_button = button("ファイル追加", "Primary", fixed_height=32)
-        self.file_remove_button = button("選択を削除", "Outlined", fixed_height=32)
-        self.file_clear_button = button("すべて削除", "Outlined", fixed_height=32)
+        self.file_remove_button = button("選択を一覧から外す", "Outlined", fixed_height=32)
+        self.file_clear_button = button("一覧を空にする", "Outlined", fixed_height=32)
         self.file_add_button.setToolTip('ファイルを追加します。')
-        self.file_remove_button.setToolTip('選択したファイルを削除します。')
-        self.file_clear_button.setToolTip('すべてのファイルを削除します。')
+        self.file_remove_button.setToolTip('選択したファイルを一覧から外します。元のファイルは残ります。')
+        self.file_clear_button.setToolTip('一覧を空にします。元のファイルは残ります。')
         for item in (self.file_add_button, self.file_remove_button, self.file_clear_button):
             item.setProperty("menuAction", True)
             item.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
@@ -754,7 +765,7 @@ class FileModeActions:
         self.file_footer_group.setFixedSize(self.footer_control_group.size())
         self.file_footer_group.move(self.footer_control_group.pos())
         rect = self.footer_metrics_group.geometry()
-        top = self.footer_control_group.geometry().center().y() - 22
+        top = rect.center().y() - 22
         self.file_progress_label.setGeometry(rect.x(), top, rect.width(), 28)
         self.file_progress_bar.setGeometry(rect.x() + 12, top + 34, max(20, rect.width() - 24), 8)
         # Reuse the progress area without adding a row to the footer layout.
@@ -891,7 +902,11 @@ class FileModeActions:
             item.setText(path.name + ("  —  " + tr(STATUS_TEXT[status]) if status else ""))
             detail = item.data(DETAIL_ROLE) or ""
             item.setToolTip(str(path) + ("\n" + (tr(detail) if status in ("failed", "unsupported") else detail) if detail else ""))
-        self.file_count_label.set_formatted_text("{count} 件", count=self.file_list.count())
+        count = self.file_list.count()
+        if count == 1:
+            self.file_count_label.setText("1 件")
+        else:
+            self.file_count_label.set_formatted_text("{count} 件", count=count)
         self._sync_file_controls()
 
     def on_add_files_clicked(self):
@@ -997,7 +1012,6 @@ class FileModeActions:
                 item.setData(STATUS_ROLE, "checking")
             item.setData(DETAIL_ROLE, "")
         self._refresh_file_items()
-        self._show_file_inspection()
         self._render_file_status()
 
     def _on_file_inspected(self, path, inspection):
@@ -1009,21 +1023,20 @@ class FileModeActions:
                 item.setData(DETAIL_ROLE, inspection.error)
                 break
         self._refresh_file_items()
-        self._show_file_inspection()
 
     def _show_file_inspection(self, *args):
         if getattr(self, "file_inspection_label", None) is None:
             return
         item = self.file_list.currentItem()
-        path = item.data(PATH_ROLE) if item is not None else ""
-        inspection = self._file_inspections.get(path)
+        # Only error rows carry a reason. For a successful row DETAIL_ROLE
+        # contains the export path, which does not belong in this line.
         message = ""
-        if item is not None and item.data(STATUS_ROLE) != "checking" and inspection is not None and inspection.error:
-            message = tr(inspection.error)
+        if item is not None and item.data(STATUS_ROLE) in ("failed", "unsupported"):
+            message = item.data(DETAIL_ROLE) or ""
+        if not message and self.file_list.count() and not self._file_export_dir:
+            message = "書き出し先を選択してください。"
+        self.file_inspection_label.setText(message)
         self.file_inspection_label.setVisible(bool(message))
-        self.file_inspection_label.setToolTip(message)
-        self.file_inspection_label.setText(self.file_inspection_label.fontMetrics().elidedText(
-            message.replace("\n", " "), Qt.ElideRight, max(150, self.file_inspection_label.width())))
 
     def _set_file_export_dir(self, path):
         self._file_export_dir = str(path or "")
@@ -1131,6 +1144,7 @@ class FileModeActions:
                 for source, target in zip(sources, targets)]
         if not self.file_conversion.start(jobs, settings):
             return
+        self._file_job_preset_id = self.selected_preset_id
         self._refresh_file_items()
         self._render_file_status()
 
@@ -1149,6 +1163,15 @@ class FileModeActions:
         key = "failed" if error else "done"
         self._file_results[key] += 1
         if item is not None:
+            if error:
+                # Workers log the exception. Keep only the translatable cause,
+                # not the raw exception or an OS path already shown on the row.
+                from error_text import FILE_ACCESS_DENIED, FILE_IN_USE, FILE_NOT_FOUND, FILE_IO_FAILED
+                head, sep, _ = error.partition(": ")
+                if sep and head in (FILE_ACCESS_DENIED, FILE_IN_USE, FILE_NOT_FOUND, FILE_IO_FAILED):
+                    error = head + "。"
+                if not is_catalog_message(error):
+                    error = "音声処理に失敗しました。詳細はログを確認してください。"
             item.setData(STATUS_ROLE, key)
             item.setData(DETAIL_ROLE, error or target)
         self._refresh_file_items()
@@ -1158,6 +1181,7 @@ class FileModeActions:
         self._file_failure = message
 
     def _on_file_conversion_finished(self, cancelled):
+        self._file_job_preset_id = None
         if getattr(self, "_file_shutting_down", False):
             return
         for index in range(self.file_list.count()):
@@ -1165,18 +1189,27 @@ class FileModeActions:
             if item.data(STATUS_ROLE) == "converting":
                 item.setData(STATUS_ROLE, "")
         self._file_cancelling = False
-        self._file_last = "cancelled" if cancelled else ("failed" if self._file_failure else "finished")
+        results = self._file_results
+        if cancelled:
+            self._file_last = "cancelled"
+        elif self._file_failure:
+            self._file_last = "failed"
+        elif results["failed"]:
+            self._file_last = "partial" if results["done"] else "all_failed"
+        else:
+            self._file_last = "finished"
         self._refresh_file_items()
         self._render_file_status()
-        results = self._file_results
-        if self._offer_compute_recovery():
+        if self._offer_compute_recovery() or cancelled:
             return
         if self._file_failure:
             AppMessageDialog("ファイル変換を開始できませんでした", tr(self._file_failure), self).exec()
         elif results["failed"]:
-            AppMessageDialog("一部のファイルを変換できませんでした",
-                             tr("{failed} 件のファイルを変換できませんでした。ファイルにカーソルを合わせると理由を確認できます。").format(
-                                 failed=results["failed"]), self).exec()
+            title = ("一部のファイルを変換できませんでした" if results["done"]
+                     else "ファイルを変換できませんでした")
+            reason = self.file_list.item(0).data(DETAIL_ROLE) if self.file_list.count() == 1 else ""
+            AppMessageDialog(title, tr(reason or "一覧で失敗したファイルを選択すると、原因を確認できます。"),
+                             self).exec()
         else:
             summary = tr("{done} 件のファイルを書き出しました").format(done=results["done"])
             # The footer shows progress instead of notifications while a batch runs.
@@ -1228,6 +1261,7 @@ class FileModeActions:
             self._show_conversion_progress()
         else:
             name = {"finished": "変換完了", "cancelled": "キャンセルしました",
+                    "partial": "一部失敗", "all_failed": "変換失敗",
                     "failed": "エラー"}.get(getattr(self, "_file_last", ""), "待機中")
             if results:
                 self.file_progress_label.set_formatted_text(
@@ -1255,6 +1289,7 @@ class FileModeActions:
             control.setEnabled(not running)
         self.file_list.editable = not running
         self.file_list.refresh_empty_state()
+        self._show_file_inspection()
         self.file_video_combo.setEnabled(not running and self._has_file_video())
         for control in self.file_noise_checks.values():
             control.setEnabled(not running)

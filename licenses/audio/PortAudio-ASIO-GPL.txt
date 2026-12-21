@@ -1,0 +1,55 @@
+PortAudio 19.7.0 with ASIO® SDK 2.3.5 for Windows x64
+Blackwhale RVCv2 Client 4.0
+Studio Blackwhale, 2026-12-22
+
+This build of libportaudio64bit.dll is distributed under GNU GPL version 3
+(GPL-3.0-only), without warranty. The MIT terms on the application's original
+source do not replace this license. See COPYING in the source bundle and
+licenses/ffmpeg/COPYING.GPLv3 in the application for the full GNU GPL text.
+The PortAudio and Steinberg files retain their own copyright notices and terms.
+
+PortAudio revision 147dd722548358763a8b649b3e4b41dfffbcfbb6
+ASIO SDK 2.3.5, GPLv3 option for the common interfaces and implementation.
+Steinberg's Windows host helpers carry the separate notice reproduced below.
+Changes to PortAudio on 2026-12-22 include adapting internal ASIO callbacks
+and storage to ASIOInt32, restoring public functions in the MSVC export list,
+and using a relative file name in WASAPI error messages.
+The public PortAudio API parameter types and the SDK source are unchanged.
+
+Get the corresponding source, offline build script and replacement instructions
+from portaudio/ in Blackwhale-RVC-4.0-Audio-sources.zip on the same release page
+as the installer. Application sources are in Blackwhale-RVC-4.0-App-sources.zip.
+https://github.com/StudioBlackwhale/blackwhale-rvc/releases
+
+PortAudio notices
+  licenses/audio/PortAudio-LICENSE.txt
+  licenses/audio/PortAudio-ASIO-header.txt
+
+ASIO is a registered trademark of Steinberg Media Technologies GmbH.
+
+Steinberg Windows host helpers
+// (c) 2026, Steinberg Media Technologies GmbH, All Rights Reserved
+//-----------------------------------------------------------------------------
+// Redistribution and use in source and binary forms, with or without modification,
+// are permitted provided that the following conditions are met:
+// 
+//   * Redistributions of source code must retain the above copyright notice, 
+//     this list of conditions and the following disclaimer.
+//   * Redistributions in binary form must reproduce the above copyright notice,
+//     this list of conditions and the following disclaimer in the documentation 
+//     and/or other materials provided with the distribution.
+//   * Neither the name of the Steinberg Media Technologies nor the names of its
+//     contributors may be used to endorse or promote products derived from this 
+//     software without specific prior written permission.
+// 
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+// ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED 
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. 
+// IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, 
+// INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, 
+// BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, 
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF 
+// LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE 
+// OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE  OF THIS SOFTWARE, EVEN IF ADVISED
+// OF THE POSSIBILITY OF SUCH DAMAGE.
+//-----------------------------------------------------------------------------

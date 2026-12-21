@@ -90,7 +90,11 @@ class MonitorOutput:
         self._read = self._write = self._count = 0
         self.samplerate = int(samplerate)
         self.low_latency = bool(low_latency)
-        self._prefill = int(round(samplerate * PREFILL_MS / 1000.0))
+        self._base_prefill = int(round(samplerate * PREFILL_MS / 1000.0))
+        self._prefill = self._base_prefill
+        self._block_frames = int(block_frames)
+        self._period = 0
+        self._phase_unit = self._block_frames
         self._slack = int(round(samplerate * CATCH_UP_SLACK_MS / 1000.0))
         self._step = max(1, int(round(samplerate / 100.0)))
         self._fade = max(1, int(round(samplerate * CROSSFADE_MS / 1000.0)))
@@ -161,6 +165,9 @@ class MonitorOutput:
         self._read = self._write = self._count = 0
         self._primed = False
         self._fed = False
+        self._period = 0
+        self._phase_unit = self._block_frames
+        self._prefill = self._base_prefill
         self._reset_catch_up()
         self._xfade = None
 
@@ -230,6 +237,17 @@ class MonitorOutput:
             self._stable_frames += len(samples)
         self._write_ring(samples)
 
+    def _observe_period(self, frames):
+        # A block may wait up to one device callback before the ring sees it.
+        # Retain the largest period for variable-sized callback sequences.
+        self._phase_unit = math.gcd(self._phase_unit, frames)
+        self._period = max(self._period, frames)
+        if not self._primed:
+            # Only long device callbacks (>35 ms) need extra startup headroom.
+            # A full period plus 15 ms leaves room for drift during settling.
+            minimum = min(self._capacity // 2, self._period + self._step * 3 // 2)
+            self._prefill = max(self._base_prefill, minimum)
+
     def _watch_trough(self):
         """Level just before a block lands = the smallest cushion of that cycle."""
         if self._drop_pending:
@@ -249,14 +267,30 @@ class MonitorOutput:
         if len(self._troughs) < TROUGH_HISTORY:
             return
         low, high = min(self._troughs), max(self._troughs)
-        excess = low - self._prefill
+        # A phase offset alone can look like up to a period of extra audio.
+        # The existing slack already accounts for one 10 ms step.
+        excess = low - self._prefill - max(0, self._period - self._step)
         # Independent endpoint clocks can slowly erode the initial cushion
         # or build up a backlog. Correct steady, small offsets in either
         # direction. Defer stalls, bursts and large delays to normal recovery.
         self._trim = 0.0
         if (self._stable_frames >= self.samplerate * CLOCK_SETTLE_SECONDS
-                and high - low <= 3 * self._step and excess <= 2 * self._slack):
-            if max(self._clock_levels) < self._prefill - self._slack // 5:
+                and high - low <= max(3 * self._step, self._period + self._step)
+                and excess <= max(2 * self._slack, self._period + self._slack)):
+            if self._period > self._step:
+                # Arrival and playback counts differ by multiples of their
+                # greatest common divisor. A phase shift alone can therefore
+                # move a trough up or down by period - gcd, without any drift.
+                span = self._period - self._phase_unit
+                deadband = self._slack // 5
+                levels = self._clock_levels if span else self._troughs
+                drained = min(levels) < self._prefill - span - deadband
+                growing = max(levels) > self._prefill + span + deadband
+                if drained or growing:
+                    if drained != growing:
+                        self._trim = CLOCK_TRIM if drained else -CLOCK_TRIM
+                    return
+            elif max(self._clock_levels) < self._prefill - self._slack // 5:
                 self._trim = CLOCK_TRIM
             elif excess > self._slack // 5:
                 self._trim = -CLOCK_TRIM
@@ -391,6 +425,8 @@ class MonitorOutput:
                                     round(1000.0 * frames / self.samplerate, 1)))
             return
         try:
+            if not self.low_latency and frames != self._period:
+                self._observe_period(frames)
             self._drain_pending()
             if self._drop_pending and not self.low_latency:
                 self._catch_up(frames)

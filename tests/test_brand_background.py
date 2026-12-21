@@ -7,7 +7,7 @@ from PySide6.QtGui import QImage, QColor, QPainter
 from PySide6.QtWidgets import QScrollArea
 from theme_manager import set_dark
 from ui_i18n import SUPPORTED_LANGUAGES, set_language
-from brand_background import BrandSurface, BrandScrollArea, curve_pixmap, curve_rect, paint_curve
+from brand_background import BrandSurface, BrandScrollArea, curve_pixmap, curve_rect
 from program_settings import ProgramSettingsDialog
 import test_model_settings as fixtures
 
@@ -96,22 +96,25 @@ class BackgroundTests(unittest.TestCase):
                 self.app.processEvents()
                 page = dialog.tabs.widget(i)
                 if isinstance(page,QScrollArea):
-                    self.assertIsInstance(page,BrandScrollArea)
+                    self.assertNotIsInstance(page, BrandScrollArea)
                     self.assertNotIsInstance(page.widget(),BrandSurface)
                     self.assertFalse(page.widget().autoFillBackground())
-                else:
-                    self.assertIsInstance(page,BrandSurface)
+                self.assertNotIsInstance(page, BrandSurface)
                 self.assertTrue(dialog.tabs.isAncestorOf(page))
+                with patch('brand_background.paint_curve') as paint:
+                    page.grab()
+                    paint.assert_not_called()
+                self.assertEqual(dialog.studio_logo.isVisible(), page is dialog.info_page)
                 dialog.grab().save(str(output/('settings-'+str(i)+'-'+theme+'.png')))
         for name in ('start','stop','shutdown','preload','update'):
             getattr(backend,name).assert_not_called()
 
-    def test_shortcut_curve_is_fixed_to_viewport_when_scrolling(self):
+    def test_shortcuts_scroll_without_a_background_curve(self):
         dialog = ProgramSettingsDialog(self.window)
         self.addCleanup(dialog.deleteLater)
         self.addCleanup(dialog.hide)
         scroll = next(dialog.tabs.widget(i) for i in range(dialog.tabs.count())
-                      if isinstance(dialog.tabs.widget(i), BrandScrollArea))
+                      if isinstance(dialog.tabs.widget(i), QScrollArea))
         dialog.tabs.setCurrentWidget(scroll)
         dialog.show()
         self.app.processEvents()
@@ -124,25 +127,13 @@ class BackgroundTests(unittest.TestCase):
         for dark in (False,True):
             set_dark(dark)
             self.app.processEvents()
-            bounds = []
             origins = []
             for value in (0,bar.maximum()//2,bar.maximum()):
                 bar.setValue(value)
                 self.app.processEvents()
                 origins.append(scroll.widget().y())
-                # Keep a copy of the bounds only: a Mock(wraps=...) would hold the
-                # QPainter after painting and a later garbage collection would
-                # end it on a freed device (see test_mini_mode).
-                seen = []
-
-                def record(painter, area, *args, **kwargs):
-                    seen.append(QRectF(area))
-                    return paint_curve(painter, area, *args, **kwargs)
-
-                with patch('brand_background.paint_curve', record):
+                with patch('brand_background.paint_curve') as paint:
                     dialog.grab().save(str(output/('shortcuts-%s-%d.png' % ('dark' if dark else 'light',value))))
-                self.assertTrue(seen)
-                bounds.append(seen[-1])
-            self.assertEqual(bounds,[QRectF(scroll.viewport().rect())]*3)
+                    paint.assert_not_called()
             self.assertGreater(origins[0],origins[-1])
         self.assertFalse(scroll.widget().autoFillBackground())

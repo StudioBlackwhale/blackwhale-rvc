@@ -1,0 +1,39 @@
+{
+  "author_license": {
+    "repo": "https://github.com/auspicious3000/contentvec",
+    "revision": "d746688a32940f4bee410ed7c87ec9cf8ff04f74",
+    "license": "MIT",
+    "license_sha256": "feb87a2e0c305de3464cc44077da5393c52d8ca6362d37427157d04ec6f4510d",
+    "scope_question": "Is the pretrain model also MIT license?",
+    "answer": "Yes",
+    "author": "auspicious3000",
+    "association": "OWNER",
+    "url": "https://github.com/auspicious3000/contentvec/issues/34#issuecomment-2734972616",
+    "date": "2025-03-18T23:52:09Z"
+  },
+  "source": {
+    "url": "https://ibm.box.com/s/z1wgl1stco8ffooyatzdwsqn2psd9lrr",
+    "name": "checkpoint_best_legacy_500.pt",
+    "sha256": "60d936ec5a566776fc392e69ad8b630d14eb588111233fe313436e200a7b187b",
+    "size": 1330114945
+  },
+  "format": "safetensors F16",
+  "inference_tensors": 213,
+  "excluded": [
+    "label_embs_concat"
+  ],
+  "outputs": {
+    "assets/hubert/hubert_base/config.json": {
+      "sha256": "0346950779dfb7f9316fa74ed846e2b8a22a08eedfdc5387b73f327cb1a4a7cf",
+      "length": 1492
+    },
+    "assets/hubert/hubert_base/model.safetensors": {
+      "sha256": "56383d2a4e01aca13aedb47252870e98d3a0e5d1d7161a9e2f2eb1a4e58a04a3",
+      "length": 189160992
+    },
+    "assets/hubert/hubert_base/preprocessor_config.json": {
+      "sha256": "7c1976a680fb7acc757cd36fb08eef878fa36c70b4c9d2d595df9c608bbbbf0e",
+      "length": 225
+    }
+  }
+}

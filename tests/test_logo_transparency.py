@@ -26,7 +26,7 @@ class LogoTransparencyTests(unittest.TestCase):
         self.folder = Path(os.environ['RVC_TEST_PREVIEW_DIR'])
         self.folder.mkdir(parents=True, exist_ok=True)
 
-    def assert_logo_visible(self, surface, region):
+    def assert_no_watermark(self, surface, region):
         normal = surface.grab().toImage()
         with patch('brand_background.paint_curve', new=lambda *args: None):
             plain = surface.grab().toImage()
@@ -34,7 +34,7 @@ class LogoTransparencyTests(unittest.TestCase):
         changed = sum(normal.pixelColor(round(x * scale), round(y * scale)) != plain.pixelColor(round(x * scale), round(y * scale))
                       for x in range(region.left()+3, region.right()-3, 5)
                       for y in range(region.top()+3, region.bottom()-3, 5))
-        self.assertGreater(changed, 10)
+        self.assertEqual(changed, 0)
 
     def test_main_model_list_and_mini_have_no_background_logo(self):
         for dark in (False, True):
@@ -58,7 +58,7 @@ class LogoTransparencyTests(unittest.TestCase):
             mini.grab().save(str(self.folder / f'mini-{dark}.png'))
             self.w.leave_mini_mode()
 
-    def test_backup_rows_stay_transparent_when_selected_and_hovered(self):
+    def test_backup_distinguishes_selected_hovered_and_plain_rows(self):
         dialog = ProgramSettingsDialog(self.w)
         self.addCleanup(dialog.hide)
         dialog.tabs.setCurrentIndex(4)
@@ -75,11 +75,19 @@ class LogoTransparencyTests(unittest.TestCase):
             set_dark(dark)
             self.app.processEvents()
             surface.grab().save(str(self.folder / f'backup-{dark}.png'))
+            table.hover_row = 4
+            image = table.viewport().grab().toImage()
+            scale = image.devicePixelRatio()
+            fills = set()
             for row in (2, 3, 4):
+                cell = table.visualItemRect(table.item(row, 0))
+                fills.add(image.pixelColor(round((cell.right() - 14) * scale),
+                                           round(cell.center().y() * scale)).name())
                 rect = table.visualItemRect(table.item(row, 0))
                 rect.setWidth(table.viewport().width())
                 rect.moveTopLeft(table.viewport().mapTo(surface, rect.topLeft()))
                 with self.subTest(dark=dark, row=row):
-                    self.assert_logo_visible(surface, rect)
+                    self.assert_no_watermark(surface, rect)
+            self.assertEqual(len(fills), 3, (dark, fills))
             self.assertEqual(table.currentRow(), 3)
             surface.grab().save(str(self.folder / f'backup-{dark}.png'))

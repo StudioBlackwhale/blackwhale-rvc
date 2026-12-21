@@ -14,9 +14,9 @@ import sys
 LEGACY_FAIRSEQ = sys.version_info[:2] == (3, 9)
 HUBERT_DIR = "assets/hubert/hubert_base"
 LEGACY_HUBERT_PATH = HUBERT_DIR + ".pt"
-# lj1995/VoiceConversionWebUI, hubert_base @ 1be9d36ece685661920e1a7cb36eb0437c1e5581
-# pytorch_model.bin sha256 cc8c20f4b90a520757260197a3ff2505705a7adbd20ad9eeaa4e1a9b38442ef5
-# Converted and checked tensor by tensor before packaging.
+# ContentVec legacy 500, from the authors' public IBM Box checkpoint.
+# Upstream SHA-256 60d936ec5a566776fc392e69ad8b630d14eb588111233fe313436e200a7b187b
+# See packaging/contentvec/convert.py and licenses/models/ContentVec.txt.
 HUBERT_SHA256 = {
     "config.json": "0346950779dfb7f9316fa74ed846e2b8a22a08eedfdc5387b73f327cb1a4a7cf",
     "preprocessor_config.json": "7c1976a680fb7acc757cd36fb08eef878fa36c70b4c9d2d595df9c608bbbbf0e",

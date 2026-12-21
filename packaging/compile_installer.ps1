@@ -4,7 +4,9 @@ param(
     [switch]$EnableUpgradeTrial,
     [string]$PreviousManifest = $env:BLACKWHALE_PREVIOUS_MANIFEST,
     [switch]$UnsignedLocal,
+    [switch]$AsioRedistributionConfirmed,
     [switch]$SingleSlice,
+    [ValidateSet('cuda','cpu')][string]$TorchVariant = 'cuda',
     [string]$OnlineTag,
     [string]$OnlineDir,
     [string]$OnlineRepo = 'StudioBlackwhale/blackwhale-rvc'
@@ -60,15 +62,27 @@ $null = New-Item -ItemType Directory -Force -Path $env:TEMP, $engineDir
 # Direct invocation must pass the same runtime checks as build_package.ps1.
 $python = "$stage\runtime\python.exe"
 $lockName = if ($hasChatterbox) { 'runtime-314-chatterbox.lock' } else { 'runtime-314.lock' }
-$lockArgs = @('--lock', (Join-Path $PSScriptRoot $lockName))
+if ($TorchVariant -eq 'cpu') { $lockName = $lockName.Replace('.lock', '-cpu.lock') }
+$lockArgs = @('--torch-variant', $TorchVariant, '--lock', (Join-Path $PSScriptRoot $lockName))
 & $python -I -B "$PSScriptRoot\payload_manifest.py" $stage --layout $Layout --check-only @lockArgs
 if ($LASTEXITCODE -ne 0) { throw 'Staged runtime layout validation failed' }
+# The client uses module imports, never these environment-bound console launchers.
+& $python -I -B "$PSScriptRoot\prepare_stage_cli.py" $stage --torch-variant $TorchVariant --apply
+if ($LASTEXITCODE -ne 0) { throw 'Staged console wrapper inventory failed' }
+& $python -I -B "$PSScriptRoot\verify_reviewed_runtime.py" $stage --torch-variant $TorchVariant
+if ($LASTEXITCODE -ne 0) { throw 'The staged libraries or notices differ from the reviewed set.' }
 & $python -I -B "$PSScriptRoot\stage_native.py" verify --runtime "$stage\runtime"
 if ($LASTEXITCODE -ne 0) { throw 'ONNX Runtime or vendor component verification failed' }
-& $python -I -B "$PSScriptRoot\verify_dpdfnet_runtime.py" --layout $Layout
+& $python -I -B "$PSScriptRoot\verify_dpdfnet_runtime.py" --layout $Layout --torch-variant $TorchVariant
 if ($LASTEXITCODE -ne 0) { throw 'Packaged model verification failed' }
 & $python -I -B "$PSScriptRoot\payload_manifest.py" $stage "$records\payload-manifest.json" --layout $Layout @lockArgs
 if ($LASTEXITCODE -ne 0) { throw 'Payload manifest failed' }
+if (!$UnsignedLocal -and !$EnableUpgradeTrial) {
+    $audioOptions = @()
+    if ($AsioRedistributionConfirmed) { $audioOptions += '--asio-confirmed' }
+    & $python -I -B "$PSScriptRoot\check_portaudio.py" "$records\payload-manifest.json" @audioOptions
+    if ($LASTEXITCODE -ne 0) { throw 'PortAudio release approval check failed.' }
+}
 $upgradeDir = Join-Path $buildRoot 'migration'
 & $python -I -B "$PSScriptRoot\build_upgrade_inputs.py" $stage $PreviousManifest "$records\payload-manifest.json" $upgradeDir
 if ($LASTEXITCODE -ne 0) { throw 'Building embedded upgrade inputs failed.' }
@@ -107,7 +121,7 @@ if ($SingleSlice) {
     }
 }
 if (!$UnsignedLocal) { & "$root\sign.ps1" -File $engine }
-& "$PSScriptRoot\build_setup_wizard.ps1" -Scratch $Scratch -Engine $engine -Output $wrapper -Slice $slice -UnsignedLocal:$UnsignedLocal -AutoUpgrade:$autoUpgrade @online
+& "$PSScriptRoot\build_setup_wizard.ps1" -Scratch $Scratch -Engine $engine -Output $wrapper -Slice $slice -UnsignedLocal:$UnsignedLocal -AutoUpgrade:$autoUpgrade -PayloadManifest "$records\payload-manifest.json" @online
 if (!$UnsignedLocal) { & "$root\sign.ps1" -File $wrapper }
 $artifact = $wrapper
 if ($SingleSlice -and !$online.Count) {

@@ -49,7 +49,8 @@ class FooterNotificationTests(unittest.TestCase):
         detail = self.window.processing_detail_label
         self.assertFalse(detail.isHidden())
         self.assertTrue(self.window.footer_notice_label.isHidden())
-        self.assertIn('Traceback', detail.toolTip())
+        self.assertNotIn('Traceback', detail.toolTip())
+        self.assertTrue(detail.toolTip())
         self.assertEqual(before, self.geometry())
         self.window._on_processing_status_changed('idle', '', False)
         self.assertTrue(detail.isHidden())
