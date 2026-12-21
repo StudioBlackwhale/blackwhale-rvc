@@ -23,12 +23,19 @@ class ChatterboxBundleTests(unittest.TestCase):
         for item in (self.exe, *self.libraries):
             item.parent.mkdir(parents=True, exist_ok=True)
             item.write_bytes(b'a')
+        japanese = {name: int(size > 0) for name, size in bridge.CHATTERBOX_JAPANESE_FILES.items()}
+        for name, size in japanese.items():
+            path = site / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'a' * size)
+            self.libraries.append(path)
         self.model.mkdir(parents=True)
         self.weights = {name: 1 for name in bridge.CHATTERBOX_WEIGHTS}
         for name in self.weights:
             (self.model / name).parent.mkdir(exist_ok=True)
             (self.model / name).write_bytes(b'a')
         for guard in (patch.object(bridge, 'ROOT', self.root),
+                      patch.object(bridge, 'CHATTERBOX_JAPANESE_FILES', japanese),
                       patch.object(bridge, 'CHATTERBOX_WEIGHTS', self.weights),
                       patch.object(app, 'PROFILE', app.InstallationProfile()),
                       patch.dict('os.environ', {'LOCALAPPDATA': str(self.base / 'local')})):
@@ -44,6 +51,12 @@ class ChatterboxBundleTests(unittest.TestCase):
         env = bridge.child_environment(root, self.base / 'job')
         self.assertEqual(env['HF_HUB_OFFLINE'], '1')
         self.assertTrue(Path(env['HF_HOME']).is_relative_to(root))
+
+    def test_truncated_japanese_dictionary_needs_repair(self):
+        dic = next(p for p in self.libraries if p.name == 'system.dic')
+        dic.write_bytes(b'')
+        with self.assertRaises(bridge.SynthesisError):
+            bridge.runtime_paths('chatterbox')
 
     def test_release_never_falls_back_to_other_engines(self):
         for key in ('melo', 'qwen', 'qwen17'):

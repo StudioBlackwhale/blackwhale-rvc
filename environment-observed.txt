@@ -1,6 +1,6 @@
 # Blackwhale RVC 4.0 development runtime, Windows x64, CPython 3.14.11 (2026-12-20)
 # Observed versions only. See packaging/runtime-314.md for offline build instructions.
-# The complete source lock is packaging/runtime-314-chatterbox.lock (110 packages).
+# The complete source lock is packaging/runtime-314-chatterbox.lock (108 packages).
 
 # Shared RVC runtime (92 packages)
 annotated-doc==0.0.7
@@ -96,22 +96,20 @@ typing-inspection==0.4.5
 typing_extensions==4.16.0
 urllib3==2.8.1
 
-# Chatterbox additions in the same runtime (18 packages)
+# Chatterbox additions in the same runtime (16 packages)
 catalogue==2.0.10
-chatterbox-tts==0.1.7+blackwhale.cu132.py314.offline1
+chatterbox-tts==0.1.7+blackwhale.cu132.py314.offline2
 conformer==0.3.2
-deprecated==3.0.1
 diffusers==0.29.0
 importlib-metadata==10.2.0
-jaconv==0.5.0
 lazy-importer==0.1.0
 omegaconf==2.4.0
 pydub==0.25.1
-pykakasi==2.3.0
 pyloudnorm==0.2.0
 resemble-perth==1.1.0
 s3tokenizer==0.3.0+blackwhale.inference
 spacy-pkuseg==1.0.2
 srsly==2.5.6
-wrapt==2.5.2
+sudachidict-core==20261015
+sudachipy==0.7.0
 zipp==4.1.2

@@ -1,9 +1,9 @@
-"""Offline 3.1.3 to 4.0 payload migration for a stopped Windows client.
+"""Offline legacy client to 4.0 payload migration for a stopped Windows client.
 
 Use trusted manifests and a Python host from outside the installation. Run
 prepare before Inno copies files and commit before starting the client. On
 failure, wait for Inno's own rollback to finish before invoking rollback.
-Only the installer may use --registered-313 after confirming the old scope
+Only the installer may use --registered-source after confirming the old scope
 and path. It can resume a suspended rollback and retry with the same inputs.
 Use recover for explicit manual review of damaged copies. With a verified
 4.0 registration, resume can finish a pending commit or cleanup.
@@ -29,6 +29,15 @@ ACTIONS = ('plan', 'prepare', 'commit', 'cleanup', 'resume', 'verify-clean', 'ro
 # payload manifests. Only this release's genuine 3.1.3 binary may be moved.
 UNINSTALLER = 'Uninstall.exe'
 LEGACY_UI = (275888, 'c30b41b12e623d1cdb0b1d45933714d3a4e15277695b864ab9765cfb37477dbb')
+# Official documents sometimes survived multiple in-place updates. A journal
+# can refer only to these hashes. Never derive a cleanup path from journal text.
+LEGACY_DOCS = {
+    '8c346a993a0ea4b55edd42d97e4f90833447e9c2655660993d04199229ac53e3': ('docs/UPSTREAM-README.md', 8914),
+    '647021c0d12792c480690beab012de4a8699ae304d90533a0611ea1be53de6cb': ('docs/UPDATE-1.1.1.txt', 2009),
+    '80886dac0e7a7c755bc55305fc4c96f9549b06cfc8b1d3dec7a9e45b5c32f72a': ('docs/UPDATE-1.1.2.txt', 2161),
+    'd76b8f61e36bcd640e0c5f59babd75a153a44f5c30a74602c99819e9d6173560': ('docs/UPDATE-2.0.0.txt', 4787),
+    '27bf9e50797362489f1c29f04a58e900e08b314e902eb3af0fe183151d7abc84': ('docs/UPDATE-3.0.0.txt', 1017),
+}
 RUNTIMES = {'runtime', 'runtime-dml'}
 REQUIRED = {'.env', 'blackwhalervc.exe', 'runtime/python.exe'}
 OLD = REQUIRED | {'runtime/python39.dll', 'runtime-dml/python39.dll', 'runtime-dml/python.exe'}
@@ -157,7 +166,7 @@ def _config(key):
 
 
 class _Manifest:
-    def __init__(self, source, old):
+    def __init__(self, source, old, *, dual=True):
         raw = source.read_bytes()
         self.hash = hashlib.sha256(raw).hexdigest()
         self.files = {}
@@ -187,8 +196,9 @@ class _Manifest:
             unit = top if top in RUNTIMES else key
             self.units[unit] = top if top in RUNTIMES else rel
             self.sizes[unit] = self.sizes.get(unit, 0) + 1
-        if not (OLD if old else NEW).issubset(self.files):
-            raise ValueError('Manifest is missing required 3.1.3 or 4.0 files')
+        required = (OLD if dual else REQUIRED | {'runtime/python39.dll'}) if old else NEW
+        if not required.issubset(self.files) or (old and not dual and 'runtime-dml' in self.units):
+            raise ValueError('Manifest does not match the required runtime layout')
         self.directory_count = 0
         folders = {key.rpartition('/')[0] for key in self.files}
         while folders:
@@ -379,7 +389,7 @@ class Migration:
     """The payload is the only authority for names. No paths come from the journal."""
 
     def __init__(self, root, previous_manifest, manifest, *, allow_removed=False,
-                 uninstall_sha256=None, registered_313=False):
+                 uninstall_sha256=None, registered_source=False, legacy=None):
         root = Path(root)
         if (not root.is_absolute() or root.parent == root or root.resolve(strict=not allow_removed) != root
                 or not _guard(root.parent, Path(root.anchor)) or not root.parent.is_dir()
@@ -403,11 +413,13 @@ class Migration:
         for name in ('rvc-build.json', 'BlackwhaleRVC-Dev.exe', '.git'):
             if _info(root / name):
                 raise ValueError('A development checkout is not an upgrade target')
-        self.old = _Manifest(Path(previous_manifest), True)
+        self.dual = legacy is None or legacy['dual']
+        self.legacy_ui = LEGACY_UI if legacy is None else legacy['uninstaller']
+        self.old = _Manifest(Path(previous_manifest), True, dual=self.dual)
         self.new = _Manifest(Path(manifest), False)
         self.identity = {'root': str(root), 'old': self.old.hash, 'new': self.new.hash}
         self.settings = self.old.settings | self.new.settings
-        self.registered_313 = registered_313
+        self.registered_source = registered_source
         self.uninstall_sha256 = uninstall_sha256
         if uninstall_sha256 is not None:
             if not re.fullmatch('[0-9a-fA-F]{64}', uninstall_sha256):
@@ -415,9 +427,33 @@ class Migration:
             self.uninstall_sha256 = uninstall_sha256.lower()
             self.new.include_uninstaller((None, self.uninstall_sha256))
         self.legacy_uninstall = False
+        self.legacy_docs = set()
+
+    def _include_doc(self, digest):
+        if not isinstance(digest, str) or digest not in LEGACY_DOCS:
+            raise ValueError('Unknown legacy document')
+        path, size = LEGACY_DOCS[digest]
+        key = _key(path)
+        if key in self.old.files and self.old.files[key] != (size, digest):
+            raise ValueError('Conflicting legacy document')
+        self.old.files[key] = (size, digest)
+        self.old.units[key] = path
+        self.legacy_docs.add(digest)
+
+    def _find_docs(self):
+        for digest, (path, size) in LEGACY_DOCS.items():
+            if _key(path) in self.old.files:
+                continue
+            candidate = self.root / path
+            info = _guard(candidate, self.base)
+            if (info and stat.S_ISREG(info.st_mode) and info.st_size == size
+                    and _hash(candidate) == digest):
+                self._include_doc(digest)
 
     def _include_legacy_ui(self):
-        self.old.include_uninstaller(LEGACY_UI)
+        if self.legacy_ui is None:
+            raise ValueError('Unexpected uninstaller in legacy installation')
+        self.old.include_uninstaller(tuple(self.legacy_ui))
         self.legacy_uninstall = True
 
     def _snapshot(self):
@@ -440,11 +476,14 @@ class Migration:
 
     def _preflight(self):
         self.caches.clear()
+        self._find_docs()
+        if not self.dual and _guard(self.root / 'runtime-dml', self.base):
+            raise ValueError('Unexpected DirectML runtime for this version')
         if self.uninstall_sha256 is not None:
             if _guard(self.root / UNINSTALLER, self.base):
                 self._include_legacy_ui()
             elif _guard(self.root / 'uninstall-engine.txt', self.base):
-                raise ValueError('Registered 3.1.3 uninstaller is missing')
+                raise ValueError('Registered legacy uninstaller is missing')
         # Never overwrite leftovers from an incomplete recovery, including
         # paths not claimed by the two inventories.
         if _guard(self.previous, self.base):
@@ -503,13 +542,19 @@ class Migration:
         self.attempt = state['attempt']
         self.fixture_hash = state['preserved_sha256']
         self.cache_hash = state.get('bytecode_sha256')
+        docs = state.get('legacy_docs', [])
+        if not isinstance(docs, list) or len(docs) > len(LEGACY_DOCS):
+            raise ValueError('Invalid legacy document inventory')
+        for digest in docs:
+            self._include_doc(digest)
         if state.get('legacy_uninstall'):
             self._include_legacy_ui()
 
     def _record(self, phase):
         return dict(self.identity, phase=phase, attempt=self.attempt,
                     preserved_sha256=self.fixture_hash, bytecode_sha256=self.cache_hash,
-                    uninstall_sha256=self.uninstall_sha256, legacy_uninstall=self.legacy_uninstall)
+                    legacy_docs=sorted(self.legacy_docs), uninstall_sha256=self.uninstall_sha256,
+                    legacy_uninstall=self.legacy_uninstall)
 
     def _save(self, phase):
         _write(self.state, self._record(phase))
@@ -549,6 +594,28 @@ class Migration:
             raise ValueError(f'Settings changed during transfer: {source}')
         _move(temp, target, self.base)
 
+    def _prune_legacy_licenses(self):
+        # Pre-4.0 shipped license copies in dist-info folders outside Python.
+        # Only try empty ancestors of the exact files moved by this transaction.
+        # On rollback _move recreates parents before restoring those files.
+        directories = set()
+        for key, rel in self.old.units.items():
+            if key.startswith('licenses/directml-runtime/'):
+                for folder in Path(rel).parents:
+                    if folder.as_posix().lower() == 'licenses':
+                        break
+                    directories.add(folder)
+        for folder in sorted(directories, key=lambda p: len(p.parts), reverse=True):
+            path = self.root / folder
+            info = _guard(path, self.base)
+            if not info or not stat.S_ISDIR(info.st_mode):
+                continue
+            try:
+                path.rmdir()
+            except OSError as error:
+                if error.errno not in (errno.ENOTEMPTY, errno.EEXIST):
+                    raise
+
     def _prepare(self, preserved):
         self.attempt = os.urandom(12).hex()
         self.fixture_hash = '0' * 64
@@ -569,6 +636,7 @@ class Migration:
             for unit in sorted(self.old.units, key=lambda key: order.get(key, 2)):
                 rel = self.old.units[unit]
                 _move(self.root / rel, self.previous / rel, self.base)
+            self._prune_legacy_licenses()
             self._save('prepared')
         except (Exception, KeyboardInterrupt):
             self._rollback()
@@ -737,7 +805,7 @@ class Migration:
                 _reviewable(candidate, unit in RUNTIMES)
             else:
                 self.new.check(unit, candidate, partial=True,
-                               recovering_copy=self.registered_313)
+                               recovering_copy=self.registered_source)
             if _guard(failed / rel, self.base):
                 raise FileExistsError(f'Cannot quarantine: {candidate}')
             quarantine.append((candidate, failed / rel))
@@ -782,7 +850,7 @@ class Migration:
 
     def _verify_clean(self, report):
         # A completed 4.0 journal is already compatible with the launcher.
-        # If 3.1.3 itself was removed after an abandoned update, retain the
+        # If the legacy app was removed after an abandoned update, retain the
         # entire former journal under a unique sibling name. Never declare
         # its transaction committed or remove any of its files.
         with _lock(self.folder):
@@ -816,7 +884,9 @@ class Migration:
         _move(self.folder, archive, self.base)
         return dict(report, phase=phase, archived=str(archive), cleanup_complete=True)
 
-    def run(self, action):
+    def run(self, action, *, repair_removal=False):
+        if repair_removal and (action != 'resume' or not self.uninstall_sha256):
+            raise ValueError('Removal repair requires a registered resume and a pinned uninstaller')
         if action not in ACTIONS:
             raise ValueError('Unknown action')
         create = not _guard(self.folder, self.base)
@@ -847,12 +917,12 @@ class Migration:
             if action == 'prepare':
                 if state['phase'] not in ('rolled_back', 'initializing'):
                     # Invoked only after the single-instance Inno engine has
-                    # confirmed the original 3.1.3 registration and scope.
-                    if not self.registered_313 or state['phase'] not in (
+                    # confirmed the original legacy registration and scope.
+                    if not self.registered_source or state['phase'] not in (
                             'preparing', 'prepared', 'rolling_back'):
                         raise ValueError('Unresolved upgrade. Complete or roll it back first.')
                     self._rollback()
-                    report['restored_313'] = True
+                    report['restored_source'] = True
                 if not create:
                     preserved, space = self._preflight()
                     self._archive_attempt()
@@ -863,7 +933,13 @@ class Migration:
                 if state['phase'] not in ('prepared', 'committed'):
                     raise ValueError('No prepared upgrade')
                 if action == 'resume' and state.get('cleanup_complete') is True:
-                    raise ValueError('Upgrade already complete')
+                    if not repair_removal or state['phase'] != 'committed':
+                        raise ValueError('Upgrade already complete')
+                    # A power cut after cleanup and before ssDone can leave the
+                    # native removal command in place. Re-authenticate this
+                    # package, never repeat cleanup or overwrite user edits.
+                    self._verify(allow_setting_edits=True)
+                    return dict(report, phase='committed', already_clean=True)
                 if state['phase'] != 'committed':
                     self._verify()
                     self._save('committed')
@@ -890,6 +966,57 @@ class Migration:
         return report
 
 
+def _legacy_rows(previous, entry):
+    """Apply the release delta only to the authenticated full 3.1.3 inventory."""
+    rows = {}
+    for row in json.loads(previous):
+        name = row['path'].replace('\\', '/')
+        key = name.lower()
+        if not entry['dual'] and key.startswith('runtime-dml/'):
+            continue
+        rows[key] = dict(path=name, size=row['size'], sha256=row['sha256'].lower())
+    for key in entry['remove']:
+        del rows[key]
+    for row in entry['set']:
+        rows[row['path'].lower()] = row
+    payload = json.dumps([rows[key] for key in sorted(rows)], sort_keys=True,
+                         ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    if hashlib.sha256(payload).hexdigest() != entry['digest']:
+        raise ValueError('Legacy release inventory mismatch')
+    return payload
+
+
+def _select_legacy(args):
+    """Resolve only embedded releases. A journal can select a known hash, never a path."""
+    previous = args.previous_manifest
+    catalog = json.loads(previous.with_name('legacy-releases.json').read_bytes())
+    raw = previous.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != catalog['3.1.3']['original']:
+        raise ValueError('Unrecognized baseline manifest')
+    version = args.source_version
+    if version == 'journal':
+        if args.action not in ('resume', 'verify-clean'):
+            raise ValueError('Expected a registered source version')
+        state = args.root.with_name(args.root.name + '.upgrade-4.0') / 'state.json'
+        info = _guard(state, Path(args.root.anchor))
+        if not info or info.st_size > 16384 or not stat.S_ISREG(info.st_mode):
+            raise ValueError('Invalid previous upgrade state')
+        old = json.loads(state.read_bytes())['old']
+        version, = [v for v, rec in catalog.items()
+                    if old == rec['original' if v == '3.1.3' else 'digest']]
+    entry = catalog[version]
+    # Maintain journal compatibility with existing 3.1.3 upgrades.
+    data = raw if version == '3.1.3' else _legacy_rows(raw, entry)
+    selected = previous.with_name('selected.json')
+    if _info(selected):
+        if selected.read_bytes() != data:
+            raise ValueError('Source inventory changed during upgrade')
+    else:
+        with selected.open('xb') as stream:
+            stream.write(data)
+    return selected, entry
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=ACTIONS)
@@ -897,16 +1024,20 @@ def main():
     parser.add_argument('--previous-manifest', type=Path, required=True)
     parser.add_argument('--manifest', type=Path, required=True)
     parser.add_argument('--uninstall-sha256', help='Pinned digest of the separately built 4.0 uninstaller')
-    parser.add_argument('--registered-313', action='store_true',
-                        help='Installer confirmed the 3.1.3 folder and registration')
+    parser.add_argument('--repair-removal', action='store_true',
+                        help='Verify an already cleaned installation before repairing removal metadata')
+    parser.add_argument('--source-version', help='Registered legacy version, or journal for 4.0 recovery')
+    parser.add_argument('--registered-source', action='store_true',
+                        help='Installer confirmed the source folder and registration')
     args = parser.parse_args()
-    if args.registered_313 and args.action != 'prepare':
-        parser.error('--registered-313 is valid only for prepare')
+    if args.registered_source and args.action != 'prepare':
+        parser.error('--registered-source is valid only for prepare')
     try:
-        job = Migration(args.root, args.previous_manifest, args.manifest,
+        source, entry = (_select_legacy(args) if args.source_version else (args.previous_manifest, None))
+        job = Migration(args.root, source, args.manifest, legacy=entry,
                         allow_removed=args.action == 'verify-clean',
-                        uninstall_sha256=args.uninstall_sha256, registered_313=args.registered_313)
-        result = job.run(args.action)
+                        uninstall_sha256=args.uninstall_sha256, registered_source=args.registered_source)
+        result = job.run(args.action, repair_removal=args.repair_removal)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(json.dumps({'error': str(error)}), file=sys.stderr)
         return 1

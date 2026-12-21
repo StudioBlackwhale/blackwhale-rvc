@@ -1,4 +1,5 @@
 import copy
+import os
 import py_compile
 import json
 from pathlib import Path
@@ -67,31 +68,31 @@ class SetupRepairTests(unittest.TestCase):
 
     def test_elevated_worker_rejects_other_devices_before_any_mutation(self):
         items=[dict(e,new_name='Name',new_description='Name') for e in endpoints()]
-        with self.assertRaises(ValueError):elevation.rename_transaction(self.api,items)
+        with self.assertRaises(ValueError):elevation.ElevatedNames(self.api,self.root)._validate(items)
         self.assertFalse(self.api.calls)
 
     def test_elevated_worker_rolls_back_partial_failure(self):
         before=self.api.enumerate_endpoints()
         self.api.fail_once='capture'
-        with self.assertRaises(RuntimeError):
-            elevation.rename_transaction(self.api,[dict(e,new_description=e['new_name']) for e in self.history])
+        with self.assertRaises(OSError):
+            cable.apply_aliases(self.api,self.state,self.root/'failed.json',inventory)
         self.assertEqual(before,self.api.enumerate_endpoints())
 
     def test_elevated_worker_checks_names_after_approval(self):
         self.api.set_display_name('render','Changed');self.api.calls.clear()
         with self.assertRaises(ValueError):
-            elevation.rename_transaction(self.api,[dict(e,new_description=e['new_name']) for e in self.history])
+            elevation.ElevatedNames(self.api,self.root)._validate([dict(e,new_description=e['new_name']) for e in self.history])
         self.assertFalse(self.api.calls)
 
-    def test_uac_cancel_preserves_settings_and_no_device_writes(self):
+    def test_absent_approval_preserves_settings_and_no_device_writes(self):
         before=self.state.read_bytes()
         wrapper=elevation.ElevatedNames(self.api,self.root)
-        with patch.object(elevation,'run_elevated',side_effect=PermissionError('UAC cancelled')):
+        with patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(PermissionError):
                 cable.apply_aliases(wrapper,self.state,self.root/'new.json',inventory)
         self.assertEqual(before,self.state.read_bytes())
         self.assertFalse(self.api.calls)
-        self.assertEqual(list((self.root/'logs').iterdir()),[])
+        self.assertFalse((self.root/'logs').exists())
 
     def test_concurrent_name_edit_during_elevation_is_not_rolled_back_by_parent(self):
         class ConcurrentApi(elevation.ElevatedNames):

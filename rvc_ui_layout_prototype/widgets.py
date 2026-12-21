@@ -1,4 +1,4 @@
-﻿from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt
 import os
 from pathlib import Path
 from button_feedback import button_feedback_style

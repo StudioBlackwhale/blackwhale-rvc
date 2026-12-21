@@ -4,6 +4,7 @@ Account for the two graph files only, counting a hard-linked payload once. No
 model files, loose exports or unmarked generations belong to this inventory.
 """
 from collections import Counter, defaultdict
+from concurrent.futures import CancelledError
 from dataclasses import dataclass
 import hashlib
 import json
@@ -109,7 +110,13 @@ def _read_graph(marker, lock):
     return _Graph(folder, directory, marker, metadata, lock, tuple(payload), names == _ENCODER)
 
 
-def _inventory(root):
+def _check_cancel(cancel):
+    if cancel is not None and cancel():
+        raise CancelledError()
+
+
+def _inventory(root, cancel=None):
+    _check_cancel(cancel)
     try:
         root = Path(root).absolute()
         if ".." in root.parts:
@@ -119,6 +126,7 @@ def _inventory(root):
     except _INVALID:
         return
     for bucket in buckets:
+        _check_cancel(cancel)
         if not re.fullmatch("[0-9a-f]{64}", bucket.name):
             continue
         try:
@@ -137,6 +145,7 @@ def _inventory(root):
         # A failed publication may have left a duplicate retirement record
         # for a still-current generation. Never let it count as an older graph.
         for name in names:
+            _check_cancel(cancel)
             if re.fullmatch(r"[0-9a-f]{32}\.json", name) and name[:-5] != active:
                 try:
                     yield _read_graph(bucket / name, lock)
@@ -144,10 +153,10 @@ def _inventory(root):
                     continue
 
 
-def _groups(root):
+def _groups(root, cancel=None):
     """Group by the only shareable file. Require every link to be in the inventory."""
     groups = defaultdict(list)
-    for graph in _inventory(root):
+    for graph in _inventory(root, cancel):
         groups[graph.weights].append(graph)
     return {key: group for key, group in groups.items()
             if all(g.payload[1][1].st_nlink == len(group) for g in group)}
@@ -157,12 +166,24 @@ def _size(graphs):
     return sum({_id(info): info.st_size for graph in graphs for _, info, _ in graph.payload}.values())
 
 
-def cache_size(root: Path) -> int:
+def cache_size(root: Path, *, cancel=None) -> int:
     """Metadata-only size in bytes. Hash verification is reserved for eviction."""
-    return sum(_size(group) for group in _groups(root).values())
+    return sum(_size(group) for group in _groups(root, cancel).values())
 
 
-def _verified(group):
+def _digest(stream, cancel):
+    if cancel is None:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+    checksum = hashlib.sha256()
+    while True:
+        _check_cancel(cancel)
+        block = stream.read(1024 * 1024)
+        if not block:
+            return checksum.hexdigest()
+        checksum.update(block)
+
+
+def _verified(group, cancel=None):
     """A bad marker or damaged payload disqualifies every link to those weights."""
     digests = {}
     try:
@@ -177,7 +198,7 @@ def _verified(group):
                     with path.open("rb") as stream:
                         if not os.path.samestat(info, os.fstat(stream.fileno())):
                             return False
-                        digests[key] = hashlib.file_digest(stream, "sha256").hexdigest()
+                        digests[key] = _digest(stream, cancel)
                 if digests[key] != expected:
                     return False
     except _INVALID:
@@ -225,7 +246,7 @@ def _remove(graph, links):
     return freed
 
 
-def prune(root: Path, *, limit: int = DEFAULT_LIMIT, manual: bool = False, protect=()) -> int:
+def prune(root: Path, *, limit: int = DEFAULT_LIMIT, manual: bool = False, protect=(), cancel=None) -> int:
     """Retire old generations first, then least recently used graphs.
 
     A manual cleanup ignores the byte limit. Both modes keep protected sessions
@@ -234,7 +255,7 @@ def prune(root: Path, *, limit: int = DEFAULT_LIMIT, manual: bool = False, prote
     if type(limit) is not int or limit < 0:
         raise ValueError("Expected a nonnegative graph cache budget")
     target = 0 if manual else limit
-    groups = _groups(root)
+    groups = _groups(root, cancel)
     total = sum(_size(group) for group in groups.values())
     if total <= target:
         return 0
@@ -245,7 +266,7 @@ def prune(root: Path, *, limit: int = DEFAULT_LIMIT, manual: bool = False, prote
     def valid(graph):
         key = graph.weights
         if key not in checked:
-            checked[key] = _verified(groups[key])
+            checked[key] = _verified(groups[key], cancel)
         return checked[key]
 
     graphs = [g for group in groups.values() for g in group]
@@ -256,6 +277,7 @@ def prune(root: Path, *, limit: int = DEFAULT_LIMIT, manual: bool = False, prote
     links = Counter(_id(info) for g in graphs for _, info, _ in g.payload)
     freed = 0
     for graph in graphs:
+        _check_cancel(cancel)
         if total - freed <= target:
             break
         if graph.folder in keep:
@@ -266,5 +288,7 @@ def prune(root: Path, *, limit: int = DEFAULT_LIMIT, manual: bool = False, prote
             if graph is latest:
                 continue
         if valid(graph):
+            # Once removal begins, finish the generation before honoring a stop.
+            _check_cancel(cancel)
             freed += _remove(graph, links)
     return freed

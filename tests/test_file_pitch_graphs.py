@@ -29,7 +29,7 @@ class FilePitchGraphs(unittest.TestCase):
     def test_file_and_realtime_pitch_use_identical_operations(self):
         with patch.object(rmvpe, "MelSpectrogram", return_value=torch.nn.Identity()), \
                 patch.object(rmvpe, "E2E", return_value=torch.nn.Identity()), \
-                patch.object(torch, "load", return_value={}):
+                patch.object(rmvpe, "torch_load", return_value={}):
             file_pitch = rmvpe.RMVPE("fixture", False, device="cpu", use_cuda_graph=False)
             realtime_pitch = rmvpe.RMVPE("fixture", False, device="cpu")
 

@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import threading
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,8 @@ ENV_WINML_PROBE = "BLACKWHALE_WINML_PROBE"
 _winml_choice_lock = threading.Lock()
 
 PREFERENCE_FILE = "compute.json"
+# Windows can reject simultaneous replacements and replacement during a read.
+_preference_lock = threading.Lock()
 # Sanitize inherited settings from previous launchers without loading a second runtime.
 _LEGACY_ENV = ("BLACKWHALE_RUNTIME", "BLACKWHALE_RUNTIME_HOP", "BLACKWHALE_DML_ORT_DEVICE")
 
@@ -141,7 +144,9 @@ def preference(value):
 
 def _read_preference(data_dir):
     try:
-        data = json.loads((Path(data_dir) / PREFERENCE_FILE).read_text(encoding="utf-8-sig"))
+        with _preference_lock:
+            text = (Path(data_dir) / PREFERENCE_FILE).read_text(encoding="utf-8-sig")
+        data = json.loads(text)
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
@@ -165,9 +170,21 @@ def save_preference(data_dir, value):
     path = Path(data_dir) / PREFERENCE_FILE
     document = {"version": 1, "mode": value.mode, "gpu": value.gpu,
                 "force_fp32": bool(value.force_fp32), "dpdfnet_cuda": bool(value.dpdfnet_cuda)}
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(str(temporary), str(path))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Finish and close a private file before publishing it on Windows.
+    temporary = tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False)
+    try:
+        with temporary:
+            json.dump(document, temporary, ensure_ascii=False, indent=2)
+        with _preference_lock:
+            os.replace(temporary.name, path)
+    except BaseException:
+        try:
+            Path(temporary.name).unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove temporary device preference", exc_info=True)
+        raise
 
 
 # ---------------------------------------------------------------------------------------------
@@ -190,9 +207,16 @@ def _indirect_display_only(luid):
 
     try:
         gdi = ct.windll.gdi32
-        open_adapter = gdi.D3DKMTOpenAdapterFromLuid
-        query = gdi.D3DKMTQueryAdapterInfo
-        close = gdi.D3DKMTCloseAdapter
+        # Like CreateDXGIFactory1 below, keep function signatures local.
+        # Sharing ctypes' cached function would race with another enumeration
+        # whose structure classes have a different identity.
+        open_adapter = gdi["D3DKMTOpenAdapterFromLuid"]
+        query = gdi["D3DKMTQueryAdapterInfo"]
+        close = gdi["D3DKMTCloseAdapter"]
+        open_adapter.argtypes = [ct.POINTER(OpenAdapter)]
+        query.argtypes = [ct.POINTER(AdapterQuery)]
+        close.argtypes = [ct.POINTER(ct.c_uint32)]
+        open_adapter.restype = query.restype = close.restype = ct.c_int32  # NTSTATUS
         request = OpenAdapter(luid & 0xFFFFFFFF, luid >> 32)
         if open_adapter(ct.byref(request)) != 0:
             return False
@@ -424,7 +448,7 @@ def _confirm_auto_winml(adapters, preferred):
         os.environ[ENV_WINML_DEVICE] = str(index)
         os.environ.pop(ENV_WINML_PROBE, None)
         return index
-    raise ComputeUnavailableError("No usable ONNX GPU. " + " | ".join(errors))
+    fail_compute("No usable ONNX GPU. " + " | ".join(errors))
 
 
 def winml_device_id():

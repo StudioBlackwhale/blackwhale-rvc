@@ -61,9 +61,9 @@ english.ExistingInstall=Setup cannot safely use this folder. Check the installed
 korean.ExistingInstall=기존 설치를 덮어쓸 수 없습니다. 기존 파일은 보존하고 설치 버전과 폴더를 확인하세요.
 japanese.ExistingInstall=既存のインストールは上書きできません。バージョンとフォルダーを確認してください。
 #ifdef AutoUpgrade
-english.UpgradeLabel=Update 3.1.3 to 4.0
-korean.UpgradeLabel=3.1.3에서 4.0으로 업데이트
-japanese.UpgradeLabel=3.1.3 から 4.0 に更新
+english.UpgradeLabel=Update to 4.0
+korean.UpgradeLabel=4.0으로 업데이트
+japanese.UpgradeLabel=4.0 に更新
 english.InstalledVersion=Version 4.0 is already registered. Setup will not overwrite it.
 korean.InstalledVersion=4.0이 이미 설치되어 있어 덮어쓰지 않습니다.
 japanese.InstalledVersion=4.0 は既にインストールされているため上書きしません。
@@ -78,24 +78,78 @@ english.UninstallBlocked=Remove the Chatterbox add-on first. If an update was in
 korean.UninstallBlocked=Chatterbox 추가팩을 먼저 제거하세요. 업데이트가 중단됐다면 같은 설치 파일로 복구를 마친 뒤 본체를 제거하세요.
 japanese.UninstallBlocked=Chatterbox アドオンを先に削除してください。更新が中断された場合は同じインストーラーで復旧後に削除してください。
 english.VirtualAudio=Virtual audio
-english.CableTask=Set up VB-CABLE (install only if missing, use Blackwhale device display names)
-english.AliasTask=Change device display names
+english.CableTask=Set up VB-CABLE if missing. Keep existing device names.
 english.DesktopTask=Create a desktop shortcut
 english.OpenClient=Open Blackwhale RVCv2 Client
 korean.VirtualAudio=가상 오디오
-korean.CableTask=VB-CABLE 설정 (없을 때만 설치하고 장치 표시 이름을 Blackwhale로 변경)
-korean.AliasTask=장치 표시명 변경
+korean.CableTask=VB-CABLE이 없으면 설정합니다. 기존 장치 이름은 유지합니다.
 korean.DesktopTask=바탕 화면에 바로가기 만들기
 korean.OpenClient=Blackwhale RVCv2 Client 실행
 japanese.VirtualAudio=仮想オーディオ
-japanese.CableTask=VB-CABLE を設定（未インストールの場合のみインストールし、デバイスの表示名を Blackwhale に変更）
-japanese.AliasTask=デバイスの表示名を変更
+japanese.CableTask=VB-CABLE がない場合に設定します。現在のデバイス名は変更しません。
 japanese.DesktopTask=デスクトップにショートカットを作成
 japanese.OpenClient=Blackwhale RVCv2 Client を起動
 
+english.CableCheck=Check for VB-CABLE. Use official Blackwhale Setup to install a new driver.
+korean.CableCheck=VB-CABLE을 확인합니다. 새 드라이버가 필요하면 공식 Blackwhale 설치 프로그램을 사용하세요.
+japanese.CableCheck=VB-CABLE を確認します。新規導入には公式 Blackwhale セットアップを使用してください。
+english.CableUseSetup=VB-CABLE is missing. Install the driver from VB-Audio before using virtual audio.
+korean.CableUseSetup=VB-CABLE이 없습니다. 가상 오디오를 사용하려면 VB-Audio의 드라이버를 설치하세요.
+japanese.CableUseSetup=VB-CABLE がありません。仮想オーディオを使うには VB-Audio のドライバーをインストールしてください。
+english.CableInvalid=VB-CABLE verification failed. The driver was not installed.
+korean.CableInvalid=VB-CABLE 파일 검증에 실패해 드라이버를 설치하지 않았습니다.
+japanese.CableInvalid=VB-CABLE のファイルを検証できなかったため、ドライバーをインストールしませんでした。
+english.AudioPending=The client is installed. Audio detection will run again on the next launch.
+korean.AudioPending=클라이언트가 설치되었습니다. 다음 실행 시 오디오 장치를 다시 확인합니다.
+japanese.AudioPending=クライアントをインストールしました。次回起動時にオーディオデバイスを再確認します。
+english.AudioDetect=Audio device detection failed. No driver was installed or removed.
+korean.AudioDetect=장치를 확인하지 못했습니다. 드라이버를 설치하거나 제거하지 않았습니다.
+japanese.AudioDetect=デバイスを検出できませんでした。ドライバーの追加や削除は行っていません。
+english.AudioDefaults=Could not save the default audio devices. The driver was not installed.
+korean.AudioDefaults=기본 오디오 장치를 기록하지 못해 드라이버를 설치하지 않았습니다.
+japanese.AudioDefaults=既定のオーディオデバイスを保存できなかったため、ドライバーをインストールしませんでした。
+english.CableCancelled=VB-CABLE setup was cancelled or could not start.
+korean.CableCancelled=VB-CABLE 설치를 취소했거나 시작하지 못했습니다.
+japanese.CableCancelled=VB-CABLE のインストールがキャンセルされたか開始できませんでした。
+english.CableRestart=Restart Windows and launch the client to detect VB-CABLE again.
+korean.CableRestart=Windows를 재시작하고 프로그램을 실행해 VB-CABLE을 다시 감지하세요.
+japanese.CableRestart=Windows を再起動し、クライアントを開いて VB-CABLE を再検出してください。
+english.AudioRestore=Default audio device restoration is incomplete. The saved settings were retained.
+korean.AudioRestore=기본 오디오 장치 복원이 끝나지 않아 원래 설정을 보존했습니다.
+japanese.AudioRestore=既定のオーディオデバイスの復元が完了していないため、元の設定を保持しました。
+english.CableVerify=Restart Windows after installing a driver. For existing devices, check that VB-CABLE is enabled in Sound settings.
+korean.CableVerify=VB-CABLE 장치가 준비되지 않았습니다. 새 드라이버 설치 후에는 재부팅하고, 기존 장치는 Windows 소리 설정에서 활성화 여부를 확인하세요.
+japanese.CableVerify=ドライバーのインストール後は Windows を再起動してください。既存のデバイスはサウンド設定で VB-CABLE が有効か確認してください。
+english.RemoveTitle=Uninstall Blackwhale RVCv2
+korean.RemoveTitle=Blackwhale RVCv2 제거
+japanese.RemoveTitle=Blackwhale RVCv2 のアンインストール
+english.RemoveInfo=Uninstall the client. The VB-CABLE driver, your models and recordings will be kept.
+korean.RemoveInfo=프로그램을 제거합니다. VB-CABLE 드라이버와 사용자 모델·녹음 파일은 유지합니다.
+japanese.RemoveInfo=クライアントを削除します。VB-CABLE ドライバー、ユーザーのモデルと録音は保持します。
+english.RemoveExtra=Also delete settings, presets, logs, caches and recovery history
+korean.RemoveExtra=설정·프리셋·로그·캐시·복구 기록도 삭제
+japanese.RemoveExtra=設定、プリセット、ログ、キャッシュ、復旧履歴も削除する
+english.KeepProfiles=All-users installations keep individual user profiles.
+korean.KeepProfiles=전체 사용자 설치에서는 각 사용자 프로필을 보존합니다.
+japanese.KeepProfiles=すべてのユーザー向けのインストールでは、各ユーザープロファイルを保持します。
+english.RemoveProceed=Continue
+korean.RemoveProceed=계속
+japanese.RemoveProceed=続行
+english.RemoveCancel=Cancel
+korean.RemoveCancel=취소
+japanese.RemoveCancel=キャンセル
+english.CleanStartFailed=Could not start settings cleanup. Uninstallation stopped.
+korean.CleanStartFailed=설정 정리를 시작하지 못했습니다. 제거를 중단합니다.
+japanese.CleanStartFailed=設定の削除を開始できなかったため、アンインストールを中止しました。
+english.CleanFailed=Could not clean up settings. Close RVC and check file permissions. Clear the option to uninstall only the program.
+korean.CleanFailed=설정 정리를 완료하지 못했습니다. 실행 중인 RVC와 파일 접근 권한을 확인하세요. 정리 항목을 해제하면 프로그램만 제거할 수 있습니다.
+japanese.CleanFailed=設定を削除できませんでした。RVC を終了し、ファイルのアクセス権を確認してください。チェックを外すとアプリのみ削除できます。
+english.RemovalRegistration=Removal registration could not be verified. Keep the setup log and any recovery files.
+korean.RemovalRegistration=제거 프로그램 등록을 확인하지 못했습니다. 설치 로그와 복구 파일을 보존하세요.
+japanese.RemovalRegistration=アンインストール情報を確認できませんでした。セットアップログと復旧ファイルを保持してください。
+
 [Tasks]
-Name: "vbcable"; Description: "{cm:CableTask}"; GroupDescription: "{cm:VirtualAudio}"
-Name: "cablealias"; Description: "{cm:AliasTask}"; GroupDescription: "{cm:VirtualAudio}"
+Name: "vbcable"; Description: "{code:CableTaskText}"; GroupDescription: "{cm:VirtualAudio}"
 Name: "desktopicon"; Description: "{cm:DesktopTask}"; Flags: unchecked
 
 [Files]
@@ -105,7 +159,9 @@ Name: "desktopicon"; Description: "{cm:DesktopTask}"; Flags: unchecked
 #ifdef UninstallUI
 Source: "{#UninstallUI}"; DestDir: "{app}"; DestName: "Uninstall.exe"; Flags: ignoreversion
 #endif
-Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "__pycache__\*,*.pyc,\.env,\configs"
+; Keep the driver together at the front of the solid archive, once only.
+Source: "{#Payload}\vendor\VB-CABLE\*"; DestDir: "{app}\vendor\VB-CABLE"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
+Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "__pycache__\*,*.pyc,\.env,\configs,\vendor\VB-CABLE"
 Source: "{#Payload}\configs\*"; DestDir: "{app}\configs"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.json,__pycache__\*,*.pyc"
 Source: "{#Payload}\.env"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "{#Payload}\configs\*.json"; DestDir: "{app}\configs"; Flags: onlyifdoesntexist uninsneveruninstall recursesubdirs createallsubdirs
@@ -136,9 +192,10 @@ var
   DefaultsPath: String;
   CleanUserData: Boolean;
   CancelEvent: LongWord;
-  ProgressWindow: LongWord;
+  ProgressWindow, ProgressPid: LongWord;
+  RemovalFailed: Boolean;
 #ifdef UpgradeInputs
-  MigrationRoot: String;
+  MigrationRoot, MigrationVersion: String;
   MigrationActive, MigrationVerified, MigrationFailed, NativeInstallFinished: Boolean;
 #ifdef AutoUpgrade
   CleanupPending, ShowUpgrade: Boolean;
@@ -161,12 +218,54 @@ function GetWindowLong(Window: LongWord; Index: Integer): Longint;
 function SetWindowLong(Window: LongWord; Index: Integer; Value: Longint): Longint;
   external 'SetWindowLongW@user32.dll stdcall';
 
+function GetWindowThreadProcessId(Window: LongWord; var Pid: LongWord): LongWord;
+  external 'GetWindowThreadProcessId@user32.dll stdcall';
+
+function ParseUInt32(const Value: String): LongWord;
+var I: Integer; N: Int64;
+begin
+  Result := 0;
+  if (Length(Value) = 0) or (Length(Value) > 10) then Exit;
+  N := 0;
+  for I := 1 to Length(Value) do begin
+    if Pos(Value[I], '0123456789') = 0 then Exit;
+    N := N * 10 + Ord(Value[I]) - Ord('0');
+  end;
+  if N <= 4294967295 then Result := N;
+end;
+
+function OwnsProgressWindow: Boolean;
+var Owner: LongWord;
+begin
+  Owner := 0;
+  Result := (ProgressWindow <> 0) and (ProgressPid <> 0) and
+    (GetWindowThreadProcessId(ProgressWindow, Owner) <> 0) and (Owner = ProgressPid);
+end;
+
+procedure StopProgress;
+begin
+  Log('Setup progress window is unavailable. Continuing with the cancellation event.');
+  ProgressWindow := 0;
+end;
+
+procedure NotifyFinalizing;
+begin
+  if ProgressWindow = 0 then Exit;
+  if not OwnsProgressWindow then StopProgress
+  else if not PostMessage(ProgressWindow, $802A, 0, 0) then StopProgress;
+end;
+
+function CableTaskText(Param: String): String;
+begin
+  if IsAdminInstallMode and IsAdmin then Result := CustomMessage('CableTask')
+  else Result := CustomMessage('CableCheck');
+end;
+
 function ManagedSetup: Boolean;
 begin
   Result := ExpandConstant('{param:MANAGED|0}') = '1';
 end;
 
-#ifdef AutoUpgrade
 function PathAttributes(Name: String): LongWord;
   external 'GetFileAttributesW@kernel32.dll stdcall';
 
@@ -208,9 +307,106 @@ begin
   Result := SafeRegisteredFolder(Folder);
 end;
 
+#ifdef UninstallUI
+function ReplaceMarker(Temporary, Target: String; Flags: LongWord): Boolean;
+  external 'MoveFileExW@kernel32.dll stdcall';
+
+function PlainRemovalFile(const Name: String): Boolean;
+begin
+  Result := FileExists(Name) and ((PathAttributes(Name) and $410) = 0);
+end;
+
+function NativeEngineName(const Name: String): Boolean;
+var I: Integer;
+begin
+  Result := False;
+  if (Length(Name) < 10) or (Length(Name) > 32) or
+     (CompareText(Copy(Name, 1, 5), 'unins') <> 0) or
+     (CompareText(Copy(Name, Length(Name) - 3, 4), '.exe') <> 0) then Exit;
+  for I := 6 to Length(Name) - 4 do
+    if Pos(Name[I], '0123456789') = 0 then Exit;
+  Result := True;
+end;
+
+function WriteRemovalMarker(const Folder, Name: String): Boolean;
+var Marker, Temporary: String; Value: AnsiString;
+begin
+  Result := False;
+  Marker := AddBackslash(Folder) + 'uninstall-engine.txt';
+  if FileExists(Marker) then begin
+    if not PlainRemovalFile(Marker) then Exit;
+    if LoadStringFromFile(Marker, Value) and (String(Value) = Name) then begin
+      Result := True;
+      Exit;
+    end;
+  end;
+  // Same-volume replacement, so an interrupted write cannot truncate a
+  // previously valid marker or overwrite another file through a hard link.
+  Temporary := GenerateUniqueName(Folder, '.tmp');
+  try
+    if not SaveStringToFile(Temporary, AnsiString(Name), False) then Exit;
+    if not ReplaceMarker(Temporary, Marker, $9) then Exit;
+    Temporary := '';
+    Result := PlainRemovalFile(Marker) and LoadStringFromFile(Marker, Value) and
+      (String(Value) = Name);
+  finally
+    if Temporary <> '' then DeleteFile(Temporary);
+  end;
+end;
+
+function PublishRemoval(const Folder, ExpectedEngine: String): Boolean;
+var Key, Quiet, Current, Wrapper, Engine, Name, Actual: String;
+begin
+  Result := False;
+  try
+    if not RegisteredUpgrade(Folder, '4.0') then Exit;
+    Key := ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1');
+    Wrapper := AddBackslash(Folder) + 'Uninstall.exe';
+    if not PlainRemovalFile(Wrapper) then Exit;
+    if CompareText(GetSHA256OfFile(Wrapper), '{#GetSHA256OfFile(UninstallUI)}') <> 0 then Exit;
+    if not RegQueryStringValue(HKA, Key, 'UninstallString', Current) or
+       not RegQueryStringValue(HKA, Key, 'QuietUninstallString', Quiet) then Exit;
+    // Inno writes "<engine>" /SILENT. Never execute a registry string.
+    if Length(Quiet) < 11 then Exit;
+    Engine := Copy(Quiet, 2, Length(Quiet) - 10);
+    Name := ExtractFileName(Engine);
+    if not NativeEngineName(Name) or (CompareText(Engine, AddBackslash(Folder) + Name) <> 0) then Exit;
+    if (CompareText(Quiet, '"' + Engine + '" /SILENT') <> 0) or
+       ((ExpectedEngine <> '') and (CompareText(Engine, ExpectedEngine) <> 0)) then Exit;
+    if (CompareText(Current, '"' + Wrapper + '"') <> 0) and
+       (CompareText(Current, '"' + Engine + '"') <> 0) then Exit;
+    if not PlainRemovalFile(Engine) or not PlainRemovalFile(ChangeFileExt(Engine, '.dat')) then Exit;
+    if not WriteRemovalMarker(Folder, Name) then Exit;
+    if not RegisteredUpgrade(Folder, '4.0') then Exit;
+    if not RegQueryStringValue(HKA, Key, 'QuietUninstallString', Actual) or (Actual <> Quiet) then Exit;
+    if not RegQueryStringValue(HKA, Key, 'UninstallString', Actual) or (Actual <> Current) then Exit;
+    if CompareText(Current, '"' + Wrapper + '"') <> 0 then
+      if not RegWriteStringValue(HKA, Key, 'UninstallString', '"' + Wrapper + '"') then Exit;
+    Result := RegQueryStringValue(HKA, Key, 'UninstallString', Actual) and
+      (CompareText(Actual, '"' + Wrapper + '"') = 0);
+  except
+    Log('Could not verify removal registration. ' + GetExceptionMessage);
+  end;
+end;
+#endif
+
+#ifdef AutoUpgrade
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := ShowUpgrade and ((PageID = wpSelectDir) or (PageID = wpSelectTasks));
+end;
+#endif
+
+#ifdef AutoUpgrade
+function RegisteredSource(const Folder: String): String;
+var Key, V: String;
+begin
+  Result := '';
+  Key := ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1');
+  if not RegQueryStringValue(HKA, Key, 'DisplayVersion', V) then Exit;
+  if not ((V = '1.1.0') or (V = '1.1.1') or (V = '1.1.2') or (V = '2.0.0') or
+          (V = '3.0.0') or (V = '3.0.1') or (V = '3.1.1') or (V = '3.1.2') or (V = '3.1.3')) then Exit;
+  if RegisteredUpgrade(Folder, V) then Result := V;
 end;
 #endif
 
@@ -219,7 +415,7 @@ var EventName: String;
 begin
   WizardForm.Caption := 'Blackwhale RVCv2 Client v.4.0';
 #ifdef AutoUpgrade
-  ShowUpgrade := RegisteredUpgrade(RemoveBackslashUnlessRoot(WizardForm.DirEdit.Text), '3.1.3');
+  ShowUpgrade := RegisteredSource(RemoveBackslashUnlessRoot(WizardForm.DirEdit.Text)) <> '';
   if ShowUpgrade then begin
     WizardForm.Caption := 'Blackwhale RVCv2 Client - ' + CustomMessage('UpgradeLabel');
     WizardForm.DirEdit.ReadOnly := True;
@@ -235,7 +431,9 @@ begin
     if Pos('Global\BlackwhaleSetupCancel-', EventName) = 1 then
       CancelEvent := OpenEvent($00100000, False, EventName);
     Log('Managed cancellation event handle: ' + IntToStr(CancelEvent));
-    ProgressWindow := StrToIntDef(ExpandConstant('{param:PROGRESSHWND|0}'), 0);
+    ProgressWindow := ParseUInt32(ExpandConstant('{param:PROGRESSHWND|0}'));
+    ProgressPid := ParseUInt32(ExpandConstant('{param:PROGRESSPID|0}'));
+    if not OwnsProgressWindow then StopProgress;
   end;
 end;
 
@@ -264,7 +462,10 @@ end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
 begin
-  if ProgressWindow <> 0 then PostMessage(ProgressWindow, $8029, CurProgress, MaxProgress);
+  if ProgressWindow <> 0 then begin
+    if not OwnsProgressWindow then StopProgress
+    else if not PostMessage(ProgressWindow, $8029, CurProgress, MaxProgress) then StopProgress;
+  end;
   if (CancelEvent <> 0) and (WaitForSingleObject(CancelEvent, 0) = 0) then
   begin
     Log('Managed cancellation requested. Rolling back.');
@@ -359,6 +560,7 @@ begin
   Folder := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
 #ifdef UpgradeInputs
   MigrationRoot := '';
+  MigrationVersion := 'journal';
 #ifdef AutoUpgrade
   ReinstallRoot := '';
   // The wrapper can require a specific action. Recheck the registration in
@@ -387,7 +589,8 @@ begin
     end;
     if ExpandConstant('{param:BWRESUME|0}') <> '0' then Exit;
     if ExpandConstant('{param:BWUPDATE|auto}') = '0' then Exit;
-    if not RegisteredUpgrade(Folder, '3.1.3') then Exit;
+    MigrationVersion := RegisteredSource(Folder);
+    if MigrationVersion = '' then Exit;
     if FileExists(Folder + '\audio-setup-pending') then begin
       Result := CustomMessage('PendingDriver');
       Exit;
@@ -395,7 +598,8 @@ begin
 #else
     // The opt-in smoke engine stays restricted to its disposable account.
     if not IsSmokeRoot(Folder, '3.1.3') then Exit;
-    if WizardIsTaskSelected('vbcable') or WizardIsTaskSelected('cablealias') then Exit;
+    MigrationVersion := '3.1.3';
+    if WizardIsTaskSelected('vbcable') then Exit;
 #endif
     // A stopped move may already have relocated the old runtime and launcher.
     // The embedded helper checks the journal, both manifests and ALL old files.
@@ -404,11 +608,12 @@ begin
 #endif
       if not FileExists(Folder + '\BlackwhaleRVC.exe') or
          not FileExists(Folder + '\runtime\python39.dll') or
-         not FileExists(Folder + '\runtime-dml\python39.dll') then Exit;
+         (((MigrationVersion = '3.1.1') or (MigrationVersion = '3.1.2') or
+            (MigrationVersion = '3.1.3')) and not FileExists(Folder + '\runtime-dml\python39.dll')) then Exit;
     if FileExists(Folder + '\rvc-build.json') or
        FileExists(Folder + '\BlackwhaleRVC-Dev.exe') or DirExists(Folder + '\.git') then Exit;
     MigrationRoot := Folder;
-    Log('Registered 3.1.3 installation selected for a verified in-place upgrade.');
+    Log('Registered ' + MigrationVersion + ' installation selected for a verified in-place upgrade.');
     Result := '';
 #endif
     Exit;
@@ -448,12 +653,13 @@ var Args: String;
 begin
   Log('Migration phase ' + Action);
   Args := 'upgrade_migration.py ' + Action + ' --root "' +
-    Folder + '" --previous-manifest previous.json --manifest current.json';
+    Folder + '" --previous-manifest previous.json --manifest current.json --source-version ' + MigrationVersion;
 #ifdef UninstallUI
   Args := Args + ' --uninstall-sha256 {#GetSHA256OfFile(UninstallUI)}';
+  if Action = 'resume' then Args := Args + ' --repair-removal';
 #endif
 #ifdef AutoUpgrade
-  if Action = 'prepare' then Args := Args + ' --registered-313';
+  if Action = 'prepare' then Args := Args + ' --registered-source';
 #endif
   Result := MigrationExec(Args);
 end;
@@ -477,9 +683,16 @@ begin
      not FileExists(Folder + '.upgrade-4.0\state.json') then Exit;
   ExtractMigrationHost;
   if not RegisteredUpgrade(Folder, '4.0') then Exit;
-  if ProgressWindow <> 0 then PostMessage(ProgressWindow, $802A, 0, 0);
+  NotifyFinalizing;
   if (CancelEvent <> 0) and (WaitForSingleObject(CancelEvent, 0) = 0) then Exit;
-  if MigrateAt('resume', Folder) and RegisteredUpgrade(Folder, '4.0') then Log('BW-RESUME-OK');
+  if not MigrateAt('resume', Folder) or not RegisteredUpgrade(Folder, '4.0') then Exit;
+#ifdef UninstallUI
+  if not PublishRemoval(Folder, '') then begin
+    Log(CustomMessage('RemovalRegistration'));
+    Exit;
+  end;
+#endif
+  Log('BW-RESUME-OK');
 end;
 
 procedure CheckFreshInstall;
@@ -500,7 +713,7 @@ end;
 
 procedure PrepareMigration;
 begin
-  if not MigrationRegistration('3.1.3') or
+  if not MigrationRegistration(MigrationVersion) or
      (CompareText(MigrationRoot, RemoveBackslashUnlessRoot(ExpandConstant('{app}'))) <> 0) then Abort;
   ExtractMigrationHost;
   // prepare validates both manifests and all previous files before moving.
@@ -508,7 +721,7 @@ begin
   MigrationActive := True;
 #ifdef AutoUpgrade
   // The preflight can take time on large runtimes. Recheck just before copying.
-  if not MigrationRegistration('3.1.3') then Abort;
+  if not MigrationRegistration(MigrationVersion) then Abort;
 #endif
   if (CancelEvent <> 0) and (WaitForSingleObject(CancelEvent, 0) = 0) then Abort;
 end;
@@ -522,7 +735,7 @@ begin
   Log('Verifying 4.0 files before completing the upgrade');
   MigrationVerified := MigrationExec(
     'verify_installed.py "' + MigrationRoot + '" current.json installed.json "' +
-    MigrationRoot + '.upgrade-4.0\preserved.json" --previous-manifest previous.json --layout unified');
+    MigrationRoot + '.upgrade-4.0\preserved.json" --previous-manifest selected.json --layout unified');
   // The smoke harness keeps the audit in its private log. Normal upgrades
   // do not copy local file names or hashes from the report into setup logs.
 #ifndef AutoUpgrade
@@ -531,7 +744,7 @@ begin
   end;
 #endif
   // Last opportunity to cancel while Inno still owns the native rollback.
-  if ProgressWindow <> 0 then PostMessage(ProgressWindow, $802A, 0, 0);
+  NotifyFinalizing;
   if MigrationVerified and (CancelEvent <> 0) and
      (WaitForSingleObject(CancelEvent, 0) = 0) then begin
     Log('Managed cancellation requested. Rolling back.');
@@ -560,7 +773,7 @@ begin
   try
     if MigrationRegistration('4.0') then CleanupPending := not Migrate('cleanup');
   except
-    Log('Could not finish cleaning up 3.1.3. ' + GetExceptionMessage);
+    Log('Could not finish cleaning up the previous version. ' + GetExceptionMessage);
   end;
   if CleanupPending then begin
     Log(CustomMessage('CleanupPending'));
@@ -569,15 +782,19 @@ begin
 #endif
 end;
 
+#endif
+
 function GetCustomSetupExitCode: Integer;
 begin
   Result := 0;
+#ifdef UpgradeInputs
 #ifdef AutoUpgrade
   if CleanupPending then Result := 32;
 #endif
   if MigrationActive or MigrationFailed then Result := 31;
-end;
 #endif
+  if RemovalFailed then Result := 33;
+end;
 
 procedure DeinitializeSetup;
 begin
@@ -585,9 +802,9 @@ begin
   // Inno's delete/rollback stage must finish before we restore the old tree.
   if MigrationActive then begin
     // Once Inno has completed, its registry and uninstall metadata belong to
-    // 4.0. Never put 3.1.3 files under the new registration.
-    if NativeInstallFinished or not MigrationRegistration('3.1.3') then
-      Log('Registration no longer belongs to version 3.1.3. Retaining the transaction.')
+    // 4.0. Never put legacy files under the new registration.
+    if NativeInstallFinished or not MigrationRegistration(MigrationVersion) then
+      Log('The original registration changed. Retaining the transaction.')
     else if not Migrate('rollback') then
       Log('Restoration incomplete. Retain both trees for recovery.')
     else Log('BW-ROLLBACK-OK');
@@ -613,14 +830,14 @@ begin
   SaveStringToFile(ExpandConstant('{app}\audio-setup-pending'), 'pending', False);
   Log(MessageText);
   if not WizardSilent then
-    MsgBox(MessageText + #13#10 + 'The client is installed. Driver detection will be checked once on the next launch. See details below.' + #13#10 + 'Details: ' + ReportPath, mbInformation, MB_OK);
+    MsgBox(MessageText + #13#10 + CustomMessage('AudioPending') + #13#10 + ReportPath, mbInformation, MB_OK);
 end;
 
 procedure ConfigureAudio;
-var Code: Integer; Installer: String; ResultCode: Integer; Details: AnsiString;
+var Code: Integer; Installer: String; ResultCode: Integer;
 begin
   DeleteFile(ExpandConstant('{app}\audio-setup-pending'));
-  if not WizardIsTaskSelected('vbcable') and not WizardIsTaskSelected('cablealias') then begin
+  if not WizardIsTaskSelected('vbcable') then begin
     // An explicit opt-out also cancels a previous incomplete automatic retry.
     DeleteFile(ExpandConstant('{app}\audio-setup-pending'));
     Exit;
@@ -630,27 +847,33 @@ begin
   DefaultsPath := ExpandConstant('{app}\audio-defaults-before-install.json');
   Code := Helper('inspect', '');
   if (Code <> 0) and (Code <> 10) then begin
-    PendingAudio('Audio device detection failed. No driver was installed or removed.');
+    PendingAudio(CustomMessage('AudioDetect'));
     Exit;
   end;
   if Code = 10 then begin
-    if not WizardIsTaskSelected('vbcable') then begin
-      PendingAudio('VB-CABLE is not installed. No display names were changed.');
+    // Never elevate a driver from a per-user app directory. The official
+    // wrapper uses its already approved helper for either installation scope.
+    if not IsAdminInstallMode or not IsAdmin then begin
+      PendingAudio(CustomMessage('CableUseSetup'));
       Exit;
     end;
-    Installer := ExpandConstant('{app}\vendor\VB-CABLE\VBCABLE_Setup_x64.exe');
-    if CompareText(GetSHA256OfFile(Installer), '{#CableSetupSHA256}') <> 0 then begin
-      PendingAudio('VB-CABLE installer verification failed. No driver was installed.');
+    try
+      if ExtractTemporaryFiles('{app}\vendor\VB-CABLE\*') < 1 then RaiseException('Missing driver bundle');
+      Installer := ExpandConstant('{tmp}\') + '{app}\vendor\VB-CABLE\VBCABLE_Setup_x64.exe';
+      if CompareText(GetSHA256OfFile(Installer), '{#CableSetupSHA256}') <> 0 then
+        RaiseException('Invalid driver bundle');
+    except
+      PendingAudio(CustomMessage('CableInvalid'));
       Exit;
     end;
     if Helper('save-defaults', '--defaults "' + DefaultsPath + '"') <> 0 then begin
-      PendingAudio('Could not preserve the current Windows default audio devices. No driver was installed.');
+      PendingAudio(CustomMessage('AudioDefaults'));
       Exit;
     end;
-    // Driver elevation is separate; the client and settings remain in the original user's context.
-    if not ShellExec('runas', Installer, '-i -h', ExtractFileDir(Installer), SW_HIDE, ewWaitUntilTerminated, ResultCode) then begin
+    // Already running in admin mode, using only the temporary extracted bundle.
+    if not Exec(Installer, '-i -h', ExtractFileDir(Installer), SW_HIDE, ewWaitUntilTerminated, ResultCode) then begin
       DeleteFile(DefaultsPath);
-      PendingAudio('VB-CABLE installation was cancelled or could not start.');
+      PendingAudio(CustomMessage('CableCancelled'));
       Exit;
     end;
     Log('VB-CABLE vendor installer exit code: ' + IntToStr(ResultCode));
@@ -660,29 +883,18 @@ begin
     if Helper('restore-defaults', '--defaults "' + DefaultsPath + '"') <> 0 then
       Log('Default device restoration is pending; the original snapshot is retained.');
     if Code <> 0 then begin
-      PendingAudio('VB-CABLE is not ready. Restart Windows and launch the client to retry detection.');
+      PendingAudio(CustomMessage('CableRestart'));
       Exit;
     end;
   end;
   if FileExists(DefaultsPath) then begin
     if Helper('restore-defaults', '--defaults "' + DefaultsPath + '"') <> 0 then begin
-      PendingAudio('Windows default audio device restoration is incomplete. The original snapshot has been retained.');
+      PendingAudio(CustomMessage('AudioRestore'));
       Exit;
     end;
   end;
   if Helper('verify', '') <> 0 then begin
-    PendingAudio('VB-CABLE 장치가 준비되지 않았습니다. 새 드라이버 설치 후에는 재부팅하고, 기존 장치는 Windows 소리 설정에서 활성화 여부를 확인하세요.');
-    Exit;
-  end;
-  if WizardIsTaskSelected('cablealias') and (Helper('alias', '') <> 0) then begin
-    // Optional branding failure does not mean the driver installation failed.
-    DeleteFile(ExpandConstant('{app}\audio-setup-pending'));
-    Log('Optional audio naming did not complete. See ' + ReportPath);
-    LoadStringFromFile(ReportPath, Details);
-    if not WizardSilent then
-      MsgBox('VB-CABLE 장치 이름 설정을 완료하지 못했습니다. 드라이버 설치 실패와는 별개입니다.' + #13#10 +
-        '기존 CABLE 이름으로 사용할 수 있습니다. 관리자 승인을 취소했다면 이름은 변경하지 않습니다.' + #13#10 +
-        '상세 원인: ' + UTF8Decode(Details) + #13#10 + ReportPath, mbInformation, MB_OK);
+    PendingAudio(CustomMessage('CableVerify'));
     Exit;
   end;
   if DriverRestart then
@@ -721,13 +933,12 @@ begin
 #endif
 #ifdef UninstallUI
   if CurStep = ssDone then begin
-    // Inno has finished writing its uninstall registration by this point.
-    // QuietUninstallString remains the original unattended engine command.
-    SaveStringToFile(ExpandConstant('{app}\uninstall-engine.txt'),
-      ExtractFileName(ExpandConstant('{uninstallexe}')), False);
-    RegWriteStringValue(HKA,
-      ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1'),
-      'UninstallString', '"' + ExpandConstant('{app}\Uninstall.exe') + '"');
+    RemovalFailed := not PublishRemoval(RemoveBackslashUnlessRoot(ExpandConstant('{app}')),
+      ExpandConstant('{uninstallexe}'));
+    if RemovalFailed then begin
+      Log(CustomMessage('RemovalRegistration'));
+      if not WizardSilent then MsgBox(CustomMessage('RemovalRegistration'), mbError, MB_OK);
+    end;
   end;
 #endif
   if CurStep = ssPostInstall then begin
@@ -817,30 +1028,30 @@ begin
   end;
   Form := CreateCustomForm(ScaleX(500), ScaleY(175), False, False);
   try
-    Form.Caption := 'Blackwhale RVCv2 제거';
+    Form.Caption := CustomMessage('RemoveTitle');
     Info := TNewStaticText.Create(Form);
     Info.Parent := Form;
     Info.SetBounds(ScaleX(16), ScaleY(16), ScaleX(468), ScaleY(50));
     Info.AutoSize := False;
     Info.WordWrap := True;
-    Info.Caption := '프로그램을 제거합니다. VB-CABLE 드라이버와 사용자 모델·녹음 파일은 유지합니다.';
+    Info.Caption := CustomMessage('RemoveInfo');
     Check := TNewCheckBox.Create(Form);
     Check.Parent := Form;
     Check.SetBounds(ScaleX(16), ScaleY(72), ScaleX(468), ScaleY(28));
-    Check.Caption := '설정·프리셋·로그·캐시·복구 기록도 삭제';
+    Check.Caption := CustomMessage('RemoveExtra');
     Check.Checked := False;
     Check.Enabled := not IsAdminInstallMode;
-    if IsAdminInstallMode then Check.Caption := '전체 사용자 설치에서는 각 사용자 프로필을 보존합니다.';
+    if IsAdminInstallMode then Check.Caption := CustomMessage('KeepProfiles');
     Proceed := TNewButton.Create(Form);
     Proceed.Parent := Form;
     Proceed.SetBounds(ScaleX(288), ScaleY(124), ScaleX(90), ScaleY(28));
-    Proceed.Caption := '계속';
+    Proceed.Caption := CustomMessage('RemoveProceed');
     Proceed.ModalResult := mrOk;
     Proceed.Default := False;
     Cancel := TNewButton.Create(Form);
     Cancel.Parent := Form;
     Cancel.SetBounds(ScaleX(390), ScaleY(124), ScaleX(90), ScaleY(28));
-    Cancel.Caption := '취소';
+    Cancel.Caption := CustomMessage('RemoveCancel');
     Cancel.ModalResult := mrCancel;
     Cancel.Cancel := True;
     Result := Form.ShowModal = mrOk;
@@ -855,15 +1066,15 @@ var Code: Integer; DataPath: AnsiString; Args: String;
 begin
   if (CurUninstallStep = usUninstall) and RemovalBlocked then RaiseException(CustomMessage('UninstallBlocked'));
   if (CurUninstallStep = usUninstall) and CleanUserData then begin
-    if IsAdminInstallMode then RaiseException('Machine-wide uninstall preserves user profiles.');
+    if IsAdminInstallMode then RaiseException(CustomMessage('KeepProfiles'));
     if not LoadStringFromFile(ExpandConstant('{app}\user-data-location.txt'), DataPath) then
       DataPath := UTF8Encode(ExpandConstant('{localappdata}\NewRVCv2 Realtime Client'));
     Args := '-B "' + ExpandConstant('{app}\tools\clean_uninstall.py') +
       '" --root "' + ExpandConstant('{app}') + '" --data "' + Trim(UTF8Decode(DataPath)) + '"';
     if not Exec(ExpandConstant('{app}\BlackwhaleRVC.exe'), Args, ExpandConstant('{app}'),
       SW_HIDE, ewWaitUntilTerminated, Code) then
-      RaiseException('설정 정리를 시작하지 못했습니다. 제거를 중단합니다.');
+      RaiseException(CustomMessage('CleanStartFailed'));
     if Code <> 0 then
-      RaiseException('설정 정리를 완료하지 못했습니다. 실행 중인 RVC와 파일 접근 권한을 확인하세요. 정리 항목을 해제하면 프로그램만 제거할 수 있습니다.');
+      RaiseException(CustomMessage('CleanFailed'));
   end;
 end;

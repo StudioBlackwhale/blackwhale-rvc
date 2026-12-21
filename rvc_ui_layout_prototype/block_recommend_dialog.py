@@ -5,7 +5,7 @@ which sets the sliders; the existing 設定保存 button stores them.
 """
 import logging
 
-from PySide6.QtCore import QThread, Qt, Signal
+from PySide6.QtCore import QThread, Qt, QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout
 
 import design_tokens as colors
@@ -58,6 +58,8 @@ class BlockRecommendDialog(QDialog):
         self.job_factory = job_factory
         self.worker = None
         self.job = None
+        self._cancel_requested = False
+        self._outcome = None
         self.recommendation = None
         self.chosen = None  # {"block_time": float, "processes": int|None} after 適用
         self.setStyleSheet(
@@ -151,6 +153,9 @@ class BlockRecommendDialog(QDialog):
 
     def _on_cancel(self):
         if self._state == "measuring":
+            if self._cancel_requested:
+                return
+            self._cancel_requested = True
             self.cancel_button.setEnabled(False)
             self.body.setText("キャンセルしています…")
             if self.job is not None:
@@ -164,6 +169,14 @@ class BlockRecommendDialog(QDialog):
             return
         super().reject()
 
+    def done(self, code):
+        # Escape, native close and direct accept/done must all keep the
+        # nested event loop running until the thread has stopped.
+        if self.worker is not None:
+            self._on_cancel()
+            return
+        super().done(code)
+
     def _start(self):
         self._state = "measuring"
         self.stable_radio.setEnabled(False)
@@ -173,12 +186,46 @@ class BlockRecommendDialog(QDialog):
         self.job = self.job_factory(self.settings, self.criteria())
         self.worker = RecommendationWorker(self.job, self)
         self.worker.progressed.connect(self._on_progress)
-        self.worker.succeeded.connect(self._on_result)
-        self.worker.failed.connect(self._on_failed)
-        self.worker.cancelled.connect(self._on_cancelled)
+        self.worker.succeeded.connect(self._save_result)
+        self.worker.failed.connect(self._save_failure)
+        self.worker.finished.connect(self._on_worker_finished)
         self.worker.start()
 
+    def _save_result(self, result):
+        self._outcome = (self._on_result, result)
+
+    def _save_failure(self, message):
+        self._outcome = (self._on_failed, message)
+
+    def _on_worker_finished(self):
+        worker = self.worker
+        if worker is None:
+            return
+        # The custom result signal can arrive inside run(). Even finished()
+        # can precede native thread cleanup. Poll without blocking Qt.
+        if not worker.wait(0):
+            QTimer.singleShot(10, self, self._on_worker_finished)
+            return
+        worker.deleteLater()
+        self.worker = self.job = None
+        outcome, self._outcome = self._outcome, None
+        if self._cancel_requested or outcome is None:
+            self._on_cancelled()
+        else:
+            callback, value = outcome
+            callback(value)
+
+    def finish_interrupted_measurement(self):
+        # Only reached with an active worker when Qt has already stopped
+        # dispatching the modal loop (e.g. OS shutdown). No queued signals
+        # or GUI actions are needed by the job to complete cancellation.
+        if self.worker is not None:
+            self._on_cancel()
+            self.worker.wait()
+
     def _on_progress(self, stage, value):
+        if self._cancel_requested:
+            return
         if stage == "load":
             self.body.setText("モデルを読み込んでいます…")
         elif stage == "processes":
@@ -190,7 +237,6 @@ class BlockRecommendDialog(QDialog):
 
     def _finish(self, state, primary_text):
         self._state = state
-        self.worker = None
         self.primary_button.setText(primary_text)
         self.primary_button.setEnabled(True)
         self.cancel_button.setEnabled(True)
@@ -231,5 +277,4 @@ class BlockRecommendDialog(QDialog):
 
     def _on_cancelled(self):
         self._state = "closed"
-        self.worker = None
         super().reject()

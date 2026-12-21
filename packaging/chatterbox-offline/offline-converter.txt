@@ -1,0 +1,23 @@
+    def __init__(self, model_dir=None):
+        # Blackwhale offline client. Never use the network or the global pkuseg cache.
+        from spacy_pkuseg import pkuseg
+
+        if model_dir is None:
+            raise ValueError("A local model directory is required")
+        model_dir = Path(model_dir).resolve(strict=True)
+        segmenter_dir = model_dir / "spacy_ontonotes"
+        for file in (model_dir / "Cangjie5_TC.json", segmenter_dir / "features.msgpack",
+                     segmenter_dir / "weights.npz"):
+            if not file.is_file() or file.stat().st_size == 0:
+                raise FileNotFoundError(file)
+        self.word2cj = {}
+        self.cj2word = {}
+        with (model_dir / "Cangjie5_TC.json").open("r", encoding="utf-8") as fp:
+            entries = json.load(fp)
+        if not isinstance(entries, list) or not entries:
+            raise ValueError("Invalid Cangjie mapping")
+        for entry in entries:
+            word, code = entry.split("\t")[:2]
+            self.word2cj[word] = code
+            self.cj2word.setdefault(code, []).append(word)
+        self.segmenter = pkuseg(model_name=str(Path(model_dir) / "spacy_ontonotes"))

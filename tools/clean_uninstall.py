@@ -13,7 +13,7 @@ import sys
 DATA_NAME = 'NewRVCv2 Realtime Client'
 PROFILE_FILES = {
     'ui_state.json', 'presets.json', 'settings-restore-journal.json',
-    'compute.json', 'compute.json.tmp', 'compute-start.json',
+    'compute.json', 'compute.json.tmp', 'compute-start.json', 'chatterbox_options.json',
     'audio-defaults-before-install.json', 'audio-setup-pending',
 }
 PROFILE_TEMP = re.compile(r'\.(?:ui_state|presets|settings-restore-journal)\.json\.[a-f0-9]{32}\.tmp')

@@ -1,43 +1,47 @@
-import ctypes
+"""No elevated Python fallback, and release the alias lock on every exit."""
+import json
+import os
+from pathlib import Path
+import runpy
+import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
-from tools import audio_elevation as elevation
+from tools import audio_elevation as elevation, cable_setup as cable
+from tools import windows_audio_endpoints as native
 
 
 class ElevationTransportTests(unittest.TestCase):
-    def test_wide_character_request_and_process_handle_lifetime(self):
-        shell, kernel = Mock(), Mock()
-        def launch(info):
-            value=info._obj
-            self.assertEqual(value.cbSize,112 if ctypes.sizeof(ctypes.c_void_p)==8 else 60)
-            self.assertEqual(value.lpVerb,'runas')
-            self.assertEqual(value.lpFile,'C:\\사용자 폴더\\BlackwhaleRVC.exe')
-            self.assertIn('audio-admin-한글.json',value.lpParameters)
-            value.hProcess=123
-            return 1
-        def status(handle,code):
-            code._obj.value=0
-            return 1
-        shell.ShellExecuteExW.side_effect=launch
-        kernel.GetExitCodeProcess.side_effect=status
-        with patch.object(elevation.c,'WinDLL',side_effect=[shell,kernel]):
-            self.assertEqual(elevation.run_elevated('C:\\사용자 폴더\\BlackwhaleRVC.exe',
-                ['-B','C:\\도구\\audio_elevation.py','C:\\사용자 폴더\\audio-admin-한글.json']),0)
-        kernel.WaitForSingleObject.assert_called_once_with(123,0xffffffff)
-        kernel.CloseHandle.assert_called_once_with(123)
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.report = self.root / 'report.json'
 
-    def test_cancel_does_not_wait_for_a_missing_child(self):
-        shell=Mock();shell.ShellExecuteExW.return_value=0
-        with patch.object(elevation.c,'WinDLL',return_value=shell) as dll, patch.object(elevation.c,'get_last_error',return_value=1223):
-            with self.assertRaises(PermissionError):elevation.run_elevated('C:\\App.exe',[])
-        self.assertEqual(dll.call_count,1)
+    def test_request_file_is_never_executed_as_an_admin_command(self):
+        request = self.root / 'audio-admin-한글.json'
+        request.write_text('[]')
+        with patch.object(sys, 'argv', ['worker', str(request)]), self.assertRaises(SystemExit):
+            runpy.run_path(str(elevation.__file__), run_name='__main__')
+        self.assertFalse(request.with_suffix('.result.json').exists())
+        self.assertFalse(hasattr(native, 'set_display_name'))
+        self.assertFalse(hasattr(elevation, 'run_elevated'))
 
-    def test_failed_child_exit_is_returned_and_handle_closed(self):
-        shell,kernel=Mock(),Mock()
-        def launch(info):info._obj.hProcess=456;return 1
-        def status(handle,code):code._obj.value=1;return 1
-        shell.ShellExecuteExW.side_effect=launch
-        kernel.GetExitCodeProcess.side_effect=status
-        with patch.object(elevation.c,'WinDLL',side_effect=[shell,kernel]):
-            self.assertEqual(elevation.run_elevated('C:\\App.exe',[]),1)
-        kernel.CloseHandle.assert_called_once_with(456)
+    def invoke(self):
+        with patch.object(sys, 'argv', ['setup', 'alias', '--report', str(self.report)]), \
+                patch.dict(sys.modules, windows_audio_endpoints=Mock(), audio_elevation=elevation):
+            return cable.main()
+
+    def test_standalone_alias_does_not_even_open_the_profile(self):
+        with patch.dict(os.environ, {'LOCALAPPDATA':str(self.root)}, clear=True):
+            self.assertEqual(self.invoke(), 1)
+        self.assertIn('official setup wizard', json.loads(self.report.read_text())['error'])
+        self.assertEqual(list(self.root.iterdir()), [self.report])
+
+    def test_failed_setup_releases_single_writer_lock(self):
+        lock = Mock()
+        with patch.dict(os.environ, {'LOCALAPPDATA':str(self.root), elevation.BROKER:str(self.root)}), \
+                patch('PySide6.QtCore.QLockFile', return_value=lock), \
+                patch.object(cable, 'ensure_client_closed', side_effect=RuntimeError('fixture')):
+            self.assertEqual(self.invoke(), 1)
+        lock.unlock.assert_called_once_with()

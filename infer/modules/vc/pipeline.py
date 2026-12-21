@@ -1,5 +1,3 @@
-import os
-import sys
 import traceback
 import logging
 
@@ -19,9 +17,6 @@ from scipy import signal
 from infer.lib.path_compat import read_faiss_index
 from infer.lib.hubert import extract_hubert_features
 from infer.lib.index_blend import blend_index_features, load_voice_index
-
-now_dir = os.getcwd()
-sys.path.append(now_dir)
 
 bh, ah = signal.butter(N=5, Wn=48, btype="high", fs=16000)
 
@@ -150,13 +145,12 @@ class Pipeline(object):
             f0 = f0[0].cpu().numpy()
         elif f0_method == "rmvpe":
             if not hasattr(self, "model_rmvpe"):
-                from infer.lib.rmvpe import RMVPE
+                from infer.lib.rmvpe import RMVPE, rmvpe_model_path
 
-                logger.info(
-                    "Loading rmvpe model,%s" % "%s/rmvpe.pt" % os.environ["rmvpe_root"]
-                )
+                path = rmvpe_model_path()
+                logger.info("Loading rmvpe model,%s", path)
                 self.model_rmvpe = RMVPE(
-                    "%s/rmvpe.pt" % os.environ["rmvpe_root"],
+                    path,
                     is_half=self.is_half,
                     device=self.device,
                     # Each file has its own length. Avoid retaining a CUDA graph
@@ -164,8 +158,11 @@ class Pipeline(object):
                     use_cuda_graph=False,
                 )
             f0 = self.model_rmvpe.infer_from_audio(x, thred=0.03)
+        else:
+            raise ValueError(f"Unsupported file pitch method: {f0_method!r}")
 
-        f0 *= pow(2, f0_up_key / 12)
+        # A cached Harvest estimate must remain unshifted for subsequent requests.
+        f0 = f0 * pow(2, f0_up_key / 12)
         # with open("test.txt","w")as f:f.write("\n".join([str(i)for i in f0.tolist()]))
         tf0 = self.sr // self.window  # 每秒f0点数
         if inp_f0 is not None:
@@ -180,6 +177,7 @@ class Pipeline(object):
                 :shape
             ]
         # with open("test_opt.txt","w")as f:f.write("\n".join([str(i)for i in f0.tolist()]))
+        f0[(~np.isfinite(f0)) | (f0 < 0)] = 0
         f0bak = f0.copy()
         f0_mel = 1127 * np.log(1 + f0 / 700)
         f0_mel[f0_mel > 0] = (f0_mel[f0_mel > 0] - f0_mel_min) * 254 / (
@@ -296,6 +294,9 @@ class Pipeline(object):
         f0_file=None,
         float_output=False,
     ):
+        # scipy.signal.filtfilt needs more samples than its default edge padding.
+        if len(audio) <= 3 * max(len(ah), len(bh)):
+            raise ValueError("音声が短すぎます。もう少し長い音声を選択してください。")
         index = big_npy = None
         if index_rate != 0:
             index, big_npy = load_voice_index(file_index, read_faiss_index)
@@ -349,9 +350,7 @@ class Pipeline(object):
                 inp_f0,
             )
             pitch = pitch[:p_len]
-            pitchf = pitchf[:p_len]
-            if "mps" not in str(self.device) or "xpu" not in str(self.device):
-                pitchf = pitchf.astype(np.float32)
+            pitchf = pitchf[:p_len].astype(np.float32, copy=False)
             pitch = torch.tensor(pitch, device=self.device).unsqueeze(0).long()
             pitchf = torch.tensor(pitchf, device=self.device).unsqueeze(0).float()
         t2 = ttime()

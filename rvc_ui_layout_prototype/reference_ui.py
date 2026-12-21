@@ -81,6 +81,12 @@ def _execute(result, function, args, stop):
 
 class AudioJob(QObject):
     """Poll from the owner thread. Cancelled dialogs receive no late callbacks."""
+
+    # Audition and recording have different owners, and a replacement dialog
+    # may open before a cancelled stream has released PortAudio. Keep its
+    # Python thread independent of the lifetime of the old Qt widgets.
+    _active_thread = None
+
     def __init__(self, parent):
         super().__init__(parent)
         self.timer = QTimer(self, interval=40)
@@ -93,11 +99,31 @@ class AudioJob(QObject):
         self.result = Future()
         self.done = done
         self.thread = Thread(target=_execute, args=(self.result, work, args, self.stop), daemon=True)
-        self.thread.start()
+        self._pending = True
+        self._start_when_idle()
         self.timer.start()
 
+    def _start_when_idle(self):
+        if self.stop.is_set():
+            self._pending = False
+            self.result.set_result(None)
+            return
+        previous = AudioJob._active_thread
+        if previous is not None and previous.is_alive():
+            return
+        self._pending = False
+        AudioJob._active_thread = self.thread
+        try:
+            self.thread.start()
+        except RuntimeError as error:
+            self.result.set_exception(error)
+
     def _tick(self):
-        if self.result is not None and self.result.done():
+        if self.result is None:
+            return
+        if self._pending:
+            self._start_when_idle()
+        if self.result.done() and not self.thread.is_alive():
             self.timer.stop()
             result, self.result = self.result, None
             done, self.done = self.done, None
@@ -114,7 +140,13 @@ class AudioJob(QObject):
         self.timer.stop()
         if self.result is not None:
             self.stop.set()
-            self.thread.join(timeout=.25)
+            # Give cooperative 20 ms I/O one cycle to close. If blocked,
+            # new work stays pending on its owner's timer, never in the UI.
+            if self._pending:
+                self.thread = None  # Discard unstarted work and captured samples.
+            elif self.thread.is_alive():
+                self.thread.join(timeout=.04)
+            self._pending = False
             self.result = self.done = None
 
 

@@ -2,7 +2,9 @@ import argparse
 import os
 import re
 import sys
+import threading
 import json
+import logging
 from pathlib import Path
 from multiprocessing import cpu_count
 
@@ -10,17 +12,6 @@ import torch
 
 from tools.cuda_graph import configure_cuda_graph
 from configs import compute_backend
-
-try:
-    import intel_extension_for_pytorch as ipex  # pylint: disable=import-error, unused-import
-
-    if torch.xpu.is_available():
-        from infer.modules.ipex import ipex_init
-
-        ipex_init()
-except Exception:  # pylint: disable=broad-exception-caught
-    pass
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -59,10 +50,15 @@ def requested_cuda_index(request, cuda):
 
 
 def singleton_variable(func):
+    lock = threading.Lock()
+
     def wrapper(*args, **kwargs):
-        if not wrapper.instance:
-            wrapper.instance = func(*args, **kwargs)
-        return wrapper.instance
+        # Recheck a blocked device even when initialization already succeeded.
+        with lock:
+            compute_backend.ensure_available()
+            if wrapper.instance is None:
+                wrapper.instance = func(*args, **kwargs)
+            return wrapper.instance
 
     wrapper.instance = None
     return wrapper
@@ -79,16 +75,16 @@ class Config:
         self.gpu_name = None
         self.json_config = self.load_config_json()
         self.gpu_mem = None
+        self.compute = compute_backend.request_from_environment()
+        # Desktop startup publishes a backend before creating Config. Its
+        # arguments belong to Qt. Standalone tools keep strict CLI parsing.
         (
             self.python_cmd,
             self.listen_port,
             self.iscolab,
             self.noparallel,
             self.noautoopen,
-        ) = self.arg_parse()
-        # [BETA] Backend, GPU and precision chosen at startup (configs/compute_backend.py).
-        # Nothing published means the behaviour before that feature.
-        self.compute = compute_backend.request_from_environment()
+        ) = self.arg_parse(() if self.compute.backend else None)
         self.instead = ""
         self.preprocess_per = 3.7
         try:
@@ -121,7 +117,7 @@ class Config:
         return d
 
     @staticmethod
-    def arg_parse() -> tuple:
+    def arg_parse(argv=None) -> tuple:
         exe = sys.executable or "python"
         parser = argparse.ArgumentParser()
         parser.add_argument("--port", type=int, default=7865, help="Listen port")
@@ -135,7 +131,7 @@ class Config:
             action="store_true",
             help="Do not open in browser automatically",
         )
-        cmd_opts = parser.parse_args()
+        cmd_opts = parser.parse_args(argv)
 
         cmd_opts.port = cmd_opts.port if 0 <= cmd_opts.port <= 65535 else 7865
 
@@ -157,13 +153,6 @@ class Config:
             torch.zeros(1).to(torch.device("mps"))
             return True
         except Exception:
-            return False
-
-    @staticmethod
-    def has_xpu() -> bool:
-        if hasattr(torch, "xpu") and torch.xpu.is_available():
-            return True
-        else:
             return False
 
     def use_fp32_config(self):
@@ -230,10 +219,9 @@ class Config:
             self.device = "cuda:%d" % chosen
             if torch.cuda.current_device() != chosen:
                 torch.cuda.set_device(chosen)
-            if not self.compute.backend and self.has_xpu():
-                self.device = self.instead = "xpu:0"
-                self.is_half = True
-            i_device = int(self.device.split(":")[-1])
+            # Intel adapters are handled by the ONNX branch above. Never
+            # change the device type between CUDA selection and the probe.
+            i_device = chosen
             self.gpu_name = torch.cuda.get_device_name(i_device)
             capability = torch.cuda.get_device_capability(i_device)
             capability_token = self.cuda_capability_token(i_device)

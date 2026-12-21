@@ -3,12 +3,10 @@
 Prepare on a worker before stream startup. An adapter owns one session and only
 accepts its prepared geometry. Keep the normal resampling and SOLA in the caller.
 """
-from concurrent.futures import CancelledError
 from dataclasses import asdict, dataclass
 import json
 import math
 from pathlib import Path
-import subprocess
 import sys
 import threading
 
@@ -20,6 +18,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from infer.modules.onnx import graph_cache_guard
+from infer.modules.onnx.worker_process import run_worker
 from infer.modules.onnx import artifact_cache, graph_verification, winml_voice
 from infer.modules.onnx.winml_voice import load_source as _source, read_checkpoint as _checkpoint
 
@@ -149,22 +148,7 @@ def _export(model, work, window):
 def _run_export(model, work, window, cancel):
     command = [sys.executable, "-I", "-B", str(Path(__file__).resolve()), str(model),
                str(work), json.dumps(asdict(window))]
-    with subprocess.Popen(command, cwd=work, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                          stdout=subprocess.DEVNULL) as child:
-        try:
-            while child.poll() is None:
-                if cancel():
-                    raise CancelledError("Realtime export cancelled")
-                try:
-                    child.wait(timeout=0.1)
-                except subprocess.TimeoutExpired:
-                    pass
-            if child.returncode:
-                raise subprocess.CalledProcessError(child.returncode, command)
-        finally:
-            if child.poll() is None:
-                child.kill()
-                child.wait()
+    run_worker(command, work, "Realtime synthesis export", cancel)
 
 
 def _identity(model, window, device_id):

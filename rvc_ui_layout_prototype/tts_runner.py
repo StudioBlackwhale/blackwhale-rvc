@@ -9,9 +9,19 @@ import threading
 LANGUAGES = {'ko': 'Korean', 'en': 'English', 'ja': 'Japanese', 'zh': 'Chinese'}
 MELO_LANGUAGES = {'ko': 'KR', 'en': 'EN', 'ja': 'JP', 'zh': 'ZH'}
 MELO_ENGLISH = ('EN-Default', 'EN-US', 'EN-BR', 'EN_INDIA', 'EN-AU')
-# Only the four languages installed in this client. Full stops in decimal
-# numbers, filenames and URLs must not switch voices.
-_BOUNDARY = re.compile(r"""(?:[。！？!?]+|[.]+(?=\s|$))["'”’」』）)]*\s*""")
+# Only the four languages installed in this client. Consume URLs as a unit so
+# a query string cannot trigger a language switch. Include the closing quote
+# in the preceding sentence, even when the period comes before the quote.
+_BOUNDARY = re.compile(
+    r'''(?P<url>(?i:https?://|www\.)[^\s。！？"“”‘’「」『』（）]*[\w/#%=-])'''
+    r'''|(?:[。！？!?]+|\.(?=["'”’」』）)\]\s]|$))["'”’」』）)\]]*''')
+_HAN = r'[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]'
+# A short Han heading has no kana of its own. Only borrow the next sentence's
+# language at the start of a line, and keep clear Chinese cues in Chinese.
+_HEADING = re.compile(_HAN + r'{1,4}。')
+_CHINESE_CUE = re.compile(r'[你您们們吗嗎呢吧这這谢謝请請汉语欢说听见]|中文|早上好|[早晚]安|再見|今天')
+# Match ASCII versions and filenames separately from surrounding CJK text.
+_DOTTED = re.compile(r'[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+')
 
 
 def detect_language(text):
@@ -20,7 +30,7 @@ def detect_language(text):
     hangul = len(re.findall(r'[가-힣ㄱ-ㅎㅏ-ㅣ\u1100-\u11ff]', text))
     if hangul or kana:
         return 'ko' if hangul >= kana else 'ja'
-    if re.search(r'[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]', text):
+    if re.search(_HAN, text):
         return 'zh'
     if re.search(r'[a-zA-Z]', text):
         return 'en'
@@ -38,12 +48,18 @@ def language_runs(text, language):
         pending = []
         active = None
         start = 0
-        for end in [m.end() for m in _BOUNDARY.finditer(line)] + [len(line)]:
+        ends = [m.end() for m in _BOUNDARY.finditer(line) if not m.lastgroup]
+        ends.append(len(line))
+        for i, end in enumerate(ends):
             part = line[start:end]
             start = end
             if not part.strip():
                 continue
             detected = detect_language(part)
+            if (i == 0 and i + 1 < len(ends) and _HEADING.fullmatch(part.strip())
+                    and not _CHINESE_CUE.search(part)
+                    and detect_language(line[end:ends[i + 1]]) == 'ja'):
+                detected = 'ja'
             if active and detected and active != detected:
                 yield active, ''.join(pending).strip()
                 pending.clear()
@@ -54,16 +70,36 @@ def language_runs(text, language):
             yield previous, ''.join(pending).strip()
 
 
+def _phrase_cut(text, limit):
+    # Look beyond the limit so "3." at the edge of a window is not mistaken
+    # for a complete sentence when the next character is a digit.
+    window = text[:limit * 2 + 1]
+    sentence = 0
+    edge = limit
+    for match in _BOUNDARY.finditer(window):
+        if match.lastgroup == 'url':
+            if match.start() < limit < match.end():
+                edge = match.start() or limit
+        elif match.end() <= limit:
+            sentence = match.end()
+    if sentence and sentence >= limit // 3:
+        return sentence
+    for token in _DOTTED.finditer(window):
+        if 0 < token.start() < edge < token.end():
+            edge = token.start()
+            break
+    breaks = list(re.finditer(r'[\s,，、;；]', text[:edge]))
+    return breaks[-1].end() if breaks and breaks[-1].end() >= limit // 3 else edge
+
+
 def phrases(text, limit):
     """Keep short sentences together, split longer input at natural boundaries."""
+    if limit < 1:
+        raise ValueError('Phrase length must be positive')
     for paragraph in text.splitlines():
         remaining = paragraph.strip()
         while len(remaining) > limit:
-            head = remaining[:limit]
-            breaks = list(re.finditer(r'[.!?。！？](?=\s|$)|[。！？]', head))
-            if not breaks or breaks[-1].end() < limit // 3:
-                breaks = list(re.finditer(r'[\s,，、;；]', head))
-            cut = breaks[-1].end() if breaks and breaks[-1].end() >= limit // 3 else limit
+            cut = _phrase_cut(remaining, limit)
             yield remaining[:cut].strip()
             remaining = remaining[cut:].strip()
         if remaining:
@@ -117,30 +153,90 @@ def select_device(torch, selection):
     backend = selection.get('backend', 'auto')
     if backend == 'cpu':
         return 'cpu'
-    if backend == 'auto':
-        if not torch.cuda.is_available():
-            return 'cpu'
-    elif backend != 'cuda' or not torch.cuda.is_available():
-        raise DeviceSelectionError('Selected TTS device is unavailable')
     gpu = selection.get('gpu')
-    if gpu or torch.cuda.device_count() > 1:
-        # Same selection rules as the RVC process, using this worker's
-        # visible devices. Never import host packages into a separate venv.
-        import runpy
-        devices = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'configs' /
-                                     'compute_backend.py'))
-        if gpu:
-            names = [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())]
-            index = devices['match_device'](names, gpu)
-        else:
-            index = devices['first_compatible_cuda'](torch.cuda)
-        if index is None:
-            raise DeviceSelectionError('Selected TTS GPU is unavailable')
-        torch.cuda.set_device(index)
+    if backend not in ('auto', 'cuda') or not torch.cuda.is_available():
+        # Only a development script without a device selection may default to CPU.
+        if backend == 'auto' and not gpu:
+            return 'cpu'
+        raise DeviceSelectionError('Selected TTS device is unavailable')
+
+    # The child may see a different CUDA mask or wheel from the RVC process.
+    # Load just its standard-library helper, even in an isolated external venv.
+    import runpy
+    devices = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'configs' /
+                                 'compute_backend.py'))
+    cuda = torch.cuda
+    if gpu:
+        names = [cuda.get_device_name(i) for i in range(cuda.device_count())]
+        index = devices['match_device'](names, gpu)
+        if index is not None:
+            try:
+                arches = cuda.get_arch_list()
+            except (AttributeError, RuntimeError, OSError):
+                arches = []  # No architecture metadata. Defer to the driver.
+            if not devices['cuda_arch_supported'](cuda.get_device_capability(index), arches):
+                index = None
+    else:
+        # Check single GPUs too. CUDA availability alone does not imply support.
+        index = devices['first_compatible_cuda'](cuda)
+    if index is None:
+        raise DeviceSelectionError('Selected TTS GPU is unavailable')
+    cuda.set_device(index)
     return 'cuda'
 
 
-def load(request):
+class _ChatterboxSession:
+    """Keep weights in the child, never a job closure, text, or reference."""
+    model = None
+
+    def get(self, directory, target):
+        if self.model is None:
+            self.model = _load_chatterbox(directory, target)
+            self.default = self.model.conds
+            self.key = (directory, target)
+        elif self.key != (directory, target):
+            raise DeviceSelectionError('Worker configuration changed')
+        # generate() writes emotion and token embeddings back to the live
+        # conditionals. Isolate the containers without copying weight tensors.
+        if self.default is not None:
+            from copy import copy
+            current = copy(self.default)
+            current.t3 = copy(self.default.t3)
+            current.gen = self.default.gen.copy()
+            self.model.conds = current
+        return self.model
+
+    def reset(self):
+        self.model.conds = self.default
+        if self.model.device == 'cpu':
+            return True
+        import torch
+        # Prefer returning all of the model's VRAM to the subsequent RVC
+        # stage over retaining a worker on a busy or smaller adapter.
+        try:
+            torch.cuda.empty_cache()
+            free, _ = torch.cuda.mem_get_info()
+            return free >= 4 * 1024**3
+        except (RuntimeError, OSError):
+            return False
+
+
+def _load_chatterbox(directory, target):
+    from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+    # Chatterbox 0.1.7 restores checkpoint tensors to cuda:0 unless
+    # from_local is explicitly given 'cpu'. Move all pieces together.
+    model = ChatterboxMultilingualTTS.from_local(directory, 'cpu', t3_model='v3')
+    if target != 'cpu':
+        model.ve.to(target)
+        model.t3.to(target)
+        model.s3gen.to(target)
+        if model.conds is not None:
+            model.conds.to(target)
+        model.device = target
+    return model
+
+
+def load(request, session=None):
     import torch
     torch.set_num_threads(4)
     engine = request['engine']
@@ -184,36 +280,28 @@ def load(request):
                                                      max_new_tokens=1024)
             return wavs[0], rate
     elif engine == 'chatterbox':
-        from chatterbox.mtl_tts import ChatterboxMultilingualTTS
-        # Chatterbox 0.1.7 restores s3gen.pt and conds.pt to the GPU saved in
-        # the checkpoint (cuda:0) unless from_local is explicitly given 'cpu'.
-        # Resolve the worker's selected ordinal before loading any weights.
         target = f'cuda:{torch.cuda.current_device()}' if device == 'cuda' else 'cpu'
-        model = ChatterboxMultilingualTTS.from_local(request['model'], 'cpu', t3_model='v3')
-        if target != 'cpu':
-            # The multilingual wrapper is not an nn.Module. Its default voice
-            # and the device used for new reference tensors must move as well.
-            model.ve.to(target)
-            model.t3.to(target)
-            model.s3gen.to(target)
-            if model.conds is not None:
-                model.conds.to(target)
-            model.device = target
+        model = (session.get(request['model'], target) if session is not None else
+                 _load_chatterbox(request['model'], target))
+        strength = float(request.get('expression', .5))
+        cfg = float(request.get('cfg', .5))
+        if not 0 <= strength <= 2 or not 0 <= cfg <= 1:
+            raise ValueError('Invalid Chatterbox settings')
         if any(lang == 'zh' for lang, _ in language_runs(request['text'], request['language'])):
             ensure_chinese_dictionary(model.tokenizer.cangjie_converter, request['model'])
         if request['reference']:
-            model.prepare_conditionals(request['reference'], exaggeration=request['expression'])
+            model.prepare_conditionals(request['reference'], exaggeration=strength)
 
         def generate(text, language):
-            wav = model.generate(text, language_id=language, exaggeration=request['expression'],
-                                 cfg_weight=.5)
+            wav = model.generate(text, language_id=language, exaggeration=strength,
+                                 cfg_weight=cfg)
             return wav.detach().cpu().numpy(), model.sr
     else:
         raise ValueError('Unknown TTS engine')
     return generate
 
 
-def synthesize(request, path):
+def synthesize(request, path, session=None):
     status = Path(path).with_name('progress')
 
     def report(value):
@@ -228,7 +316,7 @@ def synthesize(request, path):
     import soundfile as sf
     import torch
     report(10)
-    generate = load(request)
+    generate = load(request) if session is None else load(request, session)
     report(25)
     # Avoid truncation in engines with a fixed output token budget. Stream
     # finished segments to disk instead of growing a list of GPU tensors.
@@ -257,7 +345,7 @@ def synthesize(request, path):
             stream.close()
 
 
-def parent_watch():
+def parent_watch(session=False):
     # A closed pipe means Cancel or the parent app exiting. This also stops
     # the real interpreter behind Windows' virtualenv launcher.
     if os.name == 'nt':
@@ -265,18 +353,35 @@ def parent_watch():
         import ctypes
         import msvcrt
         import time
-        handle = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdin.fileno()))
-        available = ctypes.c_ulong()
-        while ctypes.windll.kernel32.PeekNamedPipe(handle, None, 0, None, ctypes.byref(available), None):
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL('kernel32')
+        file_type = kernel32.GetFileType
+        file_type.argtypes = (wintypes.HANDLE,)
+        file_type.restype = wintypes.DWORD
+        handle = msvcrt.get_osfhandle(sys.stdin.fileno())
+        if file_type(handle) != 3:  # FILE_TYPE_PIPE
+            return  # Redirected input files do not monitor a parent process.
+        peek = kernel32.PeekNamedPipe
+        peek.argtypes = (wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
+                         wintypes.LPDWORD, wintypes.LPDWORD, wintypes.LPDWORD)
+        peek.restype = wintypes.BOOL
+        available = wintypes.DWORD()
+        while peek(handle, None, 0, None, ctypes.byref(available), None):
             time.sleep(.15)
+    elif session:
+        # Only watch for EOF. The main thread owns every request byte.
+        import select
+        monitor = select.poll()
+        monitor.register(sys.stdin.fileno(), select.POLLHUP | select.POLLERR)
+        monitor.poll()
     else:
         os.read(sys.stdin.fileno(), 1)
     os._exit(2)
 
 
-def run_worker(request, path):
+def run_worker(request, path, session=None):
     try:
-        synthesize(request, path)
+        synthesize(request, path, session)
     except DeviceSelectionError:
         return DEVICE_ERROR
     except RuntimeError as exc:
@@ -303,7 +408,29 @@ def run_worker(request, path):
     return 0
 
 
+def _run_session():
+    session = _ChatterboxSession()
+    while True:
+        packet = sys.stdin.buffer.readline()
+        if not packet:
+            return 0
+        target, request = json.loads(packet)
+        if request.get('engine') != 'chatterbox':
+            return 1
+        code = run_worker(request, target, session)
+        if code or not session.reset():
+            return code  # process exit also signals a completed, cold result
+        del packet, request
+        # stdout/stderr belong to third-party libraries. Signal only *after*
+        # the WAV is closed and the current reference has been discarded.
+        Path(target).with_name('ready').touch()
+        del target
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == '--session':
+        threading.Thread(target=parent_watch, args=(True,), daemon=True).start()
+        sys.exit(_run_session())
     request = json.loads(sys.stdin.buffer.readline())
     threading.Thread(target=parent_watch, daemon=True).start()
     sys.exit(run_worker(request, sys.argv[1]))

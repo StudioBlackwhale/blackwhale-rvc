@@ -1196,7 +1196,13 @@ class FileModeActions:
     def _show_conversion_progress(self):
         percent = self._conversion_percent
         if getattr(self, '_text_mode', False):
-            stage = 'TTS   1 / 2' if self._text_status == '音声合成中…' else 'RVC   2 / 2'
+            mode = getattr(self, '_text_job_mode', 'full')
+            if mode == 'preview':
+                stage = 'TTS'
+            elif mode == 'reuse':
+                stage = 'RVC'
+            else:
+                stage = 'TTS   1 / 2' if self._text_status == '音声合成中…' else 'RVC   2 / 2'
         else:
             results = self._file_results
             total = max(1, results['total'])

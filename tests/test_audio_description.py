@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from contextlib import nullcontext
 from unittest.mock import patch
 
 from tools import audio_elevation as elevation, cable_setup as cable
@@ -59,35 +58,35 @@ class DescriptionTests(unittest.TestCase):
         self.assertFalse(self.api.calls)
 
     def test_worker_accepts_derived_names(self):
-        elevation.rename_transaction(self.api, [dict(e, new_description=e['new_name']) for e in self.plan])
+        cable.apply_aliases(self.api, self.state, self.journal, self.inventory)
         self.assertEqual(self.api.endpoints[0]['description'], 'Blackwhale' + ' Output')
 
     def test_rejected_first_write_is_not_repeated_for_rollback(self):
         self.api.fail_once = 'render'
-        with self.assertRaisesRegex(RuntimeError, '^injected endpoint failure$'):
-            elevation.rename_transaction(self.api, [dict(e, new_description=e['new_name']) for e in self.plan])
+        with self.assertRaisesRegex(OSError, '^injected endpoint failure$'):
+            cable.apply_aliases(self.api, self.state, self.journal, self.inventory)
         self.assertEqual(len(self.api.calls), 1)
         self.assertEqual(self.api.endpoints, endpoints())
 
     def test_partial_failure_restores_only_changed_endpoint(self):
         self.api.fail_once = 'capture'
-        with self.assertRaises(RuntimeError):
-            elevation.rename_transaction(self.api, [dict(e, new_description=e['new_name']) for e in self.plan])
+        with self.assertRaises(OSError):
+            cable.apply_aliases(self.api, self.state, self.journal, self.inventory)
         self.assertEqual([c[0] for c in self.api.calls], ['render', 'capture', 'render'])
         self.assertEqual(self.api.endpoints, endpoints())
 
     def test_unconfirmed_write_fails_without_false_rollback_write(self):
         self.api.ignore = True
         with self.assertRaisesRegex(RuntimeError, 'did not confirm'):
-            elevation.rename_transaction(self.api, [dict(e, new_description=e['new_name']) for e in self.plan])
+            cable.apply_aliases(self.api, self.state, self.journal, self.inventory)
         self.assertEqual(len(self.api.calls), 3)
 
     def test_parent_records_denied_batch_as_unchanged_not_rollback_failed(self):
         api = self.api
         class DeniedBatch(elevation.ElevatedNames):
             def set_display_names(self, items):
-                api.fail_once = 'render'
-                elevation.rename_transaction(api, items)
+                api.calls.append(('render', 'attempt'))
+                raise RuntimeError('Denied by approved worker')
         with self.assertRaises(RuntimeError):
             cable.apply_aliases(DeniedBatch(api, self.root), self.state, self.journal, self.inventory)
         self.assertEqual(json.loads(self.journal.read_text())['status'], 'rolled_back')
@@ -118,18 +117,15 @@ class DescriptionTests(unittest.TestCase):
         self.assertFalse(self.api.calls)
         self.assertEqual(self.api.endpoints[0]['description'], 'User changed this')
 
-    def test_native_writer_only_writes_property_two(self):
-        calls = []
-        def write(policy, identifier, fx, key, value):
-            prop = ctypes.cast(key, ctypes.POINTER(native.PROPERTYKEY)).contents
-            variant = ctypes.cast(value, ctypes.POINTER(native.PROPVARIANT)).contents
-            calls.append((identifier, prop.pid, ctypes.wstring_at(variant.value[0])))
+    def test_form_factor_reads_uint32_even_with_nonzero_padding(self):
+        def read(store, key, output):
+            value = ctypes.cast(output, ctypes.POINTER(native.PROPVARIANT)).contents
+            value.vt = 19
+            value.value[0] = (0xAABBCCDD << 32) | 2
             return 0
-        with patch.object(native, 'com_initialized', return_value=nullcontext()), \
-                patch.object(native, 'create', return_value=1), \
-                patch.object(native, 'method', return_value=write), patch.object(native, 'release'):
-            native.set_display_name('endpoint', 'ignored composed name', 'Description')
-        self.assertEqual(calls, [('endpoint', 2, 'Description')])
+        with patch.object(native, 'method', return_value=read), patch.object(native.c, 'windll') as dll:
+            self.assertEqual(native.property_value(1, native.ENDPOINT_KEY, 0), 2)
+            dll.ole32.PropVariantClear.assert_called_once()
 
     def test_rollback_failure_does_not_prevent_other_changed_devices_restoring(self):
         for item in self.plan:
@@ -140,10 +136,9 @@ class DescriptionTests(unittest.TestCase):
         self.assertEqual([item[0] for item in self.api.calls], ['sixteen', 'capture', 'render'])
         self.assertEqual(self.api.endpoints[:2], endpoints()[:2])
 
-    def test_native_failure_identifies_property_and_endpoint(self):
-        with patch.object(native, 'com_initialized', return_value=nullcontext()), \
-                patch.object(native, 'create', return_value=1), \
-                patch.object(native, 'method', return_value=lambda *args: -2147024891), \
-                patch.object(native, 'release'):
-            with self.assertRaisesRegex(OSError, 'endpoint=fixture; property=2; administrator='):
-                native.set_display_name('fixture', 'Description')
+    def test_name_writes_and_error_context_belong_to_the_native_worker(self):
+        admin = (Path(__file__).resolve().parents[1] / 'packaging/SetupAdmin.cs').read_text(encoding='utf-8-sig')
+        self.assertIn('foreach(uint pid in new uint[]{2})', admin)
+        self.assertIn('operation=SetPropertyValue; property=', admin)
+        self.assertIn('endpoint=', admin)
+        self.assertIn('administrator=', admin)

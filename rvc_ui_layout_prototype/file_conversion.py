@@ -26,7 +26,6 @@ logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 HUBERT_PATH = None  # Explicit override for the isolated hardware checker.
-RMVPE_ROOT = "assets/rmvpe"
 
 # The file pipeline implements these four; fcpe exists only in the realtime engine.
 FILE_ALGORITHMS = ("rmvpe", "pm", "harvest", "crepe")
@@ -251,8 +250,6 @@ class FileConversionEngine:
     def _ensure_runtime(self):
         if self.config is not None:
             return
-        os.chdir(PROJECT_ROOT)
-        os.environ.setdefault("rmvpe_root", RMVPE_ROOT)
         from configs.config import Config
         self.config = Config()
 
@@ -451,6 +448,7 @@ class FileConversionEngine:
             raise FileConversionError("検査中に入力ファイルが変更されました。再検査してください。")
         if job.audio_track == 'all':
             return self._convert_all(job, settings, inspection.info)
+        video = settings.video_format if inspection.info.video_codecs else ''
         self._progress(.03)
         # Decode the ENTIRE selected audio before loading HuBERT/the voice model.
         # Keep the established soundfile downmix/resampler for ordinary audio files.
@@ -464,7 +462,7 @@ class FileConversionEngine:
             raise FileConversionError("検査中に入力ファイルが変更されました。再検査してください。")
         duration = len(audio) / decode_rate
         reserve = int(duration * 48000 * 8)
-        if settings.video_format:
+        if video:
             reserve += inspection.info.stamp[0]
         validate_destination(job.target, reserve)
         self._progress(.10)
@@ -473,14 +471,14 @@ class FileConversionEngine:
         del audio
         self._progress(.90)
         self._abort_point()  # quit during the last segment: drop the result instead of saving it
-        if settings.video_format:
+        if video:
             count = round(duration * output_sr)
             converted = converted[:count] if len(converted) >= count else np.pad(converted, (0, count - len(converted)))
         try:
             if fingerprint(job.source) != inspection.info.stamp:
                 raise FileConversionError("検査中に入力ファイルが変更されました。再検査してください。")
             write_result(job.target, converted, output_sr, settings.output_format,
-                         job.source, inspection.track, settings.video_format, cancel=cancel)
+                         job.source, inspection.track, video, cancel=cancel)
         except (FileConversionAborted, MediaCancelled):
             raise  # quitting: no recovery file
         except Exception as exc:
@@ -571,6 +569,7 @@ class FileConversionEngine:
         for target in targets:
             validate_destination(target, reserve + (info.stamp[0] if video else 0))
         results = {}
+        published = {}
         with tempfile.TemporaryDirectory(prefix='.rvc-tracks-', dir=Path(job.target).parent) as folder:
             # Decode every track before loading models, including late decode failures.
             for i, track in enumerate(info.tracks):
@@ -605,28 +604,32 @@ class FileConversionEngine:
                     write_result(job.target, results, output_sr, settings.output_format,
                                  job.source, 'all', video, cancel=cancel)
                 else:
-                    for number, (target, data) in enumerate(zip(targets, results.values()), 1):
+                    for target, (ordinal, data) in zip(targets, results.items()):
                         self._abort_point()
                         write_result(target, data, output_sr, settings.output_format, cancel=cancel)
-                        self._progress(.90 + .09 * number / len(targets))
+                        published[ordinal] = target
+                        self._progress(.90 + .09 * len(published) / len(targets))
                 return '\n'.join(targets)
             except (FileConversionAborted, MediaCancelled):
                 # Each completed track is already public and may have been
                 # replaced by the user. Only discard our private temporary files.
                 raise
             except Exception as exc:
-                recovered = []
+                # A failed video mux needs every track. A split audio export
+                # needs only tracks that have not already been published.
                 for ordinal, data in results.items():
                     self._abort_point()
-                    path = plan_targets([job.target], Path(job.target).parent,
-                                        f'recovered_track{ordinal + 1}', 'wav')[0]
+                    if ordinal in published:
+                        continue
                     try:
+                        path = plan_targets([job.target], Path(job.target).parent,
+                                            f'recovered_track{ordinal + 1}', 'wav')[0]
                         write_audio(path, data, output_sr, 'wav')
-                        recovered.append(path)
+                        published[ordinal] = path
                     except Exception:
                         logger.exception('could not save recovered track')
-                if recovered:
-                    raise FileConversionError(str(exc) + '\n' + '\n'.join(recovered)) from exc
+                if published:
+                    raise FileConversionError(str(exc) + '\n' + '\n'.join(published.values())) from exc
                 raise
             finally:
                 for data in results.values():

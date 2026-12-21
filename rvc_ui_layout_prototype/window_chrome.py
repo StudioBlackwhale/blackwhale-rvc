@@ -22,6 +22,46 @@ MODE_TEXT_RIGHT_INSET = 24
 MODES = (('realtime', 'リアルタイム'), ('file', 'ファイル変換'))
 
 
+if sys.platform == 'win32':
+    import ctypes
+    from ctypes import wintypes
+
+    class _TrackMouse(ctypes.Structure):
+        _fields_ = [('cbSize', wintypes.DWORD), ('dwFlags', wintypes.DWORD),
+                    ('hwndTrack', wintypes.HWND), ('dwHoverTime', wintypes.DWORD)]
+
+    class _MonitorInfo(ctypes.Structure):
+        _fields_ = [('cbSize', wintypes.DWORD), ('rcMonitor', wintypes.RECT),
+                    ('rcWork', wintypes.RECT), ('dwFlags', wintypes.DWORD)]
+
+    # Keep our prototypes private. Native mouse and sizing events are hot paths.
+    _user32 = ctypes.WinDLL('user32')
+    _user32.IsZoomed.argtypes = [wintypes.HWND]
+    _user32.IsZoomed.restype = wintypes.BOOL
+    _user32.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+    _user32.ScreenToClient.restype = wintypes.BOOL
+    _user32.TrackMouseEvent.argtypes = [ctypes.POINTER(_TrackMouse)]
+    _user32.TrackMouseEvent.restype = wintypes.BOOL
+    _user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+    _user32.MonitorFromWindow.restype = wintypes.HMONITOR
+    _user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(_MonitorInfo)]
+    _user32.GetMonitorInfoW.restype = wintypes.BOOL
+    _user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    _user32.SendMessageW.restype = ctypes.c_ssize_t
+    _user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int,
+                                    ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    _user32.SetWindowPos.restype = wintypes.BOOL
+    _get_style = getattr(_user32, 'GetWindowLongPtrW', _user32.GetWindowLongW)
+    _get_style.argtypes = [wintypes.HWND, ctypes.c_int]
+    _get_style.restype = ctypes.c_ssize_t
+    _set_style = getattr(_user32, 'SetWindowLongPtrW', _user32.SetWindowLongW)
+    _set_style.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+    _set_style.restype = ctypes.c_ssize_t
+    _set_dwm_attribute = ctypes.WinDLL('dwmapi').DwmSetWindowAttribute
+    _set_dwm_attribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+    _set_dwm_attribute.restype = ctypes.c_long
+
+
 class ModeMenu(RoundedMenu):
     """Use alpha edges instead of a binary mask for this caption popup."""
     def __init__(self, parent=None):
@@ -302,15 +342,9 @@ class ChromeWindow(QMainWindow):
     def _toggle_maximized_once(self):
         try:
             if sys.platform == 'win32' and QApplication.platformName() == 'windows':
-                import ctypes
-                from ctypes import wintypes
-                user32 = ctypes.windll.user32
-                user32.IsZoomed.argtypes = [wintypes.HWND]
-                user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-                user32.SendMessageW.restype = ctypes.c_ssize_t
                 handle = int(self.winId())
-                command = 0xF120 if user32.IsZoomed(handle) else 0xF030
-                user32.SendMessageW(handle, 0x0112, command, 0)
+                command = 0xF120 if _user32.IsZoomed(handle) else 0xF030
+                _user32.SendMessageW(handle, 0x0112, command, 0)
             else:
                 self.showNormal() if self.isMaximized() else self.showMaximized()
         finally:
@@ -320,13 +354,10 @@ class ChromeWindow(QMainWindow):
         if sys.platform == 'win32' and QApplication.platformName() == 'windows' and sys.getwindowsversion().build >= 22000:
             # A binary QRegion creates stair-steps and prevents DWM smoothing.
             # Let Windows 11 render its regular ~8 DIP rounded window corners.
-            import ctypes
-            from ctypes import wintypes
             self.clearMask()
-            setter = ctypes.windll.dwmapi.DwmSetWindowAttribute
-            setter.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
             preference = ctypes.c_int(2)
-            self._native_rounding_result = setter(int(self.winId()), 33, ctypes.byref(preference), 4)
+            self._native_rounding_result = _set_dwm_attribute(
+                int(self.winId()), 33, ctypes.byref(preference), ctypes.sizeof(preference))
             return
         if self.isMaximized() or self.isFullScreen():
             self.clearMask()
@@ -341,24 +372,13 @@ class ChromeWindow(QMainWindow):
 
     def _prepare_native_frame(self):
         if sys.platform == 'win32' and QApplication.platformName() == 'windows':
-            import ctypes
-            from ctypes import wintypes
-            user32 = ctypes.windll.user32
-            get_style = user32.GetWindowLongPtrW
-            set_style = user32.SetWindowLongPtrW
-            get_style.argtypes = [wintypes.HWND, ctypes.c_int]
-            get_style.restype = ctypes.c_ssize_t
-            set_style.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
-            set_style.restype = ctypes.c_ssize_t
-            user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int,
-                                           ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
             handle = int(self.winId())
-            style = get_style(handle, -16)
+            style = _get_style(handle, -16)
             # Native frame capabilities without native frame painting.
             desired = style | 0x00C00000 | 0x00040000 | 0x00080000 | 0x00030000
             if style != desired:
-                set_style(handle, -16, desired)
-                user32.SetWindowPos(handle, None, 0, 0, 0, 0, 0x0037)
+                _set_style(handle, -16, desired)
+                _user32.SetWindowPos(handle, None, 0, 0, 0, 0, 0x0037)
         self._update_corner_mask()
 
     def setVisible(self, visible):
@@ -381,12 +401,7 @@ class ChromeWindow(QMainWindow):
 
     def nativeEvent(self, event_type, message):
         if sys.platform == 'win32' and getattr(self, '_custom_chrome', False):
-            import ctypes
-            from ctypes import wintypes
             msg = wintypes.MSG.from_address(int(message))
-            user32 = ctypes.windll.user32
-            user32.IsZoomed.argtypes = [wintypes.HWND]
-            user32.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
             if msg.message in (0x0085, 0x00AE, 0x00AF):  # Native caption paint
                 return True, 0
             if msg.message == 0x0086:  # WM_NCACTIVATE: all caption painting is ours
@@ -400,11 +415,8 @@ class ChromeWindow(QMainWindow):
                     self.nativePointerLeftClient.emit()
                     button.native_hover = msg.wParam == 9
                     button.update()
-                    class TrackMouse(ctypes.Structure):
-                        _fields_ = [('cbSize', wintypes.DWORD), ('dwFlags', wintypes.DWORD),
-                                    ('hwndTrack', wintypes.HWND), ('dwHoverTime', wintypes.DWORD)]
-                    tracking = TrackMouse(ctypes.sizeof(TrackMouse), 0x12, msg.hWnd, 0)
-                    user32.TrackMouseEvent(ctypes.byref(tracking))
+                    tracking = _TrackMouse(ctypes.sizeof(_TrackMouse), 0x12, msg.hWnd, 0)
+                    _user32.TrackMouseEvent(ctypes.byref(tracking))
                     return True, 0
                 if msg.message == 0x02A2:  # WM_NCMOUSELEAVE
                     self.nativePointerLeftClient.emit()
@@ -426,18 +438,12 @@ class ChromeWindow(QMainWindow):
                     return True, 0
             if msg.message == 0x0083 and msg.wParam:  # WM_NCCALCSIZE
                 rect = wintypes.RECT.from_address(msg.lParam)
-                if user32.IsZoomed(msg.hWnd):
+                if _user32.IsZoomed(msg.hWnd):
                     # The maximized outer frame extends beyond the work area.
-                    class MonitorInfo(ctypes.Structure):
-                        _fields_ = [('cbSize', wintypes.DWORD), ('rcMonitor', wintypes.RECT),
-                                    ('rcWork', wintypes.RECT), ('dwFlags', wintypes.DWORD)]
-                    user32.MonitorFromWindow.restype = wintypes.HANDLE
-                    user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
-                    user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MonitorInfo)]
-                    info = MonitorInfo()
+                    info = _MonitorInfo()
                     info.cbSize = ctypes.sizeof(info)
-                    monitor = user32.MonitorFromWindow(msg.hWnd, 2)
-                    if user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+                    monitor = _user32.MonitorFromWindow(msg.hWnd, 2)
+                    if _user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
                         work = info.rcWork
                         # IsZoomed can still describe the OLD state during a
                         # restore. Only trim a proposed rectangle that actually
@@ -451,7 +457,7 @@ class ChromeWindow(QMainWindow):
                 x = ctypes.c_short(msg.lParam & 0xffff).value
                 y = ctypes.c_short((msg.lParam >> 16) & 0xffff).value
                 point = wintypes.POINT(x, y)
-                user32.ScreenToClient(msg.hWnd, ctypes.byref(point))
+                _user32.ScreenToClient(msg.hWnd, ctypes.byref(point))
                 ratio = self.devicePixelRatioF()
                 local = QPoint(round(point.x/ratio), round(point.y/ratio))
                 hit = self.caption_hit_test(local)

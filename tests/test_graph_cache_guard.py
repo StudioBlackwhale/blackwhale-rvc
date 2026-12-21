@@ -132,8 +132,8 @@ except guard.CacheBusy:
         start_thread = threading.Thread.start
         original = policy.prune
         with patch.object(guard, '_managed', {self.root}), \
-                patch.object(policy, 'prune', side_effect=lambda path, manual:
-                             original(path, limit=used - 1, manual=manual)), \
+                patch.object(policy, 'prune', side_effect=lambda path, manual, cancel:
+                             original(path, limit=used - 1, manual=manual, cancel=cancel)), \
                 patch.object(threading.Thread, 'start', start):
             guard.request_cleanup(self.root)
             threads[-1].join(10)

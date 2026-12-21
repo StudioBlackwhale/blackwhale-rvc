@@ -22,6 +22,7 @@
 htmlcov/
 **/presets.json
 **/ui_state.json
+**/chatterbox_options.json
 **/settings-restore-journal.json
 **/backups/
 **/logs/

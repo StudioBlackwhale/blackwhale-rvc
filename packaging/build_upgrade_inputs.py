@@ -1,4 +1,4 @@
-"""Build trusted inputs for the 3.1.3 -> 4.0 Inno upgrade."""
+"""Build trusted inputs for the legacy -> 4.0 Inno upgrade."""
 import argparse
 import hashlib
 import json
@@ -8,11 +8,12 @@ import stat
 
 
 BASELINE_SHA256 = "5ae194ecf9379f347ff545b03376b22c0a6a26cb5a19277abd8e3fcb92e5b5cd"
+LEGACY_SHA256 = "0dcc3890763182026d21421d2852c0459bbba98b5afe74f532673848034c9db0"
 RUNTIME = (
     "python.exe", "python314.dll", "python314.zip", "vcruntime140.dll", "vcruntime140_1.dll",
     "_hashlib.pyd", "libcrypto-3.dll", "_queue.pyd", "_ctypes.pyd", "libffi-8.dll", "_bz2.pyd", "_lzma.pyd", "_zstd.pyd",
 )
-SCRIPTS = ("upgrade_migration.py", "verify_installed.py")
+SCRIPTS = ("upgrade_migration.py", "verify_installed.py", "legacy-releases.json")
 
 
 def _digest(path):
@@ -74,7 +75,12 @@ def build(stage, previous, current, output):
     for name in SCRIPTS:
         path = scripts / name
         _require_plain(path)
-        artifacts[name] = path.read_bytes()
+        data = path.read_bytes()
+        if name == 'legacy-releases.json':
+            data = data.replace(b'\r\n', b'\n')
+            if hashlib.sha256(data).hexdigest() != LEGACY_SHA256:
+                raise ValueError('Unrecognized legacy release catalog')
+        artifacts[name] = data
     output.mkdir(parents=True, exist_ok=False)
     for name, data in artifacts.items():
         (output / name).write_bytes(data)

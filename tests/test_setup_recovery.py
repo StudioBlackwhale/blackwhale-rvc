@@ -11,7 +11,7 @@ WIZARD = (BASE / 'SetupWizard.cs').read_text(encoding='utf-8-sig')
 class SetupRecoveryTests(unittest.TestCase):
     def test_legacy_recovery_needs_identity_manifest_and_single_writer(self):
         self.assertIn('SetupMutex=Global\\', ENGINE)
-        self.assertIn("if Action = 'prepare' then Args := Args + ' --registered-313'", ENGINE)
+        self.assertIn("if Action = 'prepare' then Args := Args + ' --registered-source'", ENGINE)
         self.assertIn('--uninstall-sha256 {#GetSHA256OfFile(UninstallUI)}', ENGINE)
         self.assertIn("if not FileExists(Folder + '.upgrade-4.0\\state.json')", ENGINE)
         self.assertIn('IsRestorable(phase)', WIZARD)

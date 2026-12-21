@@ -42,6 +42,7 @@ class CleanPolicyTests(unittest.TestCase):
         ))
         owned = [self.put(self.data / p) for p in (
             'compute.json', 'presets.json', 'ui_state.json', 'settings-restore-journal.json',
+            'chatterbox_options.json',
             'logs/realtime_backend.log', 'logs/installer-20261217-101010.log',
             'logs/audio-failure-' + 'b' * 32 + '.json',
             'backups/cable-names-20261217-080822-fdfdbfff.json',

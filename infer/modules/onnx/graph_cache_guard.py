@@ -98,15 +98,15 @@ def release(owner):
         request_cleanup(root)
 
 
-def cleanup(root, *, manual):
+def cleanup(root, *, manual, cancel=None):
     """Never wait for a converter, even when cleanup was explicitly requested."""
     from .graph_cache_policy import prune
 
     root = Path(root)
     if not root.exists():
         return 0
-    with access(root, exclusive=True):
-        return prune(root, manual=manual)
+    with access(root, exclusive=True, cancel=cancel):
+        return prune(root, manual=manual, cancel=cancel)
 
 
 # Only the app profile opts in. CLI export directories may be caller-owned.

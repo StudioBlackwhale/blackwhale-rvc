@@ -72,7 +72,8 @@ def property_value(store, fmtid, pid):
         if value.vt == 31:
             return c.wstring_at(value.value[0]) if value.value[0] else ''
         if value.vt == 19:
-            return int(value.value[0] or 0)
+            # VT_UI4 occupies only four bytes of the PROPVARIANT union.
+            return c.c_uint32.from_buffer(value, PROPVARIANT.value.offset).value
         return None
     finally:
         c.windll.ole32.PropVariantClear(c.byref(value))
@@ -158,34 +159,5 @@ def restore_defaults(previous):
             for item in previous:
                 if item['id'] in available and current.get((item['flow'], item['role'])) in cables and current.get((item['flow'], item['role'])) != item['id']:
                     check(method(policy, 13, c.c_long, c.c_wchar_p, c.c_int)(policy, item['id'], item['role']))
-        finally:
-            release(policy)
-
-
-def set_display_name(endpoint_id, name, description=None):
-    """Use the Windows policy service; do not edit driver files or registry ACLs.
-
-    IPolicyConfig is not a supported public Microsoft API. Caller must verify
-    readback and report failure on unsupported Windows versions, not fall back
-    to taking registry ownership or changing a different audio device.
-    """
-    with com_initialized():
-        policy = create('870af99c-171d-4f9e-af0d-e63df40c2bc9', 'f8679f50-850a-41cf-9c72-430f290290c8')
-        try:
-            function = method(policy, 12, c.c_long, c.c_wchar_p, c.c_int, c.POINTER(PROPERTYKEY), c.POINTER(PROPVARIANT))
-            # FriendlyName (14) is derived by Windows. Only change DeviceDesc;
-            # do not require a particular adapter suffix/spacing on readback.
-            for pid, label in ((2, description if description is not None else name),):
-                text = c.create_unicode_buffer(label)
-                value = PROPVARIANT()
-                value.vt = 31
-                value.value[0] = c.cast(text, c.c_void_p).value
-                key = PROPERTYKEY(GUID.of(DEVICE_KEY), pid)
-                try:
-                    check(function(policy, endpoint_id, False, c.byref(key), c.byref(value)))
-                except OSError as exc:
-                    elevated = bool(c.windll.shell32.IsUserAnAdmin())
-                    raise OSError('%s; operation=SetPropertyValue; endpoint=%s; property=%s; administrator=%s' %
-                                  (exc, endpoint_id, pid, elevated)) from exc
         finally:
             release(policy)

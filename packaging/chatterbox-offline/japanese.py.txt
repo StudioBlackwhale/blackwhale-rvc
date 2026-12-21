@@ -1,0 +1,50 @@
+# Blackwhale offline2. Keep the other language handlers independent of Sudachi.
+from threading import Lock
+
+_dicta = None
+_russian_stresser = None
+_ja_lock = Lock()
+_ja_tokenizer = None
+_kana_to_hira = str.maketrans({c: c - 0x60 for c in range(0x30A1, 0x30F7)})
+
+
+def is_kanji(c: str) -> bool:
+    return ("\u3400" <= c <= "\u4dbf" or "\u4e00" <= c <= "\u9fff"
+            or "\U00020000" <= c <= "\U000323af" or c in "々〆〇")
+
+
+def _ja_reading(token, tokenizer, *, split=True):
+    surface = token.surface()
+    if not any(map(is_kanji, surface)):
+        return surface
+    # Preserve the digits in numeric compounds such as 10万円. Sudachi's
+    # default numeric reading would spell out each individual digit.
+    if split and any(c.isdecimal() for c in surface):
+        import re
+        return "".join(
+            part if not any(map(is_kanji, part)) else
+            "".join(_ja_reading(m, tokenizer, split=False) for m in tokenizer.tokenize(part))
+            for part in re.split(r"(\d+)", surface) if part
+        )
+    reading = token.reading_form()
+    if not reading or reading == "*" or any(map(is_kanji, reading)):
+        return surface
+    hira = reading.translate(_kana_to_hira)
+    return (" " if hira.startswith(("は", "へ")) else "") + hira
+
+
+def hiragana_normalize(text: str) -> str:
+    """Read only Japanese kanji. Preserve kana, punctuation and unknown text."""
+    global _ja_tokenizer
+    # The multilingual tokenizer has already applied NFKD. Recompose dakuten
+    # before dictionary lookup and return the representation used by the model.
+    text = normalize("NFC", text)
+    if not any(map(is_kanji, text)):
+        return normalize("NFKD", text)
+    # A native tokenizer cannot handle concurrent tokenize calls.
+    with _ja_lock:
+        if _ja_tokenizer is None:
+            from sudachipy import Dictionary, SplitMode
+            _ja_tokenizer = Dictionary(dict="core").tokenizer(mode=SplitMode.A)
+        result = "".join(_ja_reading(m, _ja_tokenizer) for m in _ja_tokenizer.tokenize(text))
+    return normalize("NFKD", result)

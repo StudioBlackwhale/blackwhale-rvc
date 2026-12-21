@@ -55,14 +55,18 @@ class UpgradeEngineTests(unittest.TestCase):
         self.assertIn("CompareText(RemoveBackslashUnlessRoot(Registered), Folder) <> 0", check)
         self.assertIn("SafeRegisteredFolder(Folder)", check)
         prepare = body(self.auto, "procedure PrepareMigration;")
-        self.assertLess(prepare.index("MigrationRegistration('3.1.3')"), prepare.index("Migrate('prepare')"))
-        self.assertGreater(prepare.rindex("MigrationRegistration('3.1.3')"), prepare.index("Migrate('prepare')"))
+        self.assertLess(prepare.index("MigrationRegistration(MigrationVersion)"), prepare.index("Migrate('prepare')"))
+        self.assertGreater(prepare.rindex("MigrationRegistration(MigrationVersion)"), prepare.index("Migrate('prepare')"))
 
     def test_requested_mode_cannot_silently_change_across_elevation(self):
         mode = body(self.auto, "function PrepareToInstall(")
         registered, fresh = mode.split("MigrationRoot := Folder;", 1)
         self.assertIn("if ExpandConstant('{param:BWUPDATE|auto}') = '0' then Exit", registered)
-        self.assertIn("if not RegisteredUpgrade(Folder, '3.1.3') then Exit", registered)
+        self.assertIn("MigrationVersion := RegisteredSource(Folder)", registered)
+        self.assertIn("if MigrationVersion = '' then Exit", registered)
+        self.assertIn("RegisteredUpgrade(Folder, V)", body(self.auto, "function RegisteredSource("))
+        self.assertIn("--source-version ' + MigrationVersion", self.auto)
+        self.assertIn("--previous-manifest selected.json --layout unified", self.auto)
         self.assertIn("if RegisteredUpgrade(Folder, '4.0') then begin", registered)
         for item in ("runtime\\python39.dll", "runtime-dml\\python39.dll",
                      "rvc-build.json", "BlackwhaleRVC-Dev.exe"):
@@ -94,7 +98,7 @@ class UpgradeEngineTests(unittest.TestCase):
         self.assertIn("if CleanupPending then Result := 32", self.auto)
         self.assertIn("if MigrationActive or MigrationFailed then Result := 31", self.auto)
         rollback = body(self.auto, "procedure DeinitializeSetup;")
-        self.assertIn("if NativeInstallFinished or not MigrationRegistration('3.1.3') then", rollback)
+        self.assertIn("if NativeInstallFinished or not MigrationRegistration(MigrationVersion) then", rollback)
         self.assertIn("else if not Migrate('rollback')", rollback)
 
     def test_updates_leave_audio_and_language_untouched(self):

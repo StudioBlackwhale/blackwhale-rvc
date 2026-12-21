@@ -23,7 +23,7 @@ class FCPEInfer:
             ).view(1, 1, 9)
 
     def _graphable_model_infer(self, mel, decoder_mode, threshold):
-        """Run FCPE network and an exactly equivalent capture-safe decoder."""
+        """Run FCPE with capture-safe decoding and a silence fallback for invalid frames."""
         model = self.infer_model.model
         latent = model(mel)
         batch, frames, _ = latent.shape
@@ -31,25 +31,20 @@ class FCPEInfer:
 
         if decoder_mode == "argmax":
             confidence = torch.max(latent, dim=-1, keepdim=True).values
-            decoded = torch.sum(cents * latent, dim=-1, keepdim=True) / torch.sum(
-                latent, dim=-1, keepdim=True
-            )
         elif decoder_mode == "local_argmax":
             confidence, max_index = torch.max(latent, dim=-1, keepdim=True)
             local_index = self.local_offsets + (max_index - 4)
             local_index = local_index.clamp(0, model.out_dims - 1)
-            local_cents = torch.gather(cents, -1, local_index)
-            local_latent = torch.gather(latent, -1, local_index)
-            decoded = torch.sum(
-                local_cents * local_latent, dim=-1, keepdim=True
-            ) / torch.sum(local_latent, dim=-1, keepdim=True)
+            cents = torch.gather(cents, -1, local_index)
+            latent = torch.gather(latent, -1, local_index)
         else:
             raise ValueError("Unknown FCPE decoder mode: %s" % decoder_mode)
 
-        # Match torchfcpe's masking and cent-to-Hz formulas operation-for-operation.
-        confidence_mask = torch.ones_like(confidence)
-        confidence_mask.masked_fill_(confidence <= threshold, float("-inf"))
-        decoded = decoded * confidence_mask
+        # Avoid 0/0 and 0 * -inf without CPU reads during CUDA graph capture.
+        weight = latent.sum(dim=-1, keepdim=True)
+        voiced = (confidence > threshold) & (weight > 0) & torch.isfinite(weight)
+        decoded = (cents * latent).sum(dim=-1, keepdim=True) / weight.masked_fill(~voiced, 1)
+        decoded = decoded.masked_fill(~voiced | ~torch.isfinite(decoded), float("-inf"))
         return 10.0 * torch.pow(2.0, decoded / 1200.0)
 
     @torch.no_grad()

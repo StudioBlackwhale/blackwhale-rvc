@@ -1790,7 +1790,17 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             preset.get("name", ""), settings,
             lambda s, criteria: block_benchmark.RecommendationJob(s, criteria, max_processes=max_processes()),
             self)
-        accepted = dialog.exec()
+        self._recommendation_dialog = dialog
+        try:
+            accepted = dialog.exec()
+        finally:
+            self._recommendation_dialog = None
+            # An external application quit can unwind the nested event loop
+            # without going through the dialog or the tray's deferred close.
+            dialog.finish_interrupted_measurement()
+            dialog.deleteLater()
+        if getattr(self, '_shutting_down', False):
+            return
         if accepted and dialog.chosen:
             current = self._selected_preset() or {}
             now = RealtimeSettings.from_state(self._collect_runtime_state())
@@ -2572,8 +2582,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         reason = compute_backend.take_failure()
         if reason is None:
             return False
-        from compute_dialog import offer_cpu_recovery
-        QTimer.singleShot(0, lambda: offer_cpu_recovery(self, reason))
+        from compute_dialog import schedule_cpu_recovery
+        schedule_cpu_recovery(self, reason)
         return True
 
     def _on_processing_status_changed(self, state, reason, can_stop):
@@ -3085,6 +3095,13 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             self.update_responsive_layout(self.width(), self.height())
 
     def closeEvent(self, event):
+        self._shutting_down = True
+        timer = getattr(self, '_cpu_recovery_timer', None)
+        if timer is not None:
+            timer.stop()
+        dialog = getattr(self, '_recommendation_dialog', None)
+        if dialog is not None and dialog.worker is not None:
+            dialog.reject()
         mini = getattr(self, '_mini_window', None)
         if mini is not None:
             mini.hide()

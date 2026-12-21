@@ -1,5 +1,6 @@
 """Manage the derived AMD/Intel graphs without doing file I/O on the GUI thread."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
+from threading import Event
 import logging
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -24,7 +25,23 @@ CLEAR_ERROR = 'キャッシュを整理できませんでした。フォルダ�
 RETRY = '再確認'
 
 # A scan may outlive a closed dialog. Neither the job nor its result owns any Qt object.
-_jobs = ThreadPoolExecutor(max_workers=1, thread_name_prefix='onnx-cache')
+_jobs = None
+
+
+class _CacheJobs:
+    def __init__(self):
+        self.stop = Event()
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='onnx-cache')
+
+
+def shutdown_cache_jobs():
+    """Called on the GUI thread. Old panels cannot submit to a new application."""
+    global _jobs
+    jobs, _jobs = _jobs, None
+    if jobs is not None:
+        jobs.stop.set()
+        jobs.pool.shutdown(wait=False, cancel_futures=True)
+
 
 
 def _size(value):
@@ -34,13 +51,13 @@ def _size(value):
         value /= 1024
 
 
-def _inspect(clear):
+def _inspect(clear, cancel):
     from rvc_ui_layout_prototype import onnx_cache_control as cache
     freed = None
     try:
         if clear:
-            freed = cache.clear_cache()
-        return cache.cache_size(), freed, ''
+            freed = cache.clear_cache(cancel=cancel)
+        return cache.cache_size(cancel=cancel), freed, ''
     except cache.CacheBusy:
         return None, freed, BUSY
     except (OSError, RuntimeError):
@@ -61,6 +78,10 @@ class OnnxCachePanel(QWidget):
 
     def __init__(self, owner, parent=None):
         super().__init__(parent)
+        global _jobs
+        if _jobs is None:
+            _jobs = _CacheJobs()
+        self._jobs = _jobs
         self._owner = owner
         self._job = None
         self.clearing = False
@@ -141,13 +162,15 @@ class OnnxCachePanel(QWidget):
                 self._start(True)
 
     def _start(self, clear):
+        if self._jobs.stop.is_set():
+            return
         self._message('')
         self.action.setEnabled(False)
         self.size_label.setText(CLEARING if clear else READING)
         self.clearing = clear
         if clear:
             self.clearing_changed.emit(True)
-        self._job = _jobs.submit(_inspect, clear)
+        self._job = self._jobs.pool.submit(_inspect, clear, self._jobs.stop.is_set)
         self._timer.start()
 
     def _poll(self):
@@ -157,6 +180,11 @@ class OnnxCachePanel(QWidget):
         job, self._job = self._job, None
         try:
             self._used, freed, error = job.result()
+        except CancelledError:
+            if self.clearing:
+                self.clearing = False
+                self.clearing_changed.emit(False)
+            return
         except Exception:
             logging.getLogger(__name__).exception('Cannot access ONNX cache')
             self._used, freed, error = None, None, CLEAR_ERROR if self.clearing else READ_ERROR
@@ -164,10 +192,17 @@ class OnnxCachePanel(QWidget):
             self.clearing = False
             self.clearing_changed.emit(False)
         self.size_label.setText(_size(self._used) if self._used is not None else '—')
-        self.action.setText(RETRY if self._used is None else CLEAR)
-        self.action.setToolTip(self.action.text())
+        action = RETRY if self._used is None else CLEAR
+        self.action.setText(action)
+        self.action.setToolTip(action)
         self.action.setEnabled(self._used != 0)
-        status = ''
-        if freed is not None:
-            status = tr(CLEARED).format(size=_size(freed)) if freed else tr(NOTHING)
-        self._message(' '.join(filter(None, (status, tr(error)))))
+        # Keep source keys for live language changes. A failed rescan takes
+        # precedence over the success message for the preceding cleanup.
+        if error or freed is None:
+            self._message(error)
+        elif not freed:
+            self._message(NOTHING)
+        else:
+            self.notice.set_formatted_text(CLEARED, size=_size(freed))
+            self.notice.show()
+            self._fit_rows()

@@ -42,6 +42,12 @@ class HubertBundleTests(unittest.TestCase):
                     hubert._load_transformers(self.folder, "eager")
                 path.write_bytes(original)
 
+    def test_default_model_is_relative_to_project_not_cwd(self):
+        config = SimpleNamespace(device="cpu", is_half=False)
+        with patch.object(hubert, "LEGACY_FAIRSEQ", False), patch.object(hubert, "_load_transformers") as load:
+            hubert.load_hubert(config)
+        self.assertEqual(load.call_args.args[0], Path(hubert.__file__).resolve().parents[2] / hubert.HUBERT_DIR)
+
     def test_no_legacy_or_remote_fallback(self):
         (self.folder / "model.safetensors").unlink()
         config = SimpleNamespace(device="cpu", is_half=False)

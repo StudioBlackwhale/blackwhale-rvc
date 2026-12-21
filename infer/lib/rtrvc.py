@@ -1,6 +1,6 @@
-﻿from io import BytesIO
+from io import BytesIO
 import os
-import sys
+import threading
 import traceback
 from infer.lib import jit
 from infer.lib.feature_protect import protect_features
@@ -21,14 +21,12 @@ from torchaudio.transforms import Resample
 from infer.lib.path_compat import read_faiss_index
 from tools.cuda_graph import run_cuda_graph
 
-now_dir = os.getcwd()
-sys.path.append(now_dir)
-
 from configs.config import Config
 
 # config = Config()
 
 _manager = None
+_manager_lock = threading.Lock()
 
 
 # Harvest splits one block across worker processes; each part takes well under a second.
@@ -37,11 +35,13 @@ HARVEST_RESULT_TIMEOUT = 5.0
 
 def manager_dict():
     global _manager
-    if _manager is None:
-        from multiprocessing import Manager
+    with _manager_lock:
+        if _manager is None:
+            from multiprocessing import Manager
 
-        _manager = Manager()
+            _manager = Manager()
     return _manager.dict()
+
 
 def printt(strr, *args):
     if len(args) == 0:
@@ -84,6 +84,8 @@ class RVC:
             self.opt_q = opt_q
             # device="cpu"########强制cpu测试
             self.device = config.device
+            if str(self.device) == "cuda":
+                self.device = torch.device("cuda", torch.cuda.current_device())
             self.f0_up_key = key
             self.formant_shift = formant
             self.adaptive_f0_runtime = adaptive_f0_runtime
@@ -126,6 +128,14 @@ class RVC:
                 self._prepare_formant_kernel(int(pow(2, formant / 12) * self.tgt_sr // 100))
                 return
 
+            # A previous engine may refer to a mutable config. Only reuse models
+            # built with this device and precision, using the engine's snapshot.
+            if last_rvc is not None and (
+                hasattr(last_rvc, "_winml_binding")
+                or str(getattr(last_rvc, "device", self.device)) != str(self.device)
+                or getattr(last_rvc, "is_half", self.is_half) != self.is_half
+            ):
+                last_rvc = None
             if last_rvc is None:
                 self.model = load_hubert(config)
             else:
@@ -147,8 +157,6 @@ class RVC:
             def set_jit_model():
                 jit_pth_path = jit.synthesizer_jit_path(self.pth_path, self.is_half)
                 reload = False
-                if str(self.device) == "cuda":
-                    self.device = torch.device("cuda:0")
                 if os.path.exists(jit_pth_path):
                     cpt = jit.load(jit_pth_path)
                     model_device = cpt["device"]
@@ -198,13 +206,13 @@ class RVC:
                 self.tgt_sr = normalize_sample_rate(last_rvc.tgt_sr)
                 self.if_f0 = last_rvc.if_f0
                 self.version = last_rvc.version
-                self.is_half = last_rvc.is_half
                 if last_rvc.use_jit != self.use_jit:
                     set_synthesizer()
                 else:
                     self.net_g = last_rvc.net_g
 
-            if last_rvc is not None and hasattr(last_rvc, "model_rmvpe"):
+            if (last_rvc is not None and hasattr(last_rvc, "model_rmvpe")
+                    and last_rvc.use_jit == self.use_jit):
                 self.model_rmvpe = last_rvc.model_rmvpe
             if last_rvc is not None and hasattr(last_rvc, "model_fcpe"):
                 self.device_fcpe = last_rvc.device_fcpe
@@ -260,14 +268,12 @@ class RVC:
     def get_f0_post(self, f0):
         if not torch.is_tensor(f0):
             f0 = torch.from_numpy(f0)
-        f0 = f0.float().to(self.device).squeeze()
+        f0 = f0.float().to(self.device).reshape(-1)
+        # Keep non-finite estimates out of both the embedding and the continuous pitch.
+        f0 = torch.nan_to_num(f0, nan=0.0, posinf=0.0, neginf=0.0).clamp_min_(0)
         f0_mel = 1127 * torch.log(1 + f0 / 700)
-        f0_mel[f0_mel > 0] = (f0_mel[f0_mel > 0] - self.f0_mel_min) * 254 / (
-            self.f0_mel_max - self.f0_mel_min
-        ) + 1
-        f0_mel[f0_mel <= 1] = 1
-        f0_mel[f0_mel > 255] = 255
-        f0_coarse = torch.round(f0_mel).long()
+        f0_mel = (f0_mel - self.f0_mel_min) * 254 / (self.f0_mel_max - self.f0_mel_min) + 1
+        f0_coarse = torch.round(f0_mel.clamp_(1, 255)).long()
         return f0_coarse, f0
 
     def get_f0(self, x, f0_up_key, n_cpu, method="harvest", new_frame_count=None):
@@ -297,7 +303,9 @@ class RVC:
             f0 = f0[:p_len]
             f0 *= pow(2, f0_up_key / 12)
             return self.get_f0_post(f0)
-        if n_cpu == 1:
+        hop = 160  # 10 ms at 16 kHz
+        intervals = len(x) // hop
+        if n_cpu <= 1 or intervals < 2:
             f0, t = pyworld.harvest(
                 x.astype(np.double),
                 fs=16000,
@@ -308,20 +316,22 @@ class RVC:
             f0 = signal.medfilt(f0, 3)
             f0 *= pow(2, f0_up_key / 12)
             return self.get_f0_post(f0)
-        f0bak = np.zeros(x.shape[0] // 160 + 1, dtype=np.float64)
-        length = len(x)
-        part_length = 160 * ((length // 160 - 1) // n_cpu + 1)
-        n_cpu = (length // 160 - 1) // (part_length // 160) + 1
+        # WORLD returns the endpoint in addition to the complete 10 ms hops.
+        # Read two context frames on either side, but assign disjoint output
+        # intervals. A clipped right margin must never shorten a worker's part.
+        f0bak = np.empty(intervals + 1, dtype=np.float64)
+        width = (intervals + n_cpu - 1) // n_cpu
+        n_cpu = (intervals + width - 1) // width
         ts = ttime()
         res_f0 = manager_dict()
+        regions = []
         for idx in range(n_cpu):
-            tail = part_length * (idx + 1) + 320
-            if idx == 0:
-                self.inp_q.put((idx, x[:tail], res_f0, n_cpu, ts))
-            else:
-                self.inp_q.put(
-                    (idx, x[part_length * idx - 320 : tail], res_f0, n_cpu, ts)
-                )
+            start = idx * width
+            end = start + width if idx < n_cpu - 1 else len(f0bak)
+            left = max(0, start - 2)
+            regions.append((start, end, start - left))
+            chunk = x[left * hop : (end + 2) * hop]
+            self.inp_q.put((idx, chunk, res_f0, n_cpu, ts))
         # A worker that died or failed must not leave the audio thread waiting forever
         # (stop() also waits for the processing lock held here).
         deadline = ttime() + HARVEST_RESULT_TIMEOUT
@@ -339,19 +349,15 @@ class RVC:
                 continue
             if res_ts == ts:
                 break
-        f0s = [i[1] for i in sorted(res_f0.items(), key=lambda x: x[0])]
-        if len(f0s) < n_cpu or any(f0 is None for f0 in f0s):
+        results = dict(res_f0.items())
+        f0s = [results.get(idx) for idx in range(n_cpu)]
+        if any(f0 is None for f0 in f0s):
             raise RuntimeError("harvest のピッチ抽出に失敗しました。")
-        for idx, f0 in enumerate(f0s):
-            if idx == 0:
-                f0 = f0[:-3]
-            elif idx != n_cpu - 1:
-                f0 = f0[2:-3]
-            else:
-                f0 = f0[2:]
-            f0bak[part_length * idx // 160 : part_length * idx // 160 + f0.shape[0]] = (
-                f0
-            )
+        for (start, end, offset), f0 in zip(regions, f0s):
+            stop = offset + end - start
+            if len(f0) < stop:
+                raise RuntimeError("harvest のピッチ抽出に失敗しました。")
+            f0bak[start:end] = f0[offset:stop]
         f0bak = signal.medfilt(f0bak, 3)
         f0bak *= pow(2, f0_up_key / 12)
         return self.get_f0_post(f0bak)
@@ -377,14 +383,14 @@ class RVC:
 
     def get_f0_rmvpe(self, x, f0_up_key, new_frame_count=None):
         if hasattr(self, "model_rmvpe") == False:
-            from infer.lib.rmvpe import RMVPE
+            from infer.lib.rmvpe import RMVPE, rmvpe_model_path
 
             printt("Loading rmvpe model")
             self.model_rmvpe = RMVPE(
-                "assets/rmvpe/rmvpe.pt",
+                rmvpe_model_path(),
                 is_half=self.is_half,
                 device=self.device,
-                use_jit=self.config.use_jit,
+                use_jit=self.use_jit,
             )
         f0 = self.model_rmvpe.infer_from_audio(x, thred=0.03)
         runtime = self.adaptive_f0_runtime
@@ -431,8 +437,9 @@ class RVC:
         report_status = infer_count < 3 or infer_count % 100 == 0
         self.infer_count = infer_count + 1
         t1 = ttime()
+        is_half = getattr(self, "is_half", self.config.is_half)
         with torch.no_grad():
-            if self.config.is_half:
+            if is_half:
                 feats = input_wav.half().view(1, -1)
             else:
                 feats = input_wav.float().view(1, -1)
@@ -452,7 +459,7 @@ class RVC:
             selected = feats[0, skip_head // 2 :]
             npy = selected.cpu().numpy().astype("float32")
             npy = blend_index_features(npy, self.index, self.big_npy)
-            if self.config.is_half:
+            if is_half:
                 npy = npy.astype("float16")
             selected[:] = (
                 torch.from_numpy(npy).to(self.device) * self.index_rate

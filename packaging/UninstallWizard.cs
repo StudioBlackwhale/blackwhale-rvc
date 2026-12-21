@@ -164,6 +164,57 @@ sealed class UninstallWizard : Form {
             cancel.Text=T("닫기","Close");cancel.Enabled=true;
         }
     }
+    const string ScratchPrefix = "Blackwhale-Uninstall-";
+    const string WorkerName = "Blackwhale Uninstall.exe";
+    const string SessionKey = "BLACKWHALE_UNINSTALL_SESSION";
+    static string ScratchDirectory(Guid id) {
+        return Path.Combine(Path.GetTempPath(), ScratchPrefix + id.ToString("N"));
+    }
+
+    // Windows locks the running image. A short-lived system process waits for
+    // this worker to exit. Never interpolate paths, remove recursively, or
+    // sweep other sessions. A blocked cleanup must not prevent uninstallation.
+    const string CleanupScript = @"
+$ErrorActionPreference = 'Stop'
+if ($env:BLACKWHALE_UNINSTALL_SESSION -cnotmatch '\A[0-9a-f]{32}\z') { exit 1 }
+try {
+    $owner = [Diagnostics.Process]::GetProcessById([int]$env:BLACKWHALE_UNINSTALL_OWNER)
+    if (!$owner.WaitForExit(10000)) { exit 1 }
+} catch [ArgumentException] { }
+$dir = [IO.Path]::Combine([IO.Path]::GetTempPath(), '" + ScratchPrefix + @"' + $env:BLACKWHALE_UNINSTALL_SESSION)
+$file = [IO.Path]::Combine($dir, '" + WorkerName + @"')
+if ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint) { exit 1 }
+if ([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint) { exit 1 }
+$sha = [Security.Cryptography.SHA256]::Create()
+$stream = [IO.File]::Open($file, 'Open', 'Read', 'Read, Delete')
+try {
+    $hash = [BitConverter]::ToString($sha.ComputeHash($stream))
+    if ($hash -cne $env:BLACKWHALE_UNINSTALL_HASH) { exit 1 }
+    [IO.File]::Delete($file)
+} finally { $stream.Dispose(); $sha.Dispose() }
+[IO.Directory]::Delete($dir, $false)
+";
+    static void ScheduleCleanup() {
+        try {
+            Guid id;
+            if(!Guid.TryParseExact(Environment.GetEnvironmentVariable(SessionKey),"N",out id))return;
+            string file=Assembly.GetExecutingAssembly().Location;
+            if(!Same(file,Path.Combine(ScratchDirectory(id),WorkerName)))return;
+            string system=Environment.SystemDirectory;
+            var start=new ProcessStartInfo(Path.Combine(system,@"WindowsPowerShell\v1.0\powershell.exe"),
+                "-NoProfile -NonInteractive -WindowStyle Hidden -Command \""+CleanupScript+"\""){
+                WorkingDirectory=system, UseShellExecute=false, CreateNoWindow=true
+            };
+            start.EnvironmentVariables[SessionKey]=id.ToString("N");
+            using(var owner=Process.GetCurrentProcess())
+                start.EnvironmentVariables["BLACKWHALE_UNINSTALL_OWNER"]=owner.Id.ToString();
+            using(var sha=System.Security.Cryptography.SHA256.Create())
+            using(var stream=File.OpenRead(file))
+                start.EnvironmentVariables["BLACKWHALE_UNINSTALL_HASH"]=BitConverter.ToString(sha.ComputeHash(stream));
+            using(Process.Start(start)){}
+        } catch(Exception ex) { Trace.TraceWarning("Uninstall cleanup unavailable: "+ex.Message); }
+    }
+
     [STAThread] static void Main(string[] args) {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
 #if TEST
@@ -190,17 +241,36 @@ sealed class UninstallWizard : Form {
         }
 #endif
         if(args.Length==2&&args[0]=="--worker") {
-            string root=Path.GetFullPath(args[1]);
-            Application.Run(new UninstallWizard(root));return;
+            try {
+                string root=Path.GetFullPath(args[1]);
+                using(var form=new UninstallWizard(root))Application.Run(form);
+            } finally { ScheduleCleanup(); }
+            return;
         }
-        // Release our installed executable before Inno deletes it. The small,
-        // disposable copy stays in the user's temp directory, not the app tree.
+        // Release the installed executable before Inno deletes it.
         string source=Assembly.GetExecutingAssembly().Location;
         string installRoot=Path.GetDirectoryName(source);
-        string scratch=Path.Combine(Path.GetTempPath(),"Blackwhale-Uninstall-"+Guid.NewGuid().ToString("N"));
+        Guid id=Guid.NewGuid();
+        string scratch=ScratchDirectory(id);
+        string worker=Path.Combine(scratch,WorkerName);
         Directory.CreateDirectory(scratch);
-        string worker=Path.Combine(scratch,"Blackwhale Uninstall.exe");
-        File.Copy(source,worker,false);
-        using(var child=Process.Start(new ProcessStartInfo(worker,"--worker \""+installRoot+"\""){UseShellExecute=false,CreateNoWindow=true})){}
+        bool copied=false;
+        try {
+            File.Copy(source,worker,false);
+            copied=true;
+            var start=new ProcessStartInfo(worker,"--worker \""+installRoot+"\""){
+                WorkingDirectory=Environment.SystemDirectory, UseShellExecute=false, CreateNoWindow=true
+            };
+            start.EnvironmentVariables[SessionKey]=id.ToString("N");
+            using(Process.Start(start)){}
+        } catch {
+            try {
+                if((File.GetAttributes(scratch) & FileAttributes.ReparsePoint)==0) {
+                    if(copied)File.Delete(worker);
+                    Directory.Delete(scratch,false);
+                }
+            } catch(IOException){} catch(UnauthorizedAccessException){}
+            throw;
+        }
     }
 }

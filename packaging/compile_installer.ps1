@@ -4,7 +4,10 @@ param(
     [switch]$EnableUpgradeTrial,
     [string]$PreviousManifest = $env:BLACKWHALE_PREVIOUS_MANIFEST,
     [switch]$UnsignedLocal,
-    [switch]$SingleSlice
+    [switch]$SingleSlice,
+    [string]$OnlineTag,
+    [string]$OnlineDir,
+    [string]$OnlineRepo = 'StudioBlackwhale/blackwhale-rvc'
 )
 $Layout = $Layout.ToLowerInvariant()
 $ErrorActionPreference = 'Stop'
@@ -29,6 +32,15 @@ if ($hasChatterbox -and !$EnableUpgradeTrial) { $SingleSlice = $true }
 if ($UnsignedLocal) {
     $release = Join-Path $Scratch 'local-setup'
     $records = Join-Path $Scratch 'records'
+}
+$online = @{}
+if ($PSBoundParameters.ContainsKey('OnlineTag') -or $PSBoundParameters.ContainsKey('OnlineDir') -or $PSBoundParameters.ContainsKey('OnlineRepo')) {
+    . "$PSScriptRoot\online\OnlineBuild.ps1"
+    $online = Get-BlackwhaleOnlineOptions -Tag $OnlineTag -Repo $OnlineRepo -Directory $OnlineDir -DefaultParent $release -Stage $stage
+}
+if ($online.Count) {
+    if ($EnableUpgradeTrial) { throw 'The isolated upgrade trial cannot create an online setup.' }
+    $SingleSlice = $true
 }
 if ($EnableUpgradeTrial) {
     # A trial must not publish, sign or replace release installers or release records.
@@ -87,14 +99,18 @@ if ($SingleSlice) {
         throw 'Expected a single Inno data file.'
     }
     $slice = $slices[0].FullName
-    # The EXE and data file must travel together. Keep the EXE out of release/.
-    $wrapper = Join-Path $buildRoot 'Blackwhale-RVCv2-Client-4.0-Setup.exe'
+    if ($online.Count) {
+        $wrapper = Join-Path $release 'Blackwhale-RVCv2-Client-4.0-OnlineSetup.exe'
+    } else {
+        # Only the offline pair needs the ZIP64 container.
+        $wrapper = Join-Path $buildRoot 'Blackwhale-RVCv2-Client-4.0-Setup.exe'
+    }
 }
 if (!$UnsignedLocal) { & "$root\sign.ps1" -File $engine }
-& "$PSScriptRoot\build_setup_wizard.ps1" -Scratch $Scratch -Engine $engine -Output $wrapper -Slice $slice -UnsignedLocal:$UnsignedLocal -AutoUpgrade:$autoUpgrade
+& "$PSScriptRoot\build_setup_wizard.ps1" -Scratch $Scratch -Engine $engine -Output $wrapper -Slice $slice -UnsignedLocal:$UnsignedLocal -AutoUpgrade:$autoUpgrade @online
 if (!$UnsignedLocal) { & "$root\sign.ps1" -File $wrapper }
 $artifact = $wrapper
-if ($SingleSlice) {
+if ($SingleSlice -and !$online.Count) {
     $artifact = Join-Path $release 'Blackwhale-RVCv2-Client-4.0-Setup.zip'
     & $python -I -B "$PSScriptRoot\build_setup_archive.py" $wrapper $slice $artifact "$Scratch\setup-wizard-build\slice.sha256"
     if ($LASTEXITCODE -ne 0) { throw 'ZIP64 packaging or verification failed.' }

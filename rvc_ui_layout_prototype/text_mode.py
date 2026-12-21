@@ -1,5 +1,7 @@
 """Offline text synthesis followed by the selected file RVC model."""
+import os
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QSignalBlocker
@@ -8,7 +10,9 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QGridLayout,
 
 from design_tokens import BORDER, FIELD, PRIMARY, TEXT, WHITE
 from file_mode import ExportFolderRow, FileModeActions, CARD_MARGINS, FILE_STATE_KEY, _translated_combo
-from file_conversion import plan_targets
+from file_conversion import FileJob, plan_targets
+from tts_options import TtsOptions, edit_options
+from tts_take import SpeechTake
 from configs import compute_backend
 import tts_bridge
 from tts_bridge import ENGINE_KEYS, TextConversionWorker, SynthesisError, runtime_paths, BAD_REFERENCE
@@ -54,7 +58,34 @@ class TextPanel(QWidget):
         upper = QVBoxLayout(self.top)
         upper.setContentsMargins(0, 0, 0, 0)
         upper.setSpacing(10)
-        upper.addWidget(label('Text to RVC', 'SectionTitle'))
+        heading = QHBoxLayout()
+        heading.addWidget(label('Text to RVC', 'SectionTitle'))
+        heading.addStretch(1)
+        self.data_root = data_root or app_environment.PROFILE.data_root
+        self.advanced = TtsOptions.load(self.data_root)
+        self.edit_advanced = action('Chatterboxの詳細設定', 'settings', height=32)
+        self.edit_advanced.setToolTip('Chatterboxの詳細設定')
+        self.edit_advanced.clicked.connect(self._edit_options)
+        heading.addWidget(self.edit_advanced)
+        upper.addLayout(heading)
+        self.take = None
+        self.make_take = action('原音を生成')
+        self.play_take = action('原音を聴く', 'play')
+        self.save_take = action('原音を保存')
+        self.reconvert = action('再変換')
+        self.make_take.setToolTip('RVCを使わずに原音だけを生成します。最後の原音はアプリ終了時に消去されます。')
+        self.play_take.setToolTip('最後に生成した原音をモニタで再生します。')
+        self.save_take.setToolTip('最後の原音を保存先に16ビットWAVで書き出します。')
+        self.reconvert.setToolTip('文章を読み直さず、最後の原音を現在のモデルと設定で変換します。')
+        self.play_take.clicked.connect(self._listen)
+        self.take_controls = (self.make_take, self.play_take, self.save_take, self.reconvert)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        for control in self.take_controls:
+            control.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            control.setEnabled(False)
+            row.addWidget(control, 1)
+        upper.addLayout(row)
         self.editor = QPlainTextEdit()
         self.editor.setProperty('i18n_placeholderText', '読み上げたい文章を入力してください。')
         self.editor.setObjectName('tts_text')
@@ -110,7 +141,7 @@ class TextPanel(QWidget):
             grid.addWidget(title_label, (index // 2) * 2, index % 2)
             grid.addWidget(combo, (index // 2) * 2 + 1, index % 2)
             self.controls[key] = (title_label, combo)
-        self.library = ReferenceLibrary(data_root or app_environment.PROFILE.data_root)
+        self.library = ReferenceLibrary(self.data_root)
         self.player = Audition(self, self.window())
         self._dialog = None
         self.reference_path = ''
@@ -134,7 +165,7 @@ class TextPanel(QWidget):
         self.speed = slider_row('速度', 'float', .5, 2., .05, 1., decimals=2,
                                 available_width=378, label_width=90)
         self.speed.setToolTip('MeloTTSの速度倍率です。1.00で標準の速さになります。')
-        self.expression = slider_row('表現の強さ', 'float', 0., 1., .05, .5, decimals=2,
+        self.expression = slider_row('表現の強さ', 'float', 0., 2., .05, .5, decimals=2,
                                      available_width=378, label_width=90)
         self.expression.setToolTip('Chatterboxの表現の強さです。高くすると話す速さも変わる場合があります。')
         self.options.addWidget(self.speed)
@@ -178,16 +209,39 @@ class TextPanel(QWidget):
     def set_folder(self, path):
         self.destination.set_folder(path)
 
+    def _edit_options(self):
+        self.player.cancel()
+        options = edit_options(self, self.data_root, self.advanced)
+        if options is not None:
+            self.advanced = options
+            if not options.keep_warm:
+                tts_bridge.release_warm()
+
+    def replace_take(self, take):
+        self.player.cancel()
+        if self.take is not None:
+            self.take.close()
+        self.take = take
+
+    def _listen(self):
+        if self.take is not None:
+            self.player.toggle(self.play_take, str(self.take.path))
+
     def request(self):
         index = self.engine.currentData()
-        return dict(engine=ENGINE_KEYS[index], text=self.editor.toPlainText().strip(),
-                    language=LANGUAGE_KEYS[self.controls['language'][1].currentIndex()],
-                    voice=self.controls['voice'][1].currentText(),
-                    speed=float(self.speed.value_box.value()),
-                    expression=float(self.expression.value_box.value()),
-                    reference=self.reference_path if index == 2 else '',
-                    delivery={key: self.controls[key][1].currentIndex() for key in
-                              ('style', 'emotion', 'intonation', 'tempo')} if index == 3 else {})
+        text = self.editor.toPlainText().strip()
+        request = dict(engine=ENGINE_KEYS[index], text=text,
+                       language=LANGUAGE_KEYS[self.controls['language'][1].currentIndex()],
+                       voice=self.controls['voice'][1].currentText(),
+                       speed=float(self.speed.value_box.value()),
+                       expression=float(self.expression.value_box.value()),
+                       reference=self.reference_path if index == CHATTERBOX else '',
+                       delivery={key: self.controls[key][1].currentIndex() for key in
+                                 ('style', 'emotion', 'intonation', 'tempo')} if index == 3 else {})
+        if index == CHATTERBOX:
+            request.update(text=self.advanced.apply(text), cfg=self.advanced.cfg,
+                           keep_warm=self.advanced.keep_warm)
+        return request
 
     def hideEvent(self, event):
         self.player.cancel()
@@ -272,7 +326,11 @@ class TextPanel(QWidget):
         if self._active_engine == 0 and self.controls['voice'][1].currentText() in MELO_ENGLISH:
             self._english_voice = self.controls['voice'][1].currentText()
         self.player.cancel()
+        if self._active_engine == CHATTERBOX and index != CHATTERBOX:
+            tts_bridge.release_warm()
         self._active_engine = index
+        for control in (self.edit_advanced, *self.take_controls):
+            control.setVisible(index == CHATTERBOX)
         title, voice = self.controls['voice']
         title.setText('参照音声' if index == 2 else 'TTS話者')
         voice.setAccessibleName(title.text())
@@ -358,6 +416,11 @@ class TextModeActions(FileModeActions):
             self.text_result_button.clicked.connect(
                 lambda: panel.player.toggle(self.text_result_button, self._text_output))
             self.text_result_button.hide()
+            self._pending_take = None
+            self._text_job_mode = 'full'
+            panel.make_take.clicked.connect(lambda: self._start_text_job('preview'))
+            panel.save_take.clicked.connect(self._save_take)
+            panel.reconvert.clicked.connect(lambda: self._start_text_job('reuse'))
             panel.editor.textChanged.connect(self._sync_text_button)
             panel.engine.currentIndexChanged.connect(self._sync_text_button)
             panel.browse.clicked.connect(self._choose_text_folder)
@@ -380,6 +443,7 @@ class TextModeActions(FileModeActions):
             return super().enter_file_mode()
         if QApplication.activeModalWidget() is not None or self.file_conversion.is_running:
             return False
+        tts_bridge.release_warm()
         self._text_mode = False
         self._apply_file_mode_layout()
         self.save_settings_button.reset_feedback()
@@ -392,6 +456,8 @@ class TextModeActions(FileModeActions):
         was_text = getattr(self, '_text_mode', False)
         if was_text and self.file_conversion.is_running:
             return False
+        if was_text:
+            tts_bridge.release_warm()
         self._text_mode = False
         result = super().leave_file_mode()
         if not result:
@@ -406,6 +472,11 @@ class TextModeActions(FileModeActions):
             panel.player.cancel()
         super().shutdown_file_conversion()
         if panel is not None:
+            tts_bridge.release_warm()
+            panel.replace_take(None)
+            if self._pending_take is not None:
+                self._pending_take.close()
+                self._pending_take = None
             panel.library.clear_session()
 
     def _sync_file_settings_from_model(self):
@@ -482,6 +553,14 @@ class TextModeActions(FileModeActions):
         running = self.file_conversion.is_running
         btn = self.text_generate_button
         problem = '' if running else self._text_problem()
+        panel = self.text_card_frame
+        available = not running and panel.engine.currentData() == CHATTERBOX
+        has_take = available and panel.take is not None
+        panel.make_take.setEnabled(available and not os.environ.get(compute_backend.ENV_BLOCKED)
+                                   and bool(panel.editor.toPlainText().strip()))
+        panel.play_take.setEnabled(has_take)
+        panel.save_take.setEnabled(has_take)
+        panel.reconvert.setEnabled(has_take and not self._file_model_problem())
         btn.setEnabled(not problem and not getattr(self, '_text_cancelling', False))
         btn.setText('キャンセル' if running else '音声を生成')
         btn.setToolTip(problem or ('キャンセル' if running else '入力した文章を読み上げ、選択したモデルで変換してWAVで保存します。'))
@@ -498,42 +577,107 @@ class TextModeActions(FileModeActions):
             self._text_cancelling = True
             self.file_conversion.abort()
             self._render_file_status()
-            return
-        if self._text_problem():
-            return
+        elif not self._text_problem():
+            self._start_text_job('full')
+
+    def _text_target(self, source_only=False):
         panel = self.text_card_frame
-        panel.player.cancel()
-        request = panel.request()
-        try:
-            if request['engine'] != 'melo' or request['language'] != 'auto':
-                runtime_paths(request['engine'], request['language'])
-            if request['reference'] and not Path(request['reference']).is_file():
-                raise SynthesisError(BAD_REFERENCE)
-        except SynthesisError as exc:
-            AppMessageDialog('Text to RVC', tr(str(exc)), self).exec()
-            return
         if not panel.folder and not self._choose_text_folder():
-            return
+            return None
         try:
             directory = Path(panel.folder)
             directory.mkdir(parents=True, exist_ok=True)
-            name = (self._selected_preset() or {}).get('name')
+            name = 'TTS' if source_only else (self._selected_preset() or {}).get('name')
             source_name = ENGINES[panel.engine.currentData()] + '.wav'
-            target = plan_targets([source_name], directory, name, 'wav')[0]
+            return plan_targets([source_name], directory, name, 'wav')[0]
         except OSError as exc:
             from error_text import describe_error
             AppMessageDialog('書き出し先を作成できません', tr(describe_error(exc)), self).exec()
+            return None
+
+    def _save_take(self):
+        panel = self.text_card_frame
+        if not panel.take or self.file_conversion.is_running:
             return
-        # Snapshot the shared RVC controls. Hidden video/codec/noise options
-        # from an unrelated file queue must never affect synthesized audio.
-        settings = replace(self._file_settings(), video_format='', output_format='wav',
-                           resample_sr=0, dpdfnet_enabled=False, output_noise_cancel=False)
-        if not self.file_conversion.start([(request, target)], settings, worker_type=TextConversionWorker):
+        panel.player.cancel()
+        target = self._text_target(source_only=True)
+        if not target:
             return
+        try:
+            panel.take.export(target)
+        except (OSError, RuntimeError, ValueError) as exc:
+            from error_text import describe_error
+            AppMessageDialog('原音を保存できません', tr(describe_error(exc)), self).exec()
+            return
+        self._text_status = '原音を保存しました'
+        self._render_file_status()
+
+    def _start_text_job(self, mode):
+        if not getattr(self, '_text_mode', False) or self.file_conversion.is_running:
+            return
+        panel = self.text_card_frame
+        preview, reuse = mode == 'preview', mode == 'reuse'
+        if os.environ.get(compute_backend.ENV_BLOCKED):
+            return
+        if mode != 'full' and panel.engine.currentData() != CHATTERBOX:
+            return
+        panel.player.cancel()
+        if reuse:
+            if not panel.take or self._file_model_problem():
+                return
+            if not panel.take.path.is_file():
+                panel.replace_take(None)
+                self._sync_text_button()
+                AppMessageDialog('Text to RVC', tr('原音がありません。再生成してください。'), self).exec()
+                return
+        else:
+            request = panel.request()
+            if not request['text']:
+                return
+            try:
+                if request['engine'] != 'melo' or request['language'] != 'auto':
+                    runtime_paths(request['engine'], request['language'])
+                if request['reference'] and not Path(request['reference']).is_file():
+                    raise SynthesisError(BAD_REFERENCE)
+            except SynthesisError as exc:
+                AppMessageDialog('Text to RVC', tr(str(exc)), self).exec()
+                return
+        settings = target = None
+        if not preview:
+            target = self._text_target()
+            if not target:
+                return
+            # Ignore hidden video/codec/noise options from an unrelated file queue.
+            settings = replace(self._file_settings(), video_format='', output_format='wav',
+                               resample_sr=0, dpdfnet_enabled=False, output_noise_cancel=False)
+        take = None
+        if reuse:
+            # Use the current RVC settings even if the text or voice has since
+            # changed. The engine must never see a second synthesis request.
+            jobs = [FileJob(str(panel.take.path), target)]
+            worker = None
+        else:
+            jobs = [(request, target)]
+            worker = TextConversionWorker
+            if request['engine'] == 'chatterbox':
+                try:
+                    take = SpeechTake()
+                except OSError as exc:
+                    from error_text import describe_error
+                    AppMessageDialog('Text to RVC', tr(describe_error(exc)), self).exec()
+                    return
+                worker = partial(TextConversionWorker, take=take)
+        if not self.file_conversion.start(jobs, settings, worker_type=worker):
+            if take:
+                take.close()
+            return
+        self._pending_take = take
+        self._text_job_mode = mode
+        self._conversion_model = ''
         self._text_cancelling = False
         self._conversion_percent = 0
         self._text_error = self._text_output = ''
-        self._text_status = '音声合成中…'
+        self._text_status = '変換中…' if reuse else '音声合成中…'
         self.statusBar().clearMessage()
         self._lock_text_controls(True)
         self._render_file_status()
@@ -545,7 +689,7 @@ class TextModeActions(FileModeActions):
             # by the current engine rather than enabling everything at the end.
             controls = (self.preset_column, self.file_general_frame, self.title_bar.file_button,
                         panel.editor, panel.engine, panel.browse, panel.reference,
-                        panel.record, panel.manage, panel.voice_play,
+                        panel.record, panel.manage, panel.voice_play, panel.edit_advanced,
                         panel.speed, panel.expression, *(item[1] for item in panel.controls.values()))
             self._locked_text_controls = [item for item in controls if item.isEnabled()]
             for item in self._locked_text_controls:
@@ -579,8 +723,17 @@ class TextModeActions(FileModeActions):
             return
         self._text_cancelling = False
         self._lock_text_controls(False)
+        take, self._pending_take = self._pending_take, None
+        captured = bool(take and (not cancelled or self._text_output) and take.path.is_file())
+        if captured:
+            self.text_card_frame.replace_take(take)
+        elif take:
+            take.close()
+        if self._text_error or cancelled:
+            tts_bridge.release_warm()
         self._text_status = ('変換完了' if self._text_output else
-                             'キャンセルしました' if cancelled else 'エラー')
+                             'キャンセルしました' if cancelled else
+                             '原音を生成しました' if self._text_job_mode == 'preview' and captured else 'エラー')
         self._render_file_status()
         if self._text_error and not self._text_output and not cancelled and not self._offer_compute_recovery():
             AppMessageDialog('Text to RVC', tr(self._text_error), self).exec()

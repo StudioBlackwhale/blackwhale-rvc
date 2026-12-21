@@ -1,4 +1,4 @@
-﻿"""Headless realtime backend bridge for newRVCv2.
+"""Headless realtime backend bridge for newRVCv2.
 
 This module keeps the PySide UI separated from the old FreeSimpleGUI runtime
 while reusing the same realtime RVC processing chain.
@@ -156,7 +156,6 @@ def _load_runtime_modules() -> None:
     with _runtime_lock:
         if _runtime_loaded:
             return
-        os.chdir(PROJECT_ROOT)
         import numpy as _np
         import sounddevice as _sd
         import torch as _torch
@@ -971,7 +970,6 @@ class HeadlessRealtimeEngine:
         diagnostic_event("runtime_import_begin")
         _load_runtime_modules()
         diagnostic_event("runtime_import_complete")
-        os.chdir(PROJECT_ROOT)
         with self.lock:
             self._callback_error_reported = False
             self._prepared_signature = None
@@ -2225,11 +2223,7 @@ class HeadlessRealtimeEngine:
         conv_input = infer_wav[None, None, : self.sola_buffer_frame + self.sola_search_frame]
         cor_nom = F.conv1d(conv_input, self.sola_buffer[None, None, :])
         cor_den = torch.sqrt(F.conv1d(conv_input**2, self.sola_den_kernel) + 1e-8)
-        if sys.platform == "darwin":
-            _, sola_offset = torch.max(cor_nom[0, 0] / cor_den[0, 0])
-            sola_offset = sola_offset.item()
-        else:
-            sola_offset = torch.argmax(cor_nom[0, 0] / cor_den[0, 0]).item()
+        sola_offset = torch.argmax(cor_nom[0, 0] / cor_den[0, 0]).item()
         self._sola_offset = sola_offset
         infer_wav = infer_wav[sola_offset:]
         if not settings.use_pv:

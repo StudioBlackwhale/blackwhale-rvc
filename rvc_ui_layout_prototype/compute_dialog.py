@@ -33,13 +33,45 @@ RESTART_MESSAGE = '処理デバイスの変更を適用するため、アプリ�
 CPU_RECOVERY = 'GPUで処理を開始できませんでした。CPUに変更して再起動しますか？処理が遅くなる場合があります。キャンセルすると変換せずに設定を変更できます。'
 
 
-def offer_cpu_recovery(window, reason):
+def _can_offer_recovery(window):
     from shiboken6 import isValid
-    if not isValid(window):
+    return (isValid(window) and not QApplication.closingDown()
+            and not getattr(window, '_shutting_down', False)
+            and not getattr(window, '_showing_cpu_recovery', False))
+
+
+def schedule_cpu_recovery(window, reason, delay=0):
+    """Keep only the most recent failure and one window-owned retry timer."""
+    if not _can_offer_recovery(window):
+        return
+    timer = getattr(window, '_cpu_recovery_timer', None)
+    if timer is None:
+        timer = window._cpu_recovery_timer = QTimer(window)
+        timer.setSingleShot(True)
+        timer.timeout.connect(lambda: offer_cpu_recovery(window, window._cpu_recovery_reason))
+        QApplication.instance().aboutToQuit.connect(timer.stop)
+    window._cpu_recovery_reason = reason
+    if not timer.isActive():
+        timer.start(delay)
+
+
+def offer_cpu_recovery(window, reason):
+    if not _can_offer_recovery(window):
         return
     if QApplication.activeModalWidget() is not None:
-        QTimer.singleShot(200, lambda: offer_cpu_recovery(window, reason))
+        schedule_cpu_recovery(window, reason, 200)
         return
+    timer = getattr(window, '_cpu_recovery_timer', None)
+    if timer is not None:
+        timer.stop()
+    window._showing_cpu_recovery = True
+    try:
+        _show_cpu_recovery(window, reason)
+    finally:
+        window._showing_cpu_recovery = False
+
+
+def _show_cpu_recovery(window, reason):
     import main_window as module
     if compute_backend.active_backend() == compute_backend.WINDOWS_ML:
         detail = tr(WINML_RECOVERY)
@@ -49,7 +81,7 @@ def offer_cpu_recovery(window, reason):
     dialog = AppMessageDialog('処理デバイスエラー', tr(CPU_RECOVERY) + '\n\n' + detail, window, confirm=True)
     accepted = dialog.exec() == QDialog.Accepted
     dialog.deleteLater()
-    if not accepted:
+    if not accepted or getattr(window, '_shutting_down', False):
         return
     previous = compute_backend.load_preference(module.APP_DATA_DIR)
     try:

@@ -24,7 +24,7 @@ class InspectionRequest:
     video_format: str
 
     def for_media(self, info):
-        if self.video_format and self.track == 'all' and info is not None and not info.video_codecs:
+        if self.video_format and info is not None and not info.video_codecs:
             return replace(self, video_format='')
         return self
 

@@ -48,6 +48,26 @@ class GraphCachePolicyTests(unittest.TestCase):
         os.utime(marker, (1600000000 + used,) * 2)
         return folder
 
+    def test_cancel_scan_and_cancel_before_removal_preserve_generation(self):
+        from concurrent.futures import CancelledError
+        folder = self.graph("voice")
+        with self.assertRaises(CancelledError):
+            policy.cache_size(self.root, cancel=lambda: True)
+        stop = False
+        original = policy._verified
+
+        def stop_after_hash(*args):
+            nonlocal stop
+            ok = original(*args)
+            stop = True
+            return ok
+
+        with patch.object(policy, "_verified", side_effect=stop_after_hash):
+            with self.assertRaises(CancelledError):
+                policy.prune(self.root, manual=True, cancel=lambda: stop)
+        self.assertTrue((folder / "synth.onnx.data").exists())
+        self.assertEqual(policy.cache_size(self.root), 12)
+
     def test_measurement_and_under_budget_prune_do_not_read_payload(self):
         self.assertEqual(policy.DEFAULT_LIMIT, 5 * 1024 ** 3)
         self.assertEqual(policy.cache_size(self.root), 0)

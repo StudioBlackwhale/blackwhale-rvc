@@ -58,6 +58,11 @@ class LayoutTests(unittest.TestCase):
         doc = json.loads(Path(manifest.__file__).with_name('chatterbox-weights.json').read_text('utf-8'))
         rows = [dict(path='assets/chatterbox/' + item['name'], size=item['size'], sha256=item['sha256'])
                 for item in doc['files']]
+        japanese = json.loads(Path(manifest.__file__).with_name('chatterbox-japanese.json').read_text('utf8'))
+        self.assertIn('sudachidict_core/resources/system.dic', japanese)
+        self.assertIn('sudachipy/sudachipy.pyd', japanese)
+        rows.extend(dict(path='runtime/Lib/site-packages/' + name, **info)
+                    for name, info in japanese.items())
         packages = [{'name': 'Chatterbox_TTS'}]
         manifest.check_chatterbox_models(rows, packages)
         self.assertIn('assets/chatterbox/spacy_ontonotes/weights.npz', {row['path'] for row in rows})
@@ -68,6 +73,10 @@ class LayoutTests(unittest.TestCase):
             manifest.check_chatterbox_models(rows, [])
         with self.assertRaises(RuntimeError):
             manifest.check_chatterbox_models(rows + [dict(rows[0], path='assets/chatterbox/private.wav')], packages)
+        dic = next(row for row in rows if row['path'].endswith('/system.dic'))
+        damaged = [dict(row, sha256='0' * 64) if row is dic else row for row in rows]
+        with self.assertRaisesRegex(RuntimeError, 'system.dic'):
+            manifest.check_chatterbox_models(damaged, packages)
         rows[0]['sha256'] = '0' * 64
         with self.assertRaises(RuntimeError):
             manifest.check_chatterbox_models(rows, packages)
@@ -87,6 +96,10 @@ class LayoutTests(unittest.TestCase):
                 self.assertEqual({'onnxruntime'}, versions.keys() & manifest.MODULE_PROVIDERS['onnxruntime'])
                 self.assertEqual('0.6.0', versions['dpdfnet'])
                 self.assertEqual('chatterbox-tts' in versions, filename == 'runtime-314-chatterbox.lock')
+                if 'chatterbox-tts' in versions:
+                    self.assertEqual(versions['sudachipy'], '0.7.0')
+                    self.assertEqual(versions['sudachidict-core'], '20261015')
+                    self.assertNotIn('pykakasi', versions)
                 manifest.check_locked_packages(packages, lock)
                 packages[0]['version'] = '2.15.0+cpu'
                 with self.assertRaisesRegex(RuntimeError, 'requires torch'):

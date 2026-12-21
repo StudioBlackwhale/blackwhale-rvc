@@ -4,7 +4,6 @@ import hashlib
 import json
 import subprocess
 import sys
-from concurrent.futures import CancelledError
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -12,6 +11,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(PROJECT))
 from configs.compute_backend import ComputeUnavailableError
 from infer.modules.onnx import graph_verification, vendor_ep, winml_session
+from infer.modules.onnx.worker_process import run_worker
 from infer.modules.onnx.artifact_cache import FILES, digest, prepare
 
 EXPORTER = PROJECT / "tools/verify_onnx_export.py"
@@ -34,22 +34,7 @@ def identity(model, device_id):
 
 def _run(work, cancel, *args):
     command = [sys.executable, "-I", "-B", str(EXPORTER), *map(str, args)]
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    with subprocess.Popen(command, cwd=work, creationflags=flags, stdout=subprocess.DEVNULL) as proc:
-        try:
-            while proc.poll() is None:
-                if cancel():
-                    raise CancelledError()
-                try:
-                    proc.wait(timeout=0.1)
-                except subprocess.TimeoutExpired:
-                    pass
-            if proc.returncode:
-                raise subprocess.CalledProcessError(proc.returncode, command)
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
+    run_worker(command, work, f"Synthesis {args[0]}", cancel)
 
 
 def verify_synth(work, payload, key, cancel, progress):
@@ -65,7 +50,8 @@ def verify_synth(work, payload, key, cancel, progress):
             if target == "cpu":
                 raise
             provider = key["device"]["provider"]
-            raise ComputeUnavailableError(f"Synthesis verification failed on {provider} ({exc.returncode})") from exc
+            reason = f": {exc.stderr}" if exc.stderr else ""
+            raise ComputeUnavailableError(f"Synthesis verification failed on {provider} ({exc.returncode}){reason}") from exc
         data = json.loads(report.read_text(encoding="utf-8"))
         if data["model_sha256"] != key["model"] or data["opsets"][""] != key["opset"]:
             raise ValueError("Export inputs mismatch")

@@ -28,7 +28,10 @@ class UpgradeInputsTests(unittest.TestCase):
         (self.stage / "runtime").mkdir(parents=True)
         self.scripts.mkdir()
         for name in builder.SCRIPTS:
-            (self.scripts / name).write_text("pass", encoding="ascii")
+            if name.endswith('.json'):
+                (self.scripts / name).write_bytes((FILE.parent / name).read_bytes())
+            else:
+                (self.scripts / name).write_text("pass", encoding="ascii")
         self.rows = []
         for name in (".env", "BlackwhaleRVC.exe", *("runtime/" + n for n in builder.RUNTIME)):
             payload = name.encode("ascii")
@@ -83,6 +86,12 @@ class UpgradeInputsTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.build()
                 self.assertFalse(self.output.exists())
+
+    def test_unknown_release_table_rejected(self):
+        (self.scripts / "legacy-releases.json").write_text("{}", encoding="ascii")
+        with self.assertRaisesRegex(ValueError, "Unrecognized legacy release catalog"):
+            self.build()
+        self.assertFalse(self.output.exists())
 
     def test_missing_runtime_file_in_manifest(self):
         self.new.write_text(json.dumps(self.rows[:-1]), encoding="utf-8")

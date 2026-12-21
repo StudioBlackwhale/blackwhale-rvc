@@ -66,7 +66,7 @@ class CachePanelTests(unittest.TestCase):
             self.wait(lambda: self.panel._job is None)
 
     def test_confirm_cancel_clear_rescan_and_disable_when_empty(self):
-        def used():
+        def used(*, cancel):
             self.assertNotEqual(threading.current_thread(), threading.main_thread())
             return 0 if self.cache.clear_cache.called else 3 * 1024**3
 
@@ -88,7 +88,7 @@ class CachePanelTests(unittest.TestCase):
         self.dialog.reject()
         self.assertTrue(self.dialog.isVisible())
         self.wait(lambda: not p.clearing)
-        self.cache.clear_cache.assert_called_once_with()
+        self.cache.clear_cache.assert_called_once_with(cancel=p._jobs.stop.is_set)
         self.assertTrue(self.dialog.save_button.isEnabled())
         self.assertEqual(p.size_label.text(), '0 B')
         self.assertIn('3 GiB', p.notice.text())
@@ -172,7 +172,7 @@ class CachePanelTests(unittest.TestCase):
     def test_dialog_can_close_during_scan(self):
         ready, release = threading.Event(), threading.Event()
 
-        def read():
+        def read(*, cancel):
             ready.set()
             release.wait(3)
             return 12
@@ -189,6 +189,42 @@ class CachePanelTests(unittest.TestCase):
             release.set()
         self.wait(result.done)
         self.cache.clear_cache.assert_not_called()
+
+    def test_change_language_after_read_error(self):
+        self.cache.cache_size.side_effect = OSError('read')
+        with self.assertLogs(ui.__name__):
+            self.show()
+        ui_i18n.set_language('en_US')
+        ui_i18n.retranslate_tree(self.dialog)
+        self.assertEqual(self.panel.action.toolTip(), ui.tr(ui.RETRY))
+        self.assertEqual(self.panel.notice.text(), ui.tr(ui.READ_ERROR))
+        self.dialog.reject()
+
+    def test_shutdown_interrupts_active_scan_and_does_not_restart_it(self):
+        from concurrent.futures import CancelledError
+        started = threading.Event()
+
+        def read(*, cancel):
+            started.set()
+            deadline = time.monotonic() + 3
+            while not cancel() and time.monotonic() < deadline:
+                time.sleep(.01)
+            if cancel():
+                raise CancelledError()
+            raise AssertionError("Never cancelled")
+
+        self.cache.cache_size.side_effect = read
+        self.show(wait=False)
+        self.wait(started.is_set)
+        job = self.panel._job
+        ui.shutdown_cache_jobs()
+        ui.shutdown_cache_jobs()
+        self.wait(job.done)
+        self.panel._poll()
+        self.panel._start(False)
+        self.assertIsNone(self.panel._job)
+        self.assertEqual(self.cache.cache_size.call_count, 1)
+        self.dialog.reject()
 
     def test_cache_text_translated_in_all_five_languages(self):
         for lang in ui_i18n.SUPPORTED_LANGUAGES:

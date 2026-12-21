@@ -246,6 +246,9 @@ class TrayController(QObject):
             if not self._exiting and not self.app.isSavingSession() and not self._confirm_quit():
                 event.ignore()  # keep converting; the window stays open
                 return True
+            if not self._exiting and not self.app.isSavingSession() and self._defer_measurement_exit():
+                event.ignore()
+                return True
             self._closed = True
             self.tray.hide()
             self.app.setQuitOnLastWindowClosed(True)
@@ -297,8 +300,23 @@ class TrayController(QObject):
             self.restore()  # from the tray: show the window so the question is not hidden behind others
         return confirm()
 
+    def _defer_measurement_exit(self):
+        dialog = getattr(self.window, '_recommendation_dialog', None)
+        if dialog is None or dialog.worker is None:
+            return False
+        # Keep the modal loop alive until its worker has actually stopped.
+        self._exiting = True
+        self.quit_action.setEnabled(False)
+        dialog.finished.connect(self._finish_quit)
+        dialog.reject()
+        return True
+
     def quit(self):
-        if not self._exiting and not self._confirm_quit():
-            return  # keep converting; nothing was closed
+        if self._exiting or not self._confirm_quit():
+            return
+        if not self._defer_measurement_exit():
+            self._finish_quit()
+
+    def _finish_quit(self):
         self.shutdown()
         self.app.quit()

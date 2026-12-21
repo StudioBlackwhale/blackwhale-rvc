@@ -1,10 +1,12 @@
 from io import BytesIO
 import os
 from typing import List
+from pathlib import Path
 import numpy as np
 import torch
 
 from infer.lib import jit
+from infer.lib.path_compat import torch_load
 
 try:
     # Fix "Torch not compiled with CUDA enabled"
@@ -374,6 +376,14 @@ class MelSpectrogram(torch.nn.Module):
         return log_mel_spec
 
 
+def rmvpe_model_path():
+    """Respect an explicit model directory even when the process cwd changes."""
+    root = os.environ.get("rmvpe_root")
+    if root:
+        return f"{root}/rmvpe.pt"
+    return str(Path(__file__).resolve().parents[2] / "assets" / "rmvpe" / "rmvpe.pt")
+
+
 class RMVPE:
     def __init__(self, model_path: str, is_half, device=None, use_jit=False, *, onnx_session=None,
                  use_cuda_graph=True):
@@ -382,7 +392,9 @@ class RMVPE:
         self._use_cuda_graph = use_cuda_graph
         self.is_half = is_half
         if device is None:
-            device = "cuda:0" if torch.cuda.is_available() else "cpu"
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        if str(device) == "cuda":
+            device = torch.device("cuda", torch.cuda.current_device())
         self.device = device
         self.mel_extractor = MelSpectrogram(
             is_half, 128, 16000, 1024, 160, None, 30, 8000
@@ -392,17 +404,13 @@ class RMVPE:
                 raise ValueError("External RMVPE sessions require CPU FP32 mel input")
             self.model = onnx_session
         else:
-            if str(self.device) == "cuda":
-                self.device = torch.device("cuda:0")
-
             def get_jit_model():
-                jit_model_path = model_path.rstrip(".pth")
-                jit_model_path += ".half.jit" if is_half else ".jit"
+                jit_model_path = jit.model_jit_path(model_path, is_half)
                 reload = False
                 if os.path.exists(jit_model_path):
                     ckpt = jit.load(jit_model_path)
                     model_device = ckpt["device"]
-                    if model_device != str(self.device):
+                    if str(model_device) != str(self.device):
                         reload = True
                 else:
                     reload = True
@@ -421,7 +429,7 @@ class RMVPE:
 
             def get_default_model():
                 model = E2E(4, 1, (2, 2))
-                ckpt = torch.load(model_path, map_location="cpu")
+                ckpt = torch_load(model_path, map_location="cpu")
                 model.load_state_dict(ckpt)
                 model.eval()
                 if is_half:
@@ -501,21 +509,13 @@ class RMVPE:
         return self.decode(hidden, thred=thred)
 
     def to_local_average_cents(self, salience, thred=0.05):
-        center = np.argmax(salience, axis=1)  # 帧长#index
-        salience = np.pad(salience, ((0, 0), (4, 4)))  # 帧长,368
-        center += 4
-        todo_salience = []
-        todo_cents_mapping = []
-        starts = center - 4
-        ends = center + 5
-        for idx in range(salience.shape[0]):
-            todo_salience.append(salience[:, starts[idx] : ends[idx]][idx])
-            todo_cents_mapping.append(self.cents_mapping[starts[idx] : ends[idx]])
-        todo_salience = np.array(todo_salience)  # 帧长，9
-        todo_cents_mapping = np.array(todo_cents_mapping)  # 帧长，9
-        product_sum = np.sum(todo_salience * todo_cents_mapping, 1)
-        weight_sum = np.sum(todo_salience, 1)  # 帧长
-        devided = product_sum / weight_sum  # 帧长
-        maxx = np.max(salience, axis=1)  # 帧长
-        devided[maxx <= thred] = 0
-        return devided
+        # The peak's original index is the start of its padded nine-bin window.
+        starts = np.argmax(salience, axis=1)
+        bins = starts[:, None] + np.arange(9)
+        padded = np.pad(salience, ((0, 0), (4, 4)))
+        weights = np.take_along_axis(padded, bins, axis=1)
+        weights[~np.isfinite(weights).all(axis=1)] = 0
+        product_sum = np.sum(weights * self.cents_mapping[bins], axis=1)
+        weight_sum = np.sum(weights, axis=1)
+        voiced = (weights[:, 4] > thred) & (weight_sum > 0)
+        return np.divide(product_sum, weight_sum, out=np.zeros_like(product_sum), where=voiced)

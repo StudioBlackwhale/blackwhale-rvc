@@ -39,8 +39,14 @@ class RestartTests(unittest.TestCase):
             launcher = root / 'BlackwhaleRVC-Dev.exe'
             launcher.touch()
             with patch.object(entry, 'PROFILE', SimpleNamespace(development=True)), patch.object(entry.subprocess, 'Popen') as launch:
-                entry.relaunch_development(root)
-                launch.assert_called_once_with([str(launcher)], cwd=str(root), close_fds=True)
+                backend = entry.compute_backend
+                with patch.dict('os.environ', {backend.ENV_BACKEND: backend.CPU,
+                                               backend.ENV_BLOCKED: 'previous process'}):
+                    entry.relaunch_development(root)
+                    clean = backend.launch_environment()
+                self.assertNotIn(backend.ENV_BACKEND, clean)
+                self.assertNotIn(backend.ENV_BLOCKED, clean)
+                launch.assert_called_once_with([str(launcher)], cwd=str(root), env=clean, close_fds=True)
 
     def test_source_fallback_uses_local_windowless_runtime(self):
         with tempfile.TemporaryDirectory() as folder:

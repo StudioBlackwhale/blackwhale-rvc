@@ -1,162 +1,93 @@
-"""Elevate only a bounded VB-CABLE name transaction, never user-settings migration."""
-import ctypes as c
-from ctypes import wintypes as w
+"""Relay only to the official wizard. Python never elevates or writes endpoint names."""
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
-import uuid
 import time
 import traceback
+import uuid
 
-# Embedded Python's isolated ._pth does not add the script directory.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-
-def rename_transaction(api, changes):
-    inventory = {e['id']: e for e in api.enumerate_endpoints()}
-    if not changes or len(changes) > 16:
-        raise ValueError('Invalid audio name transaction')
-    seen = set()
-    for item in changes:
-        if item['id'] in seen:
-            raise ValueError('Duplicate endpoint in audio transaction')
-        seen.add(item['id'])
-        current = inventory.get(item['id'], {})
-        if current.get('adapter') != 'VB-Audio Virtual Cable':
-            raise ValueError('Only VB-CABLE endpoints can be renamed')
-        if any(current.get(k) != item[k] for k in ('name', 'description')):
-            raise ValueError('Audio device names changed before approval')
-        for key in ('new_name', 'new_description'):
-            if not isinstance(item[key], str) or not 0 < len(item[key]) <= 256 or '\0' in item[key]:
-                raise ValueError('Invalid audio name')
-    attempted = []
-    try:
-        for item in changes:
-            attempted.append(item)
-            api.set_display_name(item['id'], item['new_name'], item['new_description'])
-        current = {e['id']: e for e in api.enumerate_endpoints()}
-        for item in changes:
-            found = current.get(item['id'], {})
-            if (found.get('description') != item['new_description'] or
-                    found.get('adapter') != 'VB-Audio Virtual Cable'):
-                raise RuntimeError('Windows did not confirm the new audio name')
-    except Exception as exc:
-        errors = []
-        for item in reversed(attempted):
-            try:
-                current = {e['id']: e for e in api.enumerate_endpoints()}
-                found = current.get(item['id'], {})
-                if found.get('adapter') != 'VB-Audio Virtual Cable':
-                    raise RuntimeError('Rollback endpoint is missing or replaced')
-                if found.get('description') == item['description']:
-                    continue  # Rejected writes must not trigger another write.
-                if found.get('description') != item['new_description']:
-                    raise RuntimeError('Concurrent audio edit; rollback did not overwrite it')
-                api.set_display_name(item['id'], item['name'], item['description'])
-                restored = {e['id']: e for e in api.enumerate_endpoints()}.get(item['id'], {})
-                if restored.get('description') != item['description'] or restored.get('adapter') != 'VB-Audio Virtual Cable':
-                    raise RuntimeError('Rollback readback failed')
-            except Exception as rollback:
-                errors.append(str(rollback))
-        raise RuntimeError(str(exc) + ('; rollback: '+ '; '.join(errors) if errors else '')) from exc
+BROKER = 'BLACKWHALE_SETUP_APPROVAL_DIR'
+ALIASES = frozenset(('Blackwhale Mic', 'Blackwhale Output', 'Blackwhale 16ch'))
 
 
-def run_elevated(executable, arguments):
-    class SHELLEXECUTEINFO(c.Structure):
-        _fields_ = [('cbSize', w.DWORD), ('fMask', c.c_ulong), ('hwnd', w.HWND),
-            ('lpVerb', w.LPCWSTR), ('lpFile', w.LPCWSTR), ('lpParameters', w.LPCWSTR),
-            ('lpDirectory', w.LPCWSTR), ('nShow', c.c_int), ('hInstApp', w.HINSTANCE),
-            ('lpIDList', c.c_void_p), ('lpClass', w.LPCWSTR), ('hkeyClass', w.HKEY),
-            ('dwHotKey', w.DWORD), ('hIcon', w.HANDLE), ('hProcess', w.HANDLE)]
-    info = SHELLEXECUTEINFO()
-    info.cbSize = c.sizeof(info)
-    info.fMask = 0x40 | 0x100  # process handle; suppress shell error UI
-    info.lpVerb = 'runas'
-    info.lpFile = str(executable)
-    info.lpParameters = subprocess.list2cmdline(arguments)
-    info.lpDirectory = str(Path(executable).parent)
-    info.nShow = 0
-    shell = c.WinDLL('shell32', use_last_error=True)
-    shell.ShellExecuteExW.argtypes = [c.POINTER(SHELLEXECUTEINFO)]
-    shell.ShellExecuteExW.restype = w.BOOL
-    if not shell.ShellExecuteExW(c.byref(info)):
-        code = c.get_last_error()
-        if code == 1223:
-            raise PermissionError('관리자 승인이 취소되어 장치 이름은 설정하지 않았습니다. 기존 VB-CABLE 이름으로 사용할 수 있습니다.')
-        raise OSError(code, 'Could not start administrator audio setup')
-    kernel = c.WinDLL('kernel32', use_last_error=True)
-    kernel.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
-    kernel.GetExitCodeProcess.argtypes = [w.HANDLE, c.POINTER(w.DWORD)]
-    kernel.CloseHandle.argtypes = [w.HANDLE]
-    try:
-        kernel.WaitForSingleObject(info.hProcess, 0xffffffff)
-        code = w.DWORD()
-        if not kernel.GetExitCodeProcess(info.hProcess, c.byref(code)):
-            raise OSError('Cannot read elevated setup exit code')
-        return code.value
-    finally:
-        kernel.CloseHandle(info.hProcess)
+def approval_directory():
+    value = os.environ.get(BROKER)
+    if not value or not Path(value).is_absolute() or not Path(value).is_dir():
+        raise PermissionError('Changing audio names requires the official setup wizard.')
+    return Path(value)
 
 
 class ElevatedNames:
     def __init__(self, api, data_dir):
         self.api = api
-        self.directory = Path(data_dir)/'logs'
+        self.directory = Path(data_dir) / 'logs'
+        self.originals = {}
 
-    def __getattr__(self, name):
-        return getattr(self.api, name)
+    def enumerate_endpoints(self):
+        return self.api.enumerate_endpoints()
+
+    def _validate(self, items):
+        # The privileged C# worker independently checks its own live snapshot.
+        # The relay accepts only known aliases or the exact prior pair from
+        # a successful batch in this same session (for route migration rollback).
+        if len(items) > 16:
+            raise ValueError('Invalid audio name transaction')
+        current = {e['id']: e for e in self.enumerate_endpoints()}
+        pending = {}
+        for item in items:
+            key = item['id']
+            device = current.get(key, {})
+            if key in pending or device.get('adapter') != 'VB-Audio Virtual Cable':
+                raise ValueError('Only distinct VB-CABLE endpoints can be renamed')
+            previous = (device['name'], device['description'])
+            if previous != (item['name'], item['description']):
+                raise ValueError('Audio device names changed before approval')
+            name, desc = item['new_name'], item['new_description']
+            if not (name in ALIASES and desc == name) and (name, desc) != self.originals.get(key):
+                raise ValueError('Invalid target audio name')
+            pending[key] = previous
+        return pending
 
     def set_display_names(self, items):
         if not items:
             return
-        self.directory.mkdir(parents=True, exist_ok=True)
-        broker = os.environ.get('BLACKWHALE_SETUP_APPROVAL_DIR')
-        directory = Path(broker) if broker else self.directory
-        request = directory/('audio-admin-'+uuid.uuid4().hex+'.json')
+        directory = approval_directory()
+        pending = self._validate(items)
+        payload = json.dumps(items, ensure_ascii=False).encode('utf-8')
+        if len(payload) > 65536:
+            raise ValueError('Audio request is too large')
+        request = directory / ('audio-admin-' + uuid.uuid4().hex + '.json')
         response = request.with_suffix('.result.json')
+        temporary = request.with_suffix('.pending')
         try:
-            temporary = request.with_suffix('.pending')
-            temporary.write_text(json.dumps(items, ensure_ascii=False), encoding='utf-8')
+            with temporary.open('xb') as stream:
+                stream.write(payload)
             temporary.replace(request)
-            if broker:
-                # The original-user installer forwards this bounded name request
-                # to the worker approved BEFORE extraction. Never re-prompt here.
-                deadline = time.monotonic() + 90
-                while not response.exists():
-                    if time.monotonic() >= deadline:
-                        raise RuntimeError('Approved setup worker did not return an audio result within 90 seconds')
-                    time.sleep(0.05)
-                code = 0
-            else:
-                code = run_elevated(sys.executable, ['-B', str(Path(__file__).resolve()), str(request)])
-            report = json.loads(response.read_text(encoding='utf-8')) if response.exists() else {}
-            if code or report.get('status') != 'ok':
-                raise RuntimeError(report.get('error', 'Administrator audio setup did not return a result (exit code %s)' % code))
+            deadline = time.monotonic() + 90
+            while not response.exists():
+                if time.monotonic() >= deadline:
+                    raise RuntimeError('Approved setup worker did not return an audio result within 90 seconds')
+                time.sleep(0.05)
+            report = json.loads(response.read_text(encoding='utf-8'))
+            if report.get('status') != 'ok':
+                raise RuntimeError(report.get('error') or 'Administrator audio setup failed')
+            for key, original in pending.items():
+                self.originals.setdefault(key, original)
         except Exception as exc:
-            if not isinstance(exc, PermissionError):
+            try:
+                self.directory.mkdir(parents=True, exist_ok=True)
                 (self.directory / ('audio-failure-' + uuid.uuid4().hex + '.json')).write_text(
                     json.dumps({'status':'error', 'error':str(exc), 'traceback':traceback.format_exc()}, ensure_ascii=False), encoding='utf-8')
+            except OSError:
+                pass  # Preserve the original failure.
             raise
         finally:
-            request.unlink(missing_ok=True)
-            response.unlink(missing_ok=True)
-
-
-def main():
-    request = Path(sys.argv[1]).resolve()
-    if request.suffix != '.json' or not request.name.startswith('audio-admin-'):
-        raise ValueError('Invalid request file')
-    try:
-        import windows_audio_endpoints as api
-        rename_transaction(api, json.loads(request.read_text(encoding='utf-8')))
-        result, code = {'status':'ok'}, 0
-    except Exception as exc:
-        result, code = {'status':'error', 'error':str(exc), 'traceback':traceback.format_exc()}, 1
-    request.with_suffix('.result.json').write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
-    return code
+            for path in (temporary, request, response):
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass  # The wizard also owns cleanup of the session directory.
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit('Audio name changes are available through the official setup wizard only.')

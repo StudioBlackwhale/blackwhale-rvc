@@ -328,6 +328,8 @@ def main():
             report = dict(status='ok', action=installation_action(endpoints, api.cable_service_present()),
                           endpoints=[item for item in endpoints if item.get('adapter') == CABLE_ADAPTER])
         else:
+            from audio_elevation import ElevatedNames, approval_directory
+            approval_directory()  # No journal/settings migration outside the approved wizard.
             data = Path(os.environ['LOCALAPPDATA']) / 'NewRVCv2 Realtime Client'
             from PySide6.QtCore import QLockFile
             data.mkdir(parents=True, exist_ok=True)
@@ -335,15 +337,17 @@ def main():
             setup_lock.setStaleLockTime(0)
             if not setup_lock.tryLock(0):
                 raise SetupRuntimeError('busy', 'Another audio setup is already running. Retry after it finishes.')
-            ensure_client_closed(data)
-            from audio_elevation import ElevatedNames
-            history, pending = reconcile_old_journals(api, data / 'backups')
-            journal = data / 'backups' / ('cable-names-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8] + '.json')
-            report = apply_aliases(ElevatedNames(api, data), data / 'ui_state.json', journal, history=history)
-            for path, old in pending:
-                old['status'] = 'superseded'
-                old['resolved_by'] = str(journal) if journal.exists() else 'current_names_verified'
-                atomic_json(path, old)
+            try:
+                ensure_client_closed(data)
+                history, pending = reconcile_old_journals(api, data / 'backups')
+                journal = data / 'backups' / ('cable-names-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8] + '.json')
+                report = apply_aliases(ElevatedNames(api, data), data / 'ui_state.json', journal, history=history)
+                for path, old in pending:
+                    old['status'] = 'superseded'
+                    old['resolved_by'] = str(journal) if journal.exists() else 'current_names_verified'
+                    atomic_json(path, old)
+            finally:
+                setup_lock.unlock()
         atomic_json(args.report, report)
         return 10 if report.get('action') == 'install' else 0
     except Exception as error:

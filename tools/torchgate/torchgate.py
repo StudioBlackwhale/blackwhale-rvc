@@ -162,8 +162,11 @@ class TorchGate(torch.nn.Module):
         else:
             XN_db = X_db
 
-        # calculate mean and standard deviation along the frequency axis
-        std_freq_noise, mean_freq_noise = torch.std_mean(XN_db, dim=-1)
+        # A lone noise frame has zero variance. Keep the original sample
+        # deviation for all longer reference windows.
+        std_freq_noise, mean_freq_noise = torch.std_mean(
+            XN_db, dim=-1, correction=1 if XN_db.shape[-1] > 1 else 0
+        )
 
         # compute noise threshold
         noise_thresh = mean_freq_noise + std_freq_noise * self.n_std_thresh_stationary
@@ -220,6 +223,8 @@ class TorchGate(torch.nn.Module):
             torch.Tensor: The denoised audio signal, with the same shape as the input signal.
         """
 
+        if x.shape[-1] == 0:
+            return x.clone()
         # Compute short-time Fourier transform (STFT)
         X = torch.stft(
             x,
@@ -260,6 +265,7 @@ class TorchGate(torch.nn.Module):
             win_length=self.win_length,
             center=True,
             window=self._window_for(Y),
+            length=x.shape[-1],
         )
 
         return y.to(dtype=x.dtype)

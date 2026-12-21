@@ -1,10 +1,11 @@
 """Offline media I/O and preflight. Never imports an RVC model or an audio device."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import lru_cache
 import heapq
 import itertools
 import io
+import logging
 import os
 from pathlib import Path
 import shutil
@@ -12,6 +13,8 @@ import tempfile
 
 import av
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 class MediaError(Exception):
@@ -194,6 +197,18 @@ def open_input(path):
     return av.open(str(path), options={'protocol_whitelist': 'file,pipe', 'err_detect': 'explode'})
 
 
+def _seconds(timestamp, time_base):
+    # Never treat an unknown source clock as seconds. That could change
+    # sync or turn a small gap into hours of silence.
+    if time_base is None or time_base <= 0:
+        raise MediaError('音声のタイムスタンプが不正です。')
+    return timestamp * time_base
+
+
+def _stream_start(stream):
+    return _seconds(stream.start_time, stream.time_base) if stream.start_time is not None else Fraction(0)
+
+
 def probe(path):
     stamp = fingerprint(path)
     try:
@@ -201,8 +216,8 @@ def probe(path):
             tracks = []
             for ordinal, stream in enumerate(source.streams.audio):
                 ctx = stream.codec_context
-                start = Fraction(stream.start_time or 0) * (stream.time_base or Fraction(1, 1))
-                duration = float(stream.duration * stream.time_base) if stream.duration else 0.0
+                start = _stream_start(stream)
+                duration = float(_seconds(stream.duration, stream.time_base)) if stream.duration else 0.0
                 tracks.append(AudioTrack(ordinal, stream.index, ctx.name, ctx.sample_rate or 0,
                                          ctx.channels, stream.metadata.get('title', ''), start, duration))
             videos = tuple(s.codec_context.name for s in source.streams.video
@@ -230,12 +245,13 @@ def _opus_start(path, stamp, ordinal):
         stream = source.streams.audio[ordinal]
         frame = next(source.decode(stream), None)
         if frame is not None and frame.pts is not None:
-            return frame.pts * frame.time_base
-        return Fraction(stream.start_time or 0) * (stream.time_base or Fraction(1, 1))
+            return _seconds(frame.pts, frame.time_base)
+        return _stream_start(stream)
 
 
 def decode(path, track=0, rate=16000, preview=False, cancel=None):
     """Decode before model preparation; preserve timestamp gaps instead of closing them."""
+    check_cancel(cancel)
     chunks = []
     length = 0
     with open_input(path) as source:
@@ -245,7 +261,7 @@ def decode(path, track=0, rate=16000, preview=False, cancel=None):
         stream.codec_context.thread_count = 1
         if stream.codec_context.channels in (1, 2) and not stream.codec_context.layout.channels:
             stream.codec_context.layout = 'mono' if stream.codec_context.channels == 1 else 'stereo'
-        origin = Fraction(stream.start_time) * stream.time_base if stream.start_time is not None else None
+        origin = _stream_start(stream) if stream.start_time is not None else None
         if _matroska_opus(stream, source.format.name):
             origin = None  # Do not insert pre-skip as silence before the first decoded sample.
         # Matroska usually timestamps each packet in milliseconds. Adjacent
@@ -264,7 +280,7 @@ def decode(path, track=0, rate=16000, preview=False, cancel=None):
             # A short inspection must not allocate a long silent gap just to
             # validate a handful of samples. Full conversion retains the gaps.
             if not preview and frame.pts is not None:
-                moment = frame.pts * frame.time_base
+                moment = _seconds(frame.pts, frame.time_base)
                 if origin is None:
                     origin = moment
                 position = round((moment - origin) * rate)
@@ -289,12 +305,16 @@ def decode(path, track=0, rate=16000, preview=False, cancel=None):
                 for target, original in zip(repaired.planes, frame.planes):
                     target.update(bytes(original)[:target.buffer_size].ljust(target.buffer_size, b'\0'))
                 repaired.sample_rate = frame.sample_rate
-                repaired.pts, repaired.time_base = frame.pts, frame.time_base
+                repaired.pts = frame.pts
+                if frame.time_base is not None:
+                    repaired.time_base = frame.time_base
                 frame = repaired
             # PyAV 10's resampler interprets input PTS in sample units, regardless of
             # the frame time base (MP3/ADTS use 1/14112000, MKV uses 1/1000).
             if frame.pts is not None:
-                frame.pts = round(frame.pts * frame.time_base * frame.sample_rate)
+                if not frame.sample_rate or frame.sample_rate < 0:
+                    raise MediaError('音声のタイムスタンプが不正です。')
+                frame.pts = round(_seconds(frame.pts, frame.time_base) * frame.sample_rate)
                 frame.time_base = Fraction(1, frame.sample_rate)
             for item in resampler.resample(frame):
                 append(item)
@@ -380,7 +400,7 @@ def copied_packets(source, mapping, preview=False, cancel=None):
         if preview:
             stamp = packet.dts if packet.dts is not None else packet.pts
             if stamp is not None:
-                moment = stamp * packet.time_base
+                moment = _seconds(stamp, packet.time_base)
                 if first is None:
                     first = moment
                 if moment - first > 1:
@@ -400,6 +420,7 @@ def _copy_stream_properties(original, target):
 
 def mux(path, audio, rate, audio_key, source_path=None, track=0, video_format='', preview=False, cancel=None):
     """Copy video/subtitles; replace a selected track or all tracks. No video decoder."""
+    check_cancel(cancel)
     spec = audio_format(audio_key)
     fmt = video_muxer(source_path, video_format)[0] if video_format else spec.muxer
     if not _allowed_audio_codec(fmt, spec.codec):
@@ -418,10 +439,11 @@ def mux(path, audio, rate, audio_key, source_path=None, track=0, video_format=''
                             if track == 'all' or n == track}
                 output.metadata.update(source.metadata)
                 for original in source.streams:
+                    check_cancel(cancel)
                     if original.index in selected:
                         replacement, actual_rate = add_audio(output, spec, rate)
                         _copy_stream_properties(original, replacement)
-                        start = Fraction(original.start_time or 0) * (original.time_base or Fraction(1, 1))
+                        start = _stream_start(original)
                         if _matroska_opus(original, source.format.name):
                             start = _opus_start(str(source_path), fingerprint(source_path), selected[original.index])
                         data = audio[selected[original.index]] if track == 'all' else audio
@@ -451,7 +473,9 @@ def mux(path, audio, rate, audio_key, source_path=None, track=0, video_format=''
                 moment = float('-inf')
                 for packet in packets:
                     if packet.dts is not None:
-                        moment = packet.dts * packet.time_base
+                        moment = _seconds(packet.dts, packet.time_base)
+                    elif packet.pts is not None:
+                        _seconds(packet.pts, packet.time_base)  # validate but retain decode order
                     yield (moment, next(sequence), packet)
             sequence = itertools.count()
             for _, _, packet in heapq.merge(*(timed(packets) for packets in streams)):
@@ -461,16 +485,26 @@ def mux(path, audio, rate, audio_key, source_path=None, track=0, video_format=''
             source.close()
 
 
+@dataclass(frozen=True)
+class _FormatProbe:
+    info: MediaInfo
+    # The result belongs to the source (including its fingerprint), not to
+    # this particular request. An interrupted probe must never be cached.
+    cancel: object = field(compare=False, repr=False)
+
+
 @lru_cache(maxsize=64)
-def _compatible_video_formats(path, stamp):
-    """Actual bundled muxer probes, cached by source identity, off the GUI thread."""
-    info = probe(path)
+def _compatible_video_formats(request):
+    """Check actual muxers off the GUI thread, sharing only completed probes."""
+    info, cancel = request.info, request.cancel
+    path = info.path
     if not info.video_codecs:
         return ('',)
     allowed = ['']
     samples = {t.ordinal: np.zeros(12000, dtype=np.float32) for t in info.tracks}
     with tempfile.TemporaryDirectory(prefix='rvc-container-check-') as folder:
         for key in VIDEO_FORMATS[1:]:
+            check_cancel(cancel)
             try:
                 fmt, suffix = video_muxer(path, key)
                 candidates = container_audio_formats(fmt)
@@ -479,10 +513,11 @@ def _compatible_video_formats(path, stamp):
                 if spec is None:
                     continue
                 mux(Path(folder) / ('check.' + suffix), samples, 48000, spec.key,
-                    path, 'all', key, preview=True)
+                    path, 'all', key, preview=True, cancel=cancel)
                 allowed.append(key)
             except (MediaError, ValueError, av.error.FFmpegError):
                 continue
+    check_cancel(cancel)
     return tuple(allowed)
 
 
@@ -493,10 +528,11 @@ def preflight(path, audio_key='wav', rate=0, video_format='', track=None, cancel
     try:
         check_cancel(cancel)
         info = probe(path)
+        check_cancel(cancel)
+        if not info.video_codecs:
+            video_format = ''
         if track == 'all':
-            compatible = _compatible_video_formats(str(path), info.stamp)
-            if not info.video_codecs:
-                video_format = ''
+            compatible = _compatible_video_formats(_FormatProbe(info, cancel))
         if chosen is None:
             chosen = 1 if info.video_codecs and len(info.tracks) > 1 else 0
         for ordinal in (range(len(info.tracks)) if chosen == 'all' else (chosen,)):
@@ -541,16 +577,22 @@ def write_result(target, audio, rate, audio_key, source_path=None, track=0, vide
     target = Path(target)
     # Exclusive final publication: never replace an original or a concurrently created file.
     validate_destination(target)
-    fd, temporary = tempfile.mkstemp(prefix='.' + target.stem + '-part-', suffix=target.suffix, dir=target.parent)
+    fd, temporary = tempfile.mkstemp(prefix='.rvc-', suffix=target.suffix, dir=target.parent)
     os.close(fd)
     try:
         mux(temporary, audio, rate, audio_key, source_path, track, video_format, cancel=cancel)
         check_cancel(cancel)
         if os.name == 'nt':
             os.rename(temporary, target)
+            temporary = None
         else:
             os.link(temporary, target)
-            os.unlink(temporary)
     finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                # Preserve the original failure/cancellation or completed link.
+                logger.warning('Could not clean up temporary output', exc_info=True)

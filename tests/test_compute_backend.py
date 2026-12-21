@@ -393,12 +393,16 @@ class IndirectDisplays(unittest.TestCase):
 
         with patch.object(ct, "windll", create=True) as dll:
             api = dll.gdi32
+            api.__getitem__.side_effect = lambda name: getattr(api, name)
             api.D3DKMTOpenAdapterFromLuid.side_effect = open_adapter
             api.D3DKMTQueryAdapterInfo.side_effect = query
             for flags, status, expected in ((0x342, 0, True), (0x231B, 0, False),
                                             (0x41, 0, False), (0x342, -1, False)):
                 self.assertEqual(cb._indirect_display_only(0xFFFFFFFF0000002A), expected)
                 api.D3DKMTCloseAdapter.assert_called_once()
+                for call in (api.D3DKMTOpenAdapterFromLuid, api.D3DKMTQueryAdapterInfo, api.D3DKMTCloseAdapter):
+                    self.assertEqual(call.argtypes, [ct.POINTER(type(call.call_args.args[0]._obj))])
+                    self.assertIs(call.restype, ct.c_int32)
                 self.assertEqual(api.D3DKMTCloseAdapter.call_args.args[0]._obj.value, 19)
                 api.D3DKMTCloseAdapter.reset_mock()
             api.D3DKMTOpenAdapterFromLuid.side_effect = OSError
@@ -484,6 +488,11 @@ class ConfigAppliesTheRequest(unittest.TestCase):
             item = self.config(backend)
             self.assertEqual((item.device, item.is_half), ("cuda:0", True))
         self.torch.cuda.set_device.assert_not_called()
+
+    def test_xpu_alongside_cuda_does_not_change_the_cuda_probe_target(self):
+        self.torch.xpu = types.SimpleNamespace(is_available=lambda: True)
+        item = self.config()
+        self.assertEqual((item.device, item.gpu_name), ("cuda:0", self.names[0]))
 
     def test_cuda_auto_skips_incompatible_first_gpu_but_keeps_explicit_requests(self):
         self.names[0] = "NVIDIA GeForce GTX 1080"

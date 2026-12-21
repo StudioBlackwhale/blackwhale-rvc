@@ -36,7 +36,7 @@ class RecoveryTests(unittest.TestCase):
         fixture.write(x.root, {path: b'incomplete temporary payload'})
         with self.assertRaises(ValueError):
             self.job().run('rollback')
-        self.job(registered_313=True).run('prepare')
+        self.job(registered_source=True).run('prepare')
         self.assertEqual((x.job.folder / 'failed' / x.job.attempt / path).read_bytes(),
                          b'incomplete temporary payload')
         self.job().run('rollback')
@@ -48,7 +48,7 @@ class RecoveryTests(unittest.TestCase):
         fixture.write(x.root, {'runtime/other/is-P5I54HHCM9.tmp': b'unexpected location'})
         before = fixture.snapshot(x.root)
         with self.assertRaises(ValueError):
-            self.job(registered_313=True).run('prepare')
+            self.job(registered_source=True).run('prepare')
         self.assertEqual(fixture.snapshot(x.root), before)
 
 
@@ -73,7 +73,7 @@ class RecoveryTests(unittest.TestCase):
         x.assert_original()
         self.assertEqual(self.job().run('prepare')['phase'], 'prepared')
 
-    def test_registered_313_recovers_power_cut_after_launcher_move(self):
+    def test_registered_source_recovers_power_cut_after_launcher_move(self):
         x = self.x
         move = migration._move
 
@@ -88,7 +88,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse((x.root / 'BlackwhaleRVC.exe').exists())
         with self.assertRaises(ValueError):
             self.job().run('prepare')
-        self.assertTrue(self.job(registered_313=True).run('prepare')['restored_313'])
+        self.assertTrue(self.job(registered_source=True).run('prepare')['restored_source'])
         self.job().run('rollback')
         x.assert_original()
 
@@ -98,7 +98,7 @@ class RecoveryTests(unittest.TestCase):
         self.switch_packages()
         before = fixture.snapshot(x.job.folder)
         with self.assertRaises(ValueError):
-            self.job(registered_313=True).run('prepare')
+            self.job(registered_source=True).run('prepare')
         self.assertEqual(fixture.snapshot(x.job.folder), before)
 
     def test_rolled_back_accepts_new_build_after_validation_keeps_history(self):

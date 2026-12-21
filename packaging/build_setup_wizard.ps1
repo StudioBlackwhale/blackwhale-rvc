@@ -5,12 +5,20 @@ param(
     [string]$Slice,
     [switch]$AutoUpgrade,
     [switch]$UnsignedLocal,
-    [switch]$Preview
+    [switch]$Preview,
+    [string]$OnlineTag,
+    [string]$OnlineDir,
+    [string]$OnlineRepo = 'StudioBlackwhale/blackwhale-rvc'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $source = if (Test-Path -LiteralPath "$root\source\rvc_ui_layout_prototype\app_icon_outlined.ico") { "$root\source" } else { $root }
 $work = Join-Path $Scratch 'setup-wizard-build'
+$online = @{}
+if ($PSBoundParameters.ContainsKey('OnlineTag') -or $PSBoundParameters.ContainsKey('OnlineDir') -or $PSBoundParameters.ContainsKey('OnlineRepo')) {
+    . "$PSScriptRoot\online\OnlineBuild.ps1"
+    $online = Get-BlackwhaleOnlineOptions -Tag $OnlineTag -Repo $OnlineRepo -Directory $OnlineDir -DefaultParent $Scratch -Stage "$Scratch\stage"
+}
 $null = New-Item -ItemType Directory -Force -Path $work
 # Derive the displayed minimum and preflight guard from this exact payload.
 # Reserve at least 1 GiB (or 10%) for filesystem allocation, uninstall metadata
@@ -27,36 +35,50 @@ $spaceCode = 'internal static class SetupPayloadInfo { public const long SliceBy
 @{payload_bytes=$payloadBytes;required_bytes=$requiredBytes;display_gb=$requiredGB} | ConvertTo-Json | Set-Content -LiteralPath "$work\payload-space.json" -Encoding UTF8
 $vendorHash = (Get-FileHash -LiteralPath "$Scratch\stage\vendor\VB-CABLE\VBCABLE_Setup_x64.exe" -Algorithm SHA256).Hash
 [IO.File]::WriteAllText("$work\vendor.sha256", $vendorHash, [Text.Encoding]::ASCII)
+# Stage only the package entries signed into the approved setup image.
+$driverFolder = (Get-Item -LiteralPath "$Scratch\stage\vendor\VB-CABLE").FullName
+$driverFiles = [ordered]@{}
+foreach ($file in (Get-ChildItem -LiteralPath $driverFolder -Recurse -File -Force | Sort-Object FullName)) {
+    if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked driver component' }
+    $name = $file.FullName.Substring($driverFolder.Length + 1)
+    $driverFiles[$name] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+}
+if ($driverFiles['VBCABLE_Setup_x64.exe'] -ne $vendorHash) { throw 'Invalid driver inventory' }
+[IO.File]::WriteAllText("$work\vendor-files.json", ($driverFiles | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
 $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not $Engine) {$Engine = Join-Path $Scratch 'setup-engine\Blackwhale-RVCv2-Client-4.0-Setup.exe'}
 $engineHash = (Get-FileHash -LiteralPath $Engine -Algorithm SHA256).Hash
 [IO.File]::WriteAllText("$work\engine.sha256", $engineHash, [Text.Encoding]::ASCII)
 $extra = @()
+if ($online.Count -and !$Slice) { throw 'Online setup requires a data slice.' }
 if ($Slice) {
     $sliceHash = (Get-FileHash -LiteralPath $Slice -Algorithm SHA256).Hash
     [IO.File]::WriteAllText("$work\slice.sha256", $sliceHash, [Text.Encoding]::ASCII)
     $extra += @('/define:SINGLE_SLICE', "/resource:$work\slice.sha256,slice.sha256")
 }
 if ($AutoUpgrade) { $extra += '/define:AUTO_UPGRADE' }
-$adminArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$work\SetupAdmin.exe",
-    "/win32icon:$source\rvc_ui_layout_prototype\app_icon_outlined.ico", "/win32manifest:$PSScriptRoot\launcher.manifest",
-    '/reference:System.Core.dll','/reference:System.Web.Extensions.dll',
-    "/resource:$work\engine.sha256,engine.sha256", "/resource:$work\vendor.sha256,vendor.sha256")
-& $compiler @adminArgs @extra "$PSScriptRoot\SetupAdmin.cs"
-if ($LASTEXITCODE -ne 0) {throw 'Approved worker compilation failed'}
-if (!$UnsignedLocal -and !$Preview) { & "$root\sign.ps1" -File "$work\SetupAdmin.exe" }
+if ($online.Count) {
+    if (!$Preview -and (!$Output -or (Test-Path -LiteralPath $Output))) { throw 'Use a new output file for online setup.' }
+    $catalogPath = New-BlackwhaleOnlineCatalog -Options $online -Scratch $Scratch -Slice $Slice -SliceBytes $sliceBytes -SliceHash $sliceHash
+    $extra += @('/define:ONLINE_SETUP', '/codepage:65001', '/reference:System.IO.Compression.dll',
+        "/resource:$catalogPath,download.json", "$PSScriptRoot\OnlineSetup.cs",
+        "$PSScriptRoot\online\Catalog.cs", "$PSScriptRoot\online\Storage.cs",
+        "$PSScriptRoot\online\WebTransfer.cs", "$PSScriptRoot\online\Runner.cs")
+}
+# The approved worker is compiled directly into the wrapper. Only the final
+# overlay-bearing setup image is launched via UAC and signed by the release build.
 $stub = Join-Path $work $(if ($Preview) {'SetupPreview.exe'} else {'SetupStub.exe'})
 $arguments = @('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$stub",
     "/win32icon:$source\rvc_ui_layout_prototype\app_icon_outlined.ico", "/win32manifest:$PSScriptRoot\launcher.manifest",
     '/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Core.dll','/reference:System.Web.Extensions.dll',
-    "/resource:$work\SetupAdmin.exe,setup-admin.exe",
+    "/resource:$work\engine.sha256,engine.sha256", "/resource:$work\vendor-files.json,vendor-files.json",
     "/resource:$source\rvc_ui_layout_prototype\app_icon.png,character.png",
     "/resource:$PSScriptRoot\assets\character-sad-v1.png,character-sad.png",
     "/resource:$source\rvc_ui_layout_prototype\app_icon_outlined.ico,app.ico",
     "/resource:$source\tools\audio_setup_messages.json,audio_setup_messages.json",
     "/resource:$PSScriptRoot\COPYRIGHT-NOTICE.txt,license.txt", "/resource:$work\vendor.sha256,vendor.sha256")
 if ($Preview) {$arguments += '/define:PREVIEW'}
-& $compiler @arguments @extra "$PSScriptRoot\SetupWizard.cs" $spaceSource
+& $compiler @arguments @extra "$PSScriptRoot\SetupWizard.cs" "$PSScriptRoot\SetupAdmin.cs" $spaceSource
 if ($LASTEXITCODE -ne 0) {throw 'Setup wizard compilation failed'}
 if ($Preview) {Get-Item -LiteralPath $stub | Select-Object FullName,Length; return}
 if (-not $Engine -or -not $Output) {throw 'Engine and Output are required'}

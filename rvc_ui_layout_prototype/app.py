@@ -36,7 +36,7 @@ def relaunch_development(project_root):
         # Source-based development invocation, using this installation's runtime.
         command = [str(root / 'runtime' / 'pythonw.exe'),
                    str(root / 'rvc_ui_layout_prototype' / 'app.py')]
-    subprocess.Popen(command, cwd=str(root), close_fds=True)
+    subprocess.Popen(command, cwd=str(root), env=compute_backend.launch_environment(), close_fds=True)
 
 
 COMPUTE_FALLBACK_MESSAGE = '選択した処理方式で起動できません。CPUに変更しますか？処理が遅くなる場合があります。「いいえ」を選ぶと変換せずに設定を変更できます。'
@@ -59,6 +59,17 @@ def select_compute_runtime(project_root):
         return True
 
 
+def _release_gui_resources():
+    # Do this on the GUI thread before releasing the Qt platform plugin.
+    cache_ui = sys.modules.get('onnx_cache_ui')
+    if cache_ui is not None:
+        cache_ui.shutdown_cache_jobs()
+    from brand_background import curve_pixmap
+    from icon_assets import application_icon, caption_source, placeholder_pixmap
+    for cached in (curve_pixmap, application_icon, caption_source, placeholder_pixmap):
+        cached.cache_clear()
+
+
 def main():
     set_process_identity()
     configure_platform()
@@ -67,7 +78,10 @@ def main():
         return _run(app)
     finally:
         # Release the Windows platform plugin while Python and Qt are both alive.
-        app.shutdown()
+        try:
+            _release_gui_resources()
+        finally:
+            app.shutdown()
 
 
 def _run(app):

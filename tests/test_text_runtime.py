@@ -49,6 +49,8 @@ class TextRuntimeTests(unittest.TestCase):
         torch = Mock()
         torch.cuda.is_available.return_value = True
         torch.cuda.device_count.return_value = 3
+        torch.cuda.get_arch_list.return_value = ['sm_89']
+        torch.cuda.get_device_capability.return_value = (8, 9)
         torch.cuda.get_device_name.side_effect = ['Other', 'TEST gpu', 'Test GPU']
         self.assertEqual('cuda', select_device(torch, request))
         torch.cuda.set_device.assert_called_once_with(2)
@@ -73,6 +75,40 @@ class TextRuntimeTests(unittest.TestCase):
         self.assertEqual('cuda', select_device(torch, {}))
         cuda.set_device.assert_called_once_with(0)
 
+    def test_single_incompatible_gpu_never_starts_synthesis(self):
+        from tts_runner import DEVICE_ERROR, run_worker
+        torch = Mock()
+        cuda = torch.cuda
+        cuda.is_available.return_value = True
+        cuda.device_count.return_value = 1
+        cuda.get_device_name.return_value = 'Older'
+        cuda.get_device_capability.return_value = (6, 1)
+        cuda.get_arch_list.return_value = ['sm_89']
+        for selection in ({'backend': 'auto'}, {'backend': 'cuda'},
+                          {'backend': 'cuda', 'gpu': {'name': 'Older', 'ordinal': 0}}):
+            with self.subTest(selection=selection), patch(
+                    'tts_runner.synthesize', side_effect=lambda req, *_: select_device(torch, req['compute'])):
+                self.assertEqual(run_worker({'engine': 'chatterbox', 'compute': selection},
+                                            'unused.wav'), DEVICE_ERROR)
+        cuda.set_device.assert_not_called()
+
+    def test_selected_ordinal_cannot_switch_to_another_compatible_gpu(self):
+        torch = Mock()
+        cuda = torch.cuda
+        cuda.is_available.return_value = True
+        cuda.device_count.return_value = 2
+        cuda.get_device_name.return_value = 'Same name'
+        cuda.get_device_capability.side_effect = lambda i: [(8, 9), (6, 1)][i]
+        cuda.get_arch_list.return_value = ['sm_86']
+        request = {'backend': 'cuda', 'gpu': {'name': 'Same name', 'ordinal': 1}}
+        with self.assertRaises(RuntimeError):
+            select_device(torch, request)
+        cuda.set_device.assert_not_called()
+        cuda.get_device_capability.assert_called_once_with(1)
+        cuda.get_arch_list.return_value = ['sm_61']
+        self.assertEqual('cuda', select_device(torch, request))
+        cuda.set_device.assert_called_once_with(1)
+
     def test_explicit_cuda_or_missing_adapter_never_silently_falls_back(self):
         torch = Mock()
         torch.cuda.is_available.return_value = False
@@ -89,6 +125,8 @@ class TextRuntimeTests(unittest.TestCase):
         torch = Mock()
         torch.cuda.is_available.return_value = True
         torch.cuda.device_count.return_value = 2
+        torch.cuda.get_arch_list.return_value = ['sm_89']
+        torch.cuda.get_device_capability.return_value = (8, 9)
         torch.cuda.get_device_name.side_effect = ['Other', 'Selected']
         torch.cuda.current_device.return_value = 1
         mtl = Mock()
@@ -120,6 +158,8 @@ class TextRuntimeTests(unittest.TestCase):
     def test_legacy_requests_keep_auto_selection(self):
         torch = Mock()
         torch.cuda.device_count.return_value = 1
+        torch.cuda.get_arch_list.return_value = ['sm_89']
+        torch.cuda.get_device_capability.return_value = (8, 9)
         for available, expected in [(False, 'cpu'), (True, 'cuda')]:
             torch.cuda.is_available.return_value = available
             self.assertEqual(expected, select_device(torch, {}))

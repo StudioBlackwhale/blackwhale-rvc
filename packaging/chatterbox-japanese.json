@@ -1,0 +1,70 @@
+{
+  "sudachidict_core/__init__.py": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "size": 0
+  },
+  "sudachidict_core/resources/system.dic": {
+    "sha256": "e815659f6ad6f6118725103d47d317d660276ff3a15f668f8fc123ec3c4e6646",
+    "size": 202236003
+  },
+  "sudachipy/__init__.py": {
+    "sha256": "f17f006405b150722839fb2df6123e57e6d4bb661a9592e437965e6c7106d3bd",
+    "size": 1713
+  },
+  "sudachipy/command_line.py": {
+    "sha256": "170b96530d8876bf76ffb95303bb7576d6ee591e31da45c1f1ede0b83872d099",
+    "size": 10561
+  },
+  "sudachipy/config.py": {
+    "sha256": "ccc1855dcbebf55c209462cc780d78105fafa9fd1fd8683e6d4d243bc551a5cb",
+    "size": 2857
+  },
+  "sudachipy/dictionary/__init__.py": {
+    "sha256": "e40dcb9aeb80185ef1c484ab0ea4d56c1f6c6a4e37086ac859548a4bedd58684",
+    "size": 36
+  },
+  "sudachipy/errors.py": {
+    "sha256": "cc50e82b571771f829f27e435416263d63b90bd90535e9dc982f6cdaf0d97b71",
+    "size": 737
+  },
+  "sudachipy/morpheme/__init__.py": {
+    "sha256": "844137023b668e4c871c7016aaf6ccde988840913d4282c902661a60edc16c7d",
+    "size": 34
+  },
+  "sudachipy/morphemelist/__init__.py": {
+    "sha256": "8582a372ccd26708fe576e4b31d13d741a273d8ab818777a4b741e8b7eedd82e",
+    "size": 38
+  },
+  "sudachipy/pretokenizer/__init__.py": {
+    "sha256": "fd7fe29bd5131543eec8fa27edab8aa7c79d00caac8992b1c7dcdf4a9c6a4d7d",
+    "size": 1113
+  },
+  "sudachipy/resources/char.def": {
+    "sha256": "a304022fc6ed819f06489b99e5d4d6ff48498e0b08b258b7e81062f5058f759d",
+    "size": 5662
+  },
+  "sudachipy/resources/rewrite.def": {
+    "sha256": "ded358e6274be4b901067ad3f3cc4656e368d8ed87ff88326b24e77f5aefe7aa",
+    "size": 6448
+  },
+  "sudachipy/resources/sudachi.json": {
+    "sha256": "eea285e9ac927098fffcc73610ec8289b7cc54b78d4af46515423030b50f92f3",
+    "size": 1266
+  },
+  "sudachipy/resources/unk.def": {
+    "sha256": "14f0f8df4475d0d5368029935b74c2e9f1d9b50941735736de5b2b2f640aae32",
+    "size": 2035
+  },
+  "sudachipy/sudachipy.pyd": {
+    "sha256": "8278217246ff5e7b5a9e9b250b7953237a73e125ac915fc876a884cb26f23a20",
+    "size": 3648000
+  },
+  "sudachipy/sudachipy.pyi": {
+    "sha256": "3825e6bd0875dd07764b87cb91ed01d0526a6c1e161f87d2e13a0cb02fcbc626",
+    "size": 18235
+  },
+  "sudachipy/tokenizer/__init__.py": {
+    "sha256": "5f7a2f43ae0b63fc58d363ba8d898c139cf4fefc932115ef83d2bafbe5e37d60",
+    "size": 35
+  }
+}

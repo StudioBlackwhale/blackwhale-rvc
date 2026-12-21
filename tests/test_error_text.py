@@ -6,6 +6,7 @@ import re
 import unittest
 
 import test_model_settings as fixtures
+from tts_runner import _CHINESE_CUE
 
 ROOT = Path(__file__).resolve().parents[1]
 UI = ROOT / "rvc_ui_layout_prototype"
@@ -112,6 +113,7 @@ class ErrorTextTests(unittest.TestCase):
 
 # Japanese literals in the UI/backend that are not shown as UI text.
 NOT_UI_TEXT = {
+    ("tts_runner.py", _CHINESE_CUE.pattern),             # language detector, never shown
     ("main_window.py", "サンプリング長"),            # legacy settings key migration
     ("model_settings.py", "サンプリング長"),
     ("realtime_backend.py", "サンプリング長"),

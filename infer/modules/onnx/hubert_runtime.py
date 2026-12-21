@@ -6,7 +6,6 @@ installation writes or alternate checkpoints are needed.
 """
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -19,6 +18,7 @@ if __name__ == "__main__":
 from configs.compute_backend import ComputeUnavailableError
 from infer.lib import hubert
 from infer.modules.onnx import graph_cache_guard
+from infer.modules.onnx.worker_process import run_worker
 from infer.modules.onnx import artifact_cache, export_compat, graph_verification, vendor_ep, winml_session
 
 _FILES = ("encoder.onnx", "encoder.onnx.data")
@@ -106,27 +106,11 @@ def _worker(work, stage, source, device_id, cancel):
     command = [sys.executable, "-I", "-B", str(Path(__file__).resolve()), stage, str(source), str(work.resolve(strict=True))]
     if device_id is not None:
         command.append(str(device_id))
-    env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
-               TEMP=str(work), TMP=str(work), OMP_NUM_THREADS="2", MKL_NUM_THREADS="2")
-    with (work / "worker.log").open("w+b") as log:
-        with subprocess.Popen(command, cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT,
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as process:
-            try:
-                while process.poll() is None:
-                    _check_cancel(cancel)
-                    try:
-                        process.wait(timeout=0.1)
-                    except subprocess.TimeoutExpired:
-                        pass
-                if process.returncode:
-                    log.seek(max(0, log.tell() - 2048))
-                    detail = log.read().decode("utf-8", "replace").strip()
-                    error = RuntimeError if device_id is None else ComputeUnavailableError
-                    raise error(f"HuBERT {stage} failed ({process.returncode}): {detail}")
-            finally:
-                if process.poll() is None:
-                    process.kill()
-                    process.wait()
+    try:
+        run_worker(command, work, f"HuBERT {stage}", cancel)
+    except subprocess.CalledProcessError as exc:
+        error = RuntimeError if device_id is None else ComputeUnavailableError
+        raise error(str(exc)) from exc
 
 
 def prepare_hubert(source_dir, cache_root, *, device_id=None, cancel=None, progress=None):

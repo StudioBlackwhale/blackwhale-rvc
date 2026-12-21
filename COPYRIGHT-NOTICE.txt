@@ -2308,4 +2308,7 @@ Original software licenses are retained with the packages in runtime/Lib/site-pa
 Speech synthesis includes the upstream Perth watermark.
 
 The Chatterbox Chinese tokenizer reads Cangjie and spacy_ontonotes from local files.
+Japanese readings use SudachiPy and SudachiDict Core, distributed with the optional speech runtime.
+See licenses/chatterbox/sudachipy for LICENSE and RUST-NOTICES.txt.
+See licenses/chatterbox/sudachidict-core for LICENSE-2.0.txt and LEGAL.
 See licenses/chatterbox for third-party notices, provenance and the offline changes.

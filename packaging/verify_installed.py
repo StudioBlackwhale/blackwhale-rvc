@@ -9,6 +9,7 @@ import stat
 
 
 FORBIDDEN = ('rvc_ui_layout_prototype/presets.json', 'rvc_ui_layout_prototype/ui_state.json',
+             'rvc_ui_layout_prototype/chatterbox_options.json',
              'rvc_ui_layout_prototype/compute.json',
              'rvc_ui_layout_prototype/brand/whale-curve-source.txt',
              'tests', 'docs/measurements', '.git', 'audio-setup-pending',
@@ -55,7 +56,7 @@ def _user_data(key):
     if key.split('/')[0].startswith('runtime') or key in LEGACY_INPUTS:
         return False
     return (key == '.env' or key.startswith('configs/') and key.endswith('.json')
-            or key.rsplit('/', 1)[-1] in ('presets.json', 'ui_state.json', 'compute.json')
+            or key.rsplit('/', 1)[-1] in ('presets.json', 'ui_state.json', 'compute.json', 'chatterbox_options.json')
             or key.endswith(('.pth', '.index', '.safetensors', '.pt', '.onnx')))
 
 

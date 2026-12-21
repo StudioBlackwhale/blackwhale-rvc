@@ -8,6 +8,7 @@ import sys
 from PySide6.QtCore import QAbstractNativeEventFilter, QObject, Signal, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QApplication
+from shiboken6 import isValid
 
 
 _ids = itertools.count(0x2000)
@@ -219,4 +220,7 @@ class GlobalHotkeys(QObject):
         self.closed = True
         for model_id in list(self.bindings):
             self.remove(model_id)
-        QApplication.instance().removeNativeEventFilter(self.filter)
+        # The parent may be destroyed after the application itself.
+        app = QApplication.instance()
+        if app is not None and isValid(app) and not QApplication.closingDown():
+            app.removeNativeEventFilter(self.filter)

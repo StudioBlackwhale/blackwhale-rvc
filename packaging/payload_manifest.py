@@ -147,7 +147,7 @@ def runtime_packages(root, layout):
 
 
 def check_chatterbox_models(rows, packages):
-    """A Chatterbox installer must be usable offline, including a cold Chinese tokenizer."""
+    """Verify the bundled speech models and both offline language dictionaries."""
     present = any(canonical(p['name']) == 'chatterbox-tts' for p in packages)
     prefix = 'assets/chatterbox/'
     actual = {row['path'][len(prefix):]: (row['size'], row['sha256']) for row in rows
@@ -161,6 +161,11 @@ def check_chatterbox_models(rows, packages):
     if actual != expected:
         changed = sorted(p for p in set(expected) | set(actual) if expected.get(p) != actual.get(p))
         raise RuntimeError(f'Chatterbox offline model inventory differs: {changed}')
+    japanese = json.loads(Path(__file__).with_name('chatterbox-japanese.json').read_text('utf-8'))
+    files = {row['path']: (row['size'], row['sha256']) for row in rows}
+    for name, info in japanese.items():
+        if files.get('runtime/Lib/site-packages/' + name) != (info['size'], info['sha256']):
+            raise RuntimeError(f'Chatterbox Japanese dependency missing or changed: {name}')
 
 
 def main(root, output, layout, *, lock=None):

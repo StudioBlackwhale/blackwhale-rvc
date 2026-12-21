@@ -1,6 +1,6 @@
 # Blackwhale RVCv2 Client 4.0 · development
 
-This branch contains the Windows x64 client for real-time and batch RVC conversion, offline Text to RVC, and the 3.1.3 upgrade code. The installer linked below is the previous 3.1.3 release. It does not contain these changes.
+This branch contains the Windows x64 client for real-time and batch RVC conversion, offline Text to RVC, and the 4.0 installer with in-place upgrades. The installer linked below is the previous 3.1.3 release. It does not contain these changes.
 
 [**Download 3.1.3 for Windows**](https://huggingface.co/StudioBlackwhale/Blackwhale_RVCv2_Client/resolve/main/Blackwhale-RVCv2-Client-3.1.3-Setup.exe?download=true) · [All downloads and checksums](https://huggingface.co/StudioBlackwhale/Blackwhale_RVCv2_Client) · [License](LICENSE) · [Third-party notices](COPYRIGHT-NOTICE.txt)
 
@@ -9,7 +9,8 @@ This branch contains the Windows x64 client for real-time and batch RVC conversi
 - The client uses one Python 3.14 runtime. NVIDIA uses PyTorch CUDA. The beta AMD MIGraphX and Intel OpenVINO backends use ONNX Runtime for RVC v2 pitch models with RMVPE. CPU conversion remains available.
 - Input noise reduction uses DPDFNet on the CPU by default. With CUDA selected, you can opt into GPU processing using the same weights.
 - Chatterbox Multilingual can run in the shared runtime. Development builds can also use external speech engines.
-- The Windows upgrade code checks the installed 3.1.3 files and keeps user data separate from obsolete program files.
+- [Windows setup](packaging/SETUP-WIZARD.md) can download and verify all installation files or use local media. It recognizes nine previous releases from 1.1.0 through 3.1.3 and keeps user settings and models. The [packaging guide](packaging/REVIEW-GUIDE.md) lists the inputs for a release build.
+- The [offline2 Chatterbox build](packaging/chatterbox-offline/README.md) uses SudachiPy and SudachiDict Core for Japanese. In Text to RVC, you can listen to or save the synthesized speech before voice conversion and reuse the same take with different RVC settings.
 
 ## Source guide
 
@@ -89,7 +90,7 @@ With the client dependencies installed, run a focused UI test in PowerShell from
 python tools/run_isolated_tests.py --root . --scratch "$env:TEMP/rvc-test" --pattern test_info_terms.py --report "$env:TEMP/rvc-test/info.json"
 ```
 
-The repository omits model weights, runtime binaries, private measurement fixtures, sample artwork, branding and signing material. Some tests require external assets. The packaging scripts document the release process. Run `build_package.ps1` only in a prepared release workspace with `source/`, `records/`, `release/` and `vendor/` directories. Building the branded installer also requires a staged release workspace, build records, separately supplied vendor resources, the previous release manifest and Inno Setup.
+The repository omits model weights, runtime binaries, private measurement fixtures, sample artwork, branding and signing material. For integration tests, pass an external fixture tree to `tools/run_development_tests.ps1` using `-FixtureRoot` along with explicit runtime, asset, scratch and report directories. This supplies the missing icons, bundled sample and historical pitch measurements to the temporary test copy. Keep private assets and the test environment file outside the public checkout. The packaging scripts document the release process. Run `build_package.ps1` only in a prepared release workspace with `source/`, `records/`, `release/` and `vendor/` directories. Building the branded installer also requires a staged release workspace, build records, separately supplied vendor resources, the previous release manifest and Inno Setup.
 
 ## Licensing
 
@@ -98,6 +99,11 @@ Studio Blackwhale's original code is available under the [MIT License](LICENSE).
 ## 한국어 안내
 
 이 브랜치는 **4.0 개발판 소스**입니다. 위의 Windows 다운로드 링크는 기존 3.1.3 설치 파일입니다.
+
+[4.0 설치기](packaging/SETUP-WIZARD.md)는 온라인 설치와 로컬 설치를 지원합니다. 등록된 구버전 9종을 감지하며 설정과 모델을 유지합니다. [빌드 준비](packaging/REVIEW-GUIDE.md)에서 필요한 파일을 확인하세요.
+
+- 실시간 또는 파일 변환 화면에서 **AI 입력 노이즈 제거**를 켭니다. NVIDIA CUDA를 사용할 때는 **프로그램 설정 → 일반 → 장치 설정(베타) → 변경**에서 **AI 입력 노이즈 제거에 CUDA 사용**을 선택하고 저장한 뒤 앱을 다시 시작하세요.
+- Text to RVC의 **원음**은 입력한 문장을 음성 합성기가 읽은 결과입니다. RVC 변환 전에 듣거나 WAV로 저장할 수 있습니다. 재변환하면 같은 합성 음성에 현재 RVC 설정을 적용합니다.
 
 4.0은 Python 3.14 환경을 공유합니다. NVIDIA는 CUDA를 사용하고 AMD와 Intel은 각각 MIGraphX와 OpenVINO를 사용합니다. AMD와 Intel은 베타이며 피치가 있는 RVC v2 모델과 RMVPE 조합을 지원합니다. 입력 잡음 제거는 기본적으로 CPU에서 실행하며 CUDA 사용자는 GPU 처리를 선택할 수 있습니다.
 

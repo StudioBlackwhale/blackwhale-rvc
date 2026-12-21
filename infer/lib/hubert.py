@@ -143,13 +143,16 @@ def _load_legacy(path):
 
 def load_hubert(config, model_path=None, *, attention=None):
     """Called once per engine, never from the audio callback."""
+    if model_path is None:
+        default = LEGACY_HUBERT_PATH if LEGACY_FAIRSEQ else HUBERT_DIR
+        model_path = Path(__file__).resolve().parents[2] / default
     if LEGACY_FAIRSEQ:
-        model = _load_legacy(model_path or LEGACY_HUBERT_PATH)
+        model = _load_legacy(model_path)
     else:
         if attention is None:
             backend = str(config.device).split(":", 1)[0]
             attention = "sdpa" if backend in ("cpu", "cuda") else "eager"
-        model = _load_transformers(model_path or HUBERT_DIR, attention)
+        model = _load_transformers(model_path, attention)
     model = model.to(config.device)
     return (model.half() if config.is_half else model.float()).eval()
 

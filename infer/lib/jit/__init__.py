@@ -122,10 +122,9 @@ def rmvpe_jit_export(
     is_half=False,
 ):
     if not save_path:
-        save_path = model_path.rstrip(".pth")
-        save_path += ".half.jit" if is_half else ".jit"
-    if "cuda" in str(device) and ":" not in str(device):
-        device = torch.device("cuda:0")
+        save_path = model_jit_path(model_path, is_half)
+    if str(device) == "cuda":
+        device = torch.device("cuda", torch.cuda.current_device())
     from .get_rmvpe import get_rmvpe
 
     model = get_rmvpe(model_path, device)
@@ -169,5 +168,8 @@ def synthesizer_jit_export(
     return cpt
 
 
-def synthesizer_jit_path(model_path, is_half):
+def model_jit_path(model_path, is_half):
     return os.path.splitext(model_path)[0] + (".half.jit" if is_half else ".jit")
+
+
+synthesizer_jit_path = model_jit_path

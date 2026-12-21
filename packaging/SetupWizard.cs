@@ -83,41 +83,43 @@ static class SetupText {
     static readonly Dictionary<string,string[]> Values=new Dictionary<string,string[]> {
         {"update",new[]{"Update","업데이트","更新","更新","更新"}},
         {"updateTitle",new[]{"Update to version 4.0","4.0으로 업데이트","4.0 に更新","更新至 4.0","更新至 4.0"}},
-        {"detected",new[]{"Version 3.1.3 found","기존 3.1.3 설치 확인","3.1.3 が見つかりました","已检测到 3.1.3","已偵測到 3.1.3"}},
-        {"keep",new[]{"Keep your settings, models and audio devices. Remove obsolete program files after verification.","설정, 모델, 오디오 장치는 그대로 유지합니다. 새 파일을 확인한 뒤 구버전의 불필요한 프로그램 파일을 정리합니다.","設定、モデル、オーディオ機器の構成を保持します。検証後に旧版の不要なファイルを削除します。","保留设置、模型和音频设备。验证完成后清理旧版程序文件。","保留設定、模型和音訊裝置。驗證完成後清理舊版程式檔案。"}},
+        {"detected",new[]{"Current version {0}","현재 버전 {0}","現在のバージョン {0}","当前版本 {0}","目前版本 {0}"}},
+        {"keep",new[]{"Your settings, models and audio devices will be kept.","설정, 모델, 오디오 장치는 유지됩니다.","設定、モデル、オーディオデバイスは保持されます。","将保留设置、模型和音频设备。","將保留設定、模型和音訊裝置。"}},
         {"updating",new[]{"Updating","업데이트 중","更新中","正在更新","正在更新"}},
         {"updated",new[]{"Update complete","업데이트 완료","更新完了","更新完成","更新完成"}},
-        {"updateFiles",new[]{"Checking and replacing program files…","프로그램 파일을 확인하고 교체하고 있습니다…","プログラムファイルを確認して更新しています…","正在检查和替换程序文件…","正在檢查並替換程式檔案…"}},
+        {"updateFiles",new[]{"Checking and replacing program files…","프로그램 파일 확인 및 교체 중","プログラムファイルの確認・置換中","正在检查并替换程序文件","正在檢查並取代程式檔案"}},
         {"recovery",new[]{"Finish the interrupted update","중단된 업데이트 복구","中断した更新の復旧","恢复中断的更新","恢復中斷的更新"}},
-        {"recoverHint",new[]{"Use the same installation package. Keep the recovery folder. Only verified files can be restored or cleaned up.","중단 당시와 같은 설치 파일을 사용하고 복구 폴더를 보존하세요. 검증된 파일만 복원하거나 정리합니다.","同じインストーラーを使用し、復旧フォルダーを保持してください。検証済みのファイルだけを復元または整理します。","请使用相同的安装包并保留恢复文件夹。只恢复或清理已验证的文件。","請使用相同的安裝程式並保留復原資料夾。只還原或清理已驗證的檔案。"}},
+        {"recoverHint",new[]{"Use the same installer and keep the recovery folder.","중단 당시와 같은 설치 파일을 사용하고 복구 폴더를 보존하세요.","中断時と同じインストーラーを使用し、復旧フォルダーを残してください。","请使用中断时的安装程序，并保留恢复文件夹。","請使用中斷時的安裝程式，並保留復原資料夾。"}},
         {"finalizing",new[]{"Finalizing the update. Cancellation is no longer available.","업데이트를 마무리하고 있습니다. 이 단계에서는 취소할 수 없습니다.","更新の完了処理中です。この段階では中止できません。","正在完成更新。此时无法取消。","正在完成更新。此時無法取消。"}},
         {"pendingAudio",new[]{"Open the installed client to finish audio setup before updating.","기존 클라이언트를 열어 보류된 오디오 설정을 마친 후 업데이트하세요.","現在のアプリでオーディオの設定を完了してから更新してください。","请先启动原客户端完成音频设置。","請先啟動原用戶端完成音訊設定。"}},
         {"occupied",new[]{"Check the destination folder and the setup log. If old files remain after uninstall, keep them and choose a new empty folder.","설치 경로와 로그를 확인하세요. 제거 후 기존 파일이 남아 있다면 보존하고 새 빈 폴더를 선택하세요.","インストール先とログを確認してください。古いファイルが残る場合は保管し、新しい空フォルダーを選択してください。","请检查安装目录和日志。如有旧文件请保留，另选空目录。","請檢查安裝目錄和日誌。如有舊檔案請保留，另選空目錄。"}},
         {"updateFailure",new[]{"Update could not finish. Check the setup log before retrying.","업데이트를 완료하지 못했습니다. 다시 시도하기 전에 설치 로그를 확인해 주세요.","更新できませんでした。再試行の前にログを確認してください。","更新未完成，请检查安装日志后重试。","更新未完成，請檢查安裝記錄後重試。"}},
         {"cleanup",new[]{"Update installed. Some old files were kept for review. See the setup log.","업데이트를 설치했습니다. 확인이 필요한 구버전 파일을 남겨 두었습니다. 설치 로그를 확인해 주세요.","更新しました。一部の旧ファイルを保持しました。ログを確認してください。","更新已安装。部分旧文件已保留，请检查安装日志。","更新已安裝。部分舊檔案已保留，請檢查安裝記錄。"}},
+        {"removalIncomplete",new[]{"Setup could not verify the removal entry. Keep the setup log and recovery files.","제거 프로그램 등록을 확인하지 못했습니다. 설치 로그와 복구 파일을 보존하세요.","アンインストール情報を確認できませんでした。セットアップログと復旧ファイルを保持してください。","无法验证卸载信息。请保留安装日志和恢复文件。","無法驗證解除安裝資訊。請保留安裝記錄和復原檔案。"}},
         {"currentVersion",new[]{"Version 4.0 is already installed.","이미 4.0이 설치되어 있습니다.","4.0 はインストール済みです。","已安装 4.0。","已安裝 4.0。"}},
-        {"wrongVersion",new[]{"Cannot verify the registered installation. This update requires an intact 3.1.3 installation.","등록된 설치를 확인할 수 없습니다. 기존 3.1.3 설치 상태와 경로를 확인해 주세요.","登録情報を確認できません。3.1.3 のインストール状態とパスを確認してください。","无法验证已注册的安装。请检查 3.1.3 的安装状态和路径。","無法驗證已註冊的安裝。請檢查 3.1.3 的安裝狀態和路徑。"}},
+        {"wrongVersion",new[]{"Could not verify a supported installation. Check the version, folder and installed files.","기존 설치를 확인할 수 없습니다. 지원 버전과 설치 위치, 프로그램 파일을 확인해 주세요.","既存のインストールを確認できません。対応バージョン、場所とファイルを確認してください。","无法验证现有安装。请检查支持的版本、安装位置和文件。","無法驗證現有安裝。請檢查支援的版本、安裝位置和檔案。"}},
         {"conflict",new[]{"Two installations found. Check the current-user and all-users registrations before updating.","현재 사용자용과 전체 사용자용 설치가 모두 감지됐습니다. 설치 등록을 확인해 주세요.","ユーザー用と全員用の両方が登録されています。登録を確認してください。","检测到当前用户和所有用户两个安装，请检查注册信息。","偵測到目前使用者和所有使用者兩個安裝，請檢查註冊資訊。"}},
+#if ONLINE_SETUP
+        {"missingSlice",new[]{"Setup data did not pass verification. Restore the correct installation data and try again.","설치 데이터가 일치하지 않습니다. 정상적인 설치 데이터로 다시 시도하세요.","インストールデータが一致しません。正しいデータで再試行してください。","安装数据校验失败。请恢复正确的安装数据后重试。","安裝資料驗證失敗。請還原正確的安裝資料後重試。"}},
+#else
         {"missingSlice",new[]{"Extract the complete ZIP and keep the EXE and BIN together. Download again if verification fails.","ZIP을 모두 풀고 EXE와 BIN 파일을 같은 폴더에 두세요. 검증이 실패하면 다시 내려받으세요.","ZIP をすべて展開し、EXE と BIN を同じフォルダーに置いてください。検証に失敗したら再ダウンロードしてください。","请完整解压 ZIP，将 EXE 和 BIN 放在同一文件夹。验证失败时请重新下载。","請完整解壓縮 ZIP，將 EXE 和 BIN 放在同一資料夾。驗證失敗時請重新下載。"}},
+#endif
         {"tempSpace",new[]{"Temporary drive {0} also needs {1} GB free.","임시 파일용으로 {0} 드라이브에 {1}GB가 추가로 필요합니다.","一時ファイル用に {0} に別途 {1} GB 必要です。","临时文件还需要 {0} 上有 {1} GB 空间。","暫存檔還需要 {0} 上有 {1} GB 空間。"}},
         {"setup",new[]{"Setup","설치","セットアップ","安装","安裝"}},
-        {"language",new[]{"Choose your language","언어를 선택하세요","言語を選択してください","请选择语言","請選擇語言"}},
+        {"language",new[]{"Language","언어","言語","语言","語言"}},
         {"scope",new[]{"Install for","설치 대상","インストール対象","安装范围","安裝範圍"}},
         {"user",new[]{"Only me","현재 사용자","現在のユーザー","仅当前用户","僅目前使用者"}},
         {"all",new[]{"All users","전체 사용자","すべてのユーザー","所有用户","所有使用者"}},
-        {"admin",new[]{"All users requires Windows administrator approval.","전체 사용자 설치에는 Windows 관리자 승인이 필요합니다.","すべてのユーザーへのインストールには管理者の承認が必要です。","为所有用户安装需要 Windows 管理员批准。","為所有使用者安裝需要 Windows 管理員核准。"}},
+        {"admin",new[]{"Administrator approval required.","관리자 승인이 필요합니다.","管理者の承認が必要です。","需要管理员批准。","需要系統管理員核准。"}},
         {"next",new[]{"Next","다음","次へ","下一步","下一步"}},
         {"back",new[]{"Back","뒤로","戻る","上一步","上一步"}},
         {"cancel",new[]{"Cancel","취소","キャンセル","取消","取消"}},
-        {"cancelTitle",new[]{"Confirm cancellation","설치 취소 확인","インストール中止の確認","确认取消安装","確認取消安裝"}},
+        {"cancelTitle",new[]{"Confirm cancellation","취소 확인","キャンセルの確認","确认取消","確認取消"}},
         {"license",new[]{"License agreement","라이선스 계약","ライセンス契約","许可协议","授權合約"}},
-        {"agreeHint",new[]{"You must accept the agreement before continuing.","계속하기 전에 계약 조건에 동의해야 합니다.","続行するには契約条件に同意する必要があります。","继续之前，您必须同意协议条款。","繼續之前，您必須同意合約條款。"}},
         {"agree",new[]{"I accept the agreement","계약에 동의합니다","契約に同意します","我同意协议","我同意合約"}},
-        {"location",new[]{"Destination folder","대상 위치 선택","インストール先","选择目标位置","選擇目標位置"}},
-        {"folder",new[]{"Install in the following folder:","다음 폴더에 설치합니다:","次のフォルダーにインストールします：","安装到以下文件夹：","安裝到以下資料夾："}},
+        {"location",new[]{"Install location","설치 위치","インストール先","安装位置","安裝位置"}},
         {"browse",new[]{"Browse…","찾아보기…","参照…","浏览…","瀏覽…"}},
         {"space",new[]{"At least {0} GB of free space is required.","최소 {0}GB의 여유 공간이 필요합니다.","最低 {0} GB の空き容量が必要です。","至少需要 {0} GB 可用空间。","至少需要 {0} GB 可用空間。"}},
-        {"tasks",new[]{"Additional tasks","추가 작업 선택","追加タスク","选择附加任务","選擇附加工作"}},
         {"options",new[]{"Installation options","설치 옵션","インストール設定","安装选项","安裝選項"}},
         {"cable",new[]{"Install virtual audio cable (VB-Cable)","가상 오디오 케이블(VB-Cable) 설치","仮想オーディオケーブル (VB-Cable) をインストール","安装虚拟音频线缆 (VB-Cable)","安裝虛擬音訊線纜 (VB-Cable)"}},
         {"cableNotice",new[]{"VB-CABLE is Donationware provided by VB-Audio Software. https://www.vb-cable.com\r\nIf you find it useful, you can support the developer by donating or purchasing a license.","VB-CABLE은 VB-Audio Software가 제공하는 Donationware입니다. https://www.vb-cable.com\r\n유용하게 사용했다면 기부 또는 라이선스 구매로 개발사를 지원할 수 있습니다.","VB-CABLE は VB-Audio Software が提供する Donationware です。https://www.vb-cable.com\r\n役に立った場合は、寄付またはライセンス購入で開発元を支援できます。","VB-CABLE 是 VB-Audio Software 提供的 Donationware。https://www.vb-cable.com\r\n如果您觉得有用，可以通过捐款或购买许可证支持开发者。","VB-CABLE 是 VB-Audio Software 提供的 Donationware。https://www.vb-cable.com\r\n如果您覺得有用，可以透過捐款或購買授權支持開發者。"}},
@@ -125,17 +127,17 @@ static class SetupText {
         {"desktop",new[]{"Create a desktop shortcut","바탕 화면에 바로가기 만들기","デスクトップにショートカットを作成","创建桌面快捷方式","建立桌面捷徑"}},
         {"install",new[]{"Install","설치","インストール","安装","安裝"}},
         {"working",new[]{"Installing","설치 중","インストール中","正在安装","正在安裝"}},
-        {"approval",new[]{"Waiting for administrator approval…","관리자 승인을 기다리고 있습니다…","管理者の承認を待っています…","正在等待管理员批准…","正在等待管理員核准…"}},
-        {"extract",new[]{"Preparing and verifying installation files…","설치 파일을 준비하고 검증하고 있습니다…","インストールファイルを準備・検証しています…","正在准备并验证安装文件…","正在準備並驗證安裝檔案…"}},
-        {"files",new[]{"Installing the program.","프로그램을 설치하고 있습니다.","プログラムをインストールしています。","正在安装程序。","正在安裝程式。"}},
-        {"preferences",new[]{"Applying language and audio options…","언어와 오디오 옵션을 적용하고 있습니다…","言語とオーディオ設定を適用しています…","正在应用语言和音频选项…","正在套用語言與音訊選項…"}},
+        {"approval",new[]{"Waiting for administrator approval…","관리자 승인 대기 중","管理者の承認待ち","正在等待管理员批准","正在等候系統管理員核准"}},
+        {"extract",new[]{"Verifying setup files…","설치 파일 확인 중","インストールファイルを確認中","正在验证安装文件","正在驗證安裝檔案"}},
+        {"files",new[]{"Installing program files…","프로그램 파일 설치 중","プログラムファイルをインストール中","正在安装程序文件","正在安裝程式檔案"}},
+        {"preferences",new[]{"Applying language and audio settings…","언어 및 오디오 설정 적용 중","言語とオーディオ設定を適用中","正在应用语言和音频设置","正在套用語言及音訊設定"}},
         {"done",new[]{"Installation complete","설치 완료","インストール完了","安装完成","安裝完成"}},
-        {"doneHint",new[]{"Blackwhale RVCv2 Client is ready.","Blackwhale RVCv2 Client 설치를 완료했습니다.","Blackwhale RVCv2 Client のインストールが完了しました。","Blackwhale RVCv2 Client 已安装完成。","Blackwhale RVCv2 Client 已安裝完成。"}},
         {"open",new[]{"Open Blackwhale RVCv2 Client","Blackwhale RVCv2 Client 실행","Blackwhale RVCv2 Client を起動","启动 Blackwhale RVCv2 Client","啟動 Blackwhale RVCv2 Client"}},
         {"finish",new[]{"Finish","마침","完了","完成","完成"}},
         {"error",new[]{"Setup could not finish","설치를 완료하지 못했습니다","セットアップを完了できませんでした","未能完成安装","未能完成安裝"}},
         {"warning",new[]{"Installed — check options","설치 완료 · 옵션 확인 필요","インストール完了 · 設定の確認","安装完成 · 请检查选项","安裝完成 · 請檢查選項"}},
-        {"cancelQuestion",new[]{"Cancel setup?\nInstallation will not be completed.","설치를 취소하시겠습니까?\n설치가 완료되지 않습니다.","セットアップを中止しますか？\nインストールは完了しません。","要取消安装吗？\n安装将不会完成。","要取消安裝嗎？\n安裝將不會完成。"}},
+        {"cancelUpdate",new[]{"Cancel the update?","업데이트를 취소하시겠습니까?","更新を中止しますか？","要取消更新吗？","要取消更新嗎？"}},
+        {"cancelQuestion",new[]{"Cancel setup?","설치를 취소하시겠습니까?","セットアップを中止しますか？","要取消安装吗？","要取消安裝嗎？"}},
         {"yes",new[]{"Yes","예","はい","是","是"}},
         {"no",new[]{"No","아니요","いいえ","否","否"}},
         {"cancelling",new[]{"Cancelling and rolling back…","설치를 취소하고 변경 내용을 되돌리고 있습니다…","中止して変更を元に戻しています…","正在取消并回滚…","正在取消並復原變更…"}},
@@ -157,7 +159,8 @@ static class SetupText {
 // unusable registration as a stop condition instead of offering a second copy.
 sealed class InstalledClient {
     const string UninstallKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\{7E53C144-BC6A-4A78-B163-9B791AC4A7A0}_is1";
-    public string Folder,Problem;
+    internal static readonly string[] UpgradeVersions={"1.1.0","1.1.1","1.1.2","2.0.0","3.0.0","3.0.1","3.1.1","3.1.2","3.1.3"};
+    public string Folder,Problem,SourceVersion;
     public bool Machine,Desktop,Resume,Recover;
     // Pure classification only. The embedded migration host must still verify
     // the registration, manifests, journal and every file before any move.
@@ -192,6 +195,36 @@ sealed class InstalledClient {
             if((dir.Attributes&FileAttributes.ReparsePoint)!=0)return false;
         return true;
     }
+    // The journal is committed before Inno's final ssDone notification. A
+    // stopped installer may still have to publish the custom removal entry.
+    static bool PlainFile(string path) {
+        return File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)==0;
+    }
+    internal static bool RemovalReady(string folder,string command,string quiet) {
+        string wrapper=Path.Combine(folder,"Uninstall.exe");
+        if(!String.Equals(command,"\""+wrapper+"\"",StringComparison.OrdinalIgnoreCase)||!PlainFile(wrapper))return false;
+        string marker=Path.Combine(folder,"uninstall-engine.txt");
+        if(!PlainFile(marker)||new FileInfo(marker).Length>64)return false;
+        string name=File.ReadAllText(marker).Trim();
+        if(!System.Text.RegularExpressions.Regex.IsMatch(name,@"\Aunins[0-9]+\.exe\z",System.Text.RegularExpressions.RegexOptions.IgnoreCase))return false;
+        string engine=Path.Combine(folder,name);
+        if(!PlainFile(engine)||!PlainFile(Path.ChangeExtension(engine,".dat")))return false;
+        // Inno writes the native engine here even when the interactive
+        // command uses our UI. Both must refer to this same installation.
+        return String.Equals(quiet,"\""+engine+"\" /SILENT",StringComparison.OrdinalIgnoreCase);
+    }
+    static bool RemovalReady(string folder,Microsoft.Win32.RegistryKey key) {
+        return RemovalReady(folder,key.GetValue("UninstallString") as string,key.GetValue("QuietUninstallString") as string);
+    }
+    internal static bool RemovalRegistered(string folder,bool machine) {
+        var hive=machine?Microsoft.Win32.RegistryHive.LocalMachine:Microsoft.Win32.RegistryHive.CurrentUser;
+        using(var root=Microsoft.Win32.RegistryKey.OpenBaseKey(hive,Microsoft.Win32.RegistryView.Registry64))
+        using(var key=root.OpenSubKey(UninstallKey,false)) {
+            return key!=null&&SafeRoot(folder)&&(key.GetValue("DisplayVersion") as string)=="4.0"&&
+                String.Equals(folder,((key.GetValue("InstallLocation") as string)??"").TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)&&
+                RemovalReady(folder,key);
+        }
+    }
     static InstalledClient ReadScope(Microsoft.Win32.RegistryHive hive) {
         using(var root=Microsoft.Win32.RegistryKey.OpenBaseKey(hive,Microsoft.Win32.RegistryView.Registry64))
         using(var key=root.OpenSubKey(UninstallKey,false)){
@@ -200,35 +233,39 @@ sealed class InstalledClient {
             string path=key.GetValue("InstallLocation") as string;
             string tasks=key.GetValue("Inno Setup: Selected Tasks") as string;
             bool machine=hive==Microsoft.Win32.RegistryHive.LocalMachine;
-            if(version!="4.0"&&version!="3.1.3")return Validate(machine,path,version,tasks,MatchesLauncher);
-            var record=Validate(machine,path,"3.1.3",tasks,SafeRoot);
+            var record=ValidatePath(machine,path,version,tasks,SafeRoot,true);
             if(record.Problem!=null)return record;
             string phase=ReadJournal(record.Folder);
             if(version=="4.0"){
-                if(!IsResumable(phase))return new InstalledClient{Problem="currentVersion"};
+                bool repair=phase=="done"&&!RemovalReady(record.Folder,key);
+                if(!IsResumable(phase)&&!repair)return new InstalledClient{Problem="currentVersion"};
                 record.Resume=true;
             }else if(IsRestorable(phase))record.Recover=true;
-            else if(!MatchesLauncher(record.Folder))return new InstalledClient{Problem="wrongVersion"};
+            else if(!MatchesLauncher(record.Folder,version))return new InstalledClient{Problem="wrongVersion"};
             return record;
         }
     }
-    static bool MatchesLauncher(string folder) {
+    static bool MatchesLauncher(string folder,string version) {
         string exe=Path.Combine(folder,"BlackwhaleRVC.exe");
         if(!Directory.Exists(folder)||!File.Exists(exe)||File.Exists(Path.Combine(folder,"rvc-build.json")))return false;
         for(var dir=new DirectoryInfo(folder);dir!=null;dir=dir.Parent)
             if((dir.Attributes&FileAttributes.ReparsePoint)!=0)return false;
         if((File.GetAttributes(exe)&FileAttributes.ReparsePoint)!=0)return false;
         var vi=FileVersionInfo.GetVersionInfo(exe);
-        return vi.FileMajorPart==3&&vi.FileMinorPart==1&&vi.FileBuildPart==3&&vi.FilePrivatePart==0;
+        var fileVersion=new Version(vi.FileMajorPart,vi.FileMinorPart,vi.FileBuildPart,vi.FilePrivatePart);
+        return fileVersion.ToString()==version+".0";
     }
     internal static InstalledClient Validate(bool machine,string path,string version,string tasks,Func<string,bool> matches) {
-        if(version=="4.0"||version=="4.0.0.0")return new InstalledClient {Problem="currentVersion"};
+        return ValidatePath(machine,path,version,tasks,matches,false);
+    }
+    static InstalledClient ValidatePath(bool machine,string path,string version,string tasks,Func<string,bool> matches,bool checkJournal) {
+        if((version=="4.0"&&!checkJournal)||version=="4.0.0.0")return new InstalledClient {Problem="currentVersion"};
         var blocked=new InstalledClient {Problem="wrongVersion"};
-        if(version!="3.1.3"||String.IsNullOrWhiteSpace(path)||path.Length<4||path.Length>151||
+        if((version!="4.0"&&!UpgradeVersions.Contains(version))||String.IsNullOrWhiteSpace(path)||path.Length<4||path.Length>151||
            !Char.IsLetter(path[0])||path[1]!=':'||path[2]!='\\'||path.IndexOfAny(new[]{'"','\r','\n'})>=0)return blocked;
         string full=Path.GetFullPath(path).TrimEnd('\\');
         if(full.Length<=3||full.Length>150||!String.Equals(path.TrimEnd('\\'),full,StringComparison.OrdinalIgnoreCase)||!matches(full))return blocked;
-        return new InstalledClient { Machine=machine, Folder=full,
+        return new InstalledClient { Machine=machine, Folder=full, SourceVersion=version,
             Desktop=(tasks??"").Split(',').Any(t=>String.Equals(t.Trim(),"desktopicon",StringComparison.OrdinalIgnoreCase)) };
     }
     internal static InstalledClient Select(InstalledClient user,InstalledClient machine) {
@@ -245,7 +282,7 @@ sealed class InstalledClient {
     public static bool Unchanged(InstalledClient expected,InstalledClient actual) {
         if(expected==null||actual==null)return expected==actual;
         return expected.Problem==null&&actual.Problem==null&&expected.Machine==actual.Machine&&
-            expected.Resume==actual.Resume&&expected.Recover==actual.Recover&&
+            expected.SourceVersion==actual.SourceVersion&&expected.Resume==actual.Resume&&expected.Recover==actual.Recover&&
             String.Equals(expected.Folder,actual.Folder,StringComparison.OrdinalIgnoreCase);
     }
 }
@@ -277,14 +314,35 @@ sealed class SetupWizard : Form {
         if(File.Exists(Path.Combine(data,"audio-setup-pending"))||File.Exists(Path.Combine(destination,"audio-setup-pending")))
             throw new Exception(T("pendingAudio"));
     }
+    // The update flow needs less vertical space than the fresh install options.
+    // Keep a single height while navigating, including retry and recovery.
+    int CompactBy {get{return UpdateMode?88:0;}}
+    const int CaptionColor=35,CaptionTextColor=36; // DWMWA_CAPTION_COLOR / TEXT_COLOR
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
+    static void MatchCaption(Form window) {
+        bool accessible=SystemInformation.HighContrast;
+        int background=accessible? -1:ColorTranslator.ToWin32(window.BackColor);
+        int text=accessible? -1:ColorTranslator.ToWin32(window.ForeColor);
+        try {
+            // Older DWM versions return E_INVALIDARG and keep the native caption.
+            if(DwmSetWindowAttribute(window.Handle,CaptionColor,ref background,sizeof(int))>=0)
+                DwmSetWindowAttribute(window.Handle,CaptionTextColor,ref text,sizeof(int));
+        }catch(DllNotFoundException){}catch(EntryPointNotFoundException){}
+    }
+    static void UseMatchingCaption(Form window) {
+        window.HandleCreated+=(s,e)=>MatchCaption(window);
+        window.SystemColorsChanged+=(s,e)=>{if(window.IsHandleCreated)MatchCaption(window);};
+    }
     public SetupWizard() : this(InstalledClient.Detect()) {}
     SetupWizard(InstalledClient registration) {
         previous=registration;
         lang=SetupText.Detect(CultureInfo.CurrentUICulture.Name);
         AutoScaleMode=AutoScaleMode.Dpi; AutoScaleDimensions=new SizeF(96,96);
-        ClientSize=new Size(800,570); MinimumSize=Size; MaximumSize=Size;
+        ClientSize=new Size(800,570-CompactBy); MinimumSize=Size; MaximumSize=Size;
         FormBorderStyle=FormBorderStyle.FixedSingle; MaximizeBox=false; StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("Segoe UI",10); BackColor=Color.White; ForeColor=Ink;
+        UseMatchingCaption(this);
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("character.png")) character=new Bitmap(stream);
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("character-sad.png")) sadCharacter=new Bitmap(stream);
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico")) Icon=new Icon(stream);
@@ -342,7 +400,7 @@ sealed class SetupWizard : Form {
         heading.Font=new Font(Font.FontFamily,19,FontStyle.Bold);
         footerStatus.Font=new Font(Font.FontFamily,9);
         while(body.Controls.Count>0)body.Controls[0].Dispose();
-        body.Bounds=new Rectangle(32,132,736,352);body.Visible=true;logo.Bounds=new Rectangle(700,20,64,70);
+        body.Bounds=new Rectangle(32,132,736,352-CompactBy);body.Visible=true;logo.Bounds=new Rectangle(700,20,64,70);
         heading.Bounds=new Rectangle(32,28,642,36);subheading.Visible=true;subheading.Text="";
         Text=Product+" v.4.0 — "+T(UpdateMode?"update":"setup");
         back.Text=T("back");next.Text=T(page==2?(UpdateMode?"update":"install"):page==6?"finish":"next");cancel.Text=T("cancel");
@@ -350,9 +408,11 @@ sealed class SetupWizard : Form {
         back.Visible=page>0&&page<=2;next.Visible=page!=5;cancel.Visible=page!=6;next.Enabled=true;
         footerStatus.Text=page<=2?(page+1)+" / 3":"";
         if(page==0) {
-            heading.Visible=false;subheading.Visible=false;body.Bounds=new Rectangle(300,70,468,400);logo.Bounds=new Rectangle(50,120,208,270);
-            LabelAt(body,"Blackwhale RVCv2",0,4,450,38,true).Font=new Font(Font.FontFamily,22,FontStyle.Bold);
-            LabelAt(body,RepairMode?T("recovery"):UpdateMode?"Client   3.1.3  →  4.0    ·    "+T("update"):"Client v.4.0",0,47,450,30).ForeColor=Muted;
+            heading.Visible=false;subheading.Visible=false;
+            body.Bounds=UpdateMode?new Rectangle(300,104,468,228):new Rectangle(300,70,468,400);
+            logo.Bounds=new Rectangle(50,120-CompactBy/2,208,270);
+            LabelAt(body,"Blackwhale RVCv2",0,4,450,42,true).Font=new Font(Font.FontFamily,22,FontStyle.Bold);
+            LabelAt(body,UpdateMode?(RepairMode?T("recovery"):previous.SourceVersion+"  →  4.0")+"    ·    "+T(allUsers?"all":"user"):"Client v.4.0",0,47,450,30).ForeColor=Muted;
             LabelAt(body,T("language"),0,106,440,30);
             languages=new ComboBox{Bounds=new Rectangle(0,143,410,35),DropDownStyle=ComboBoxStyle.DropDownList,IntegralHeight=true,Font=new Font(Font.FontFamily,11)};
             foreach(string name in SetupText.Names)languages.Items.Add(name);
@@ -360,15 +420,17 @@ sealed class SetupWizard : Form {
             if(Blocked){
                 LabelAt(body,T(previous.Problem),0,212,448,140,true);
                 next.Enabled=false;footerStatus.Text="";
-            }else if(UpdateMode){
-                LabelAt(body,T("detected")+"   ·   "+T(allUsers?"all":"user"),0,210,444,42,true);
-                LabelAt(body,T(RepairMode?"recoverHint":"keep"),0,257,444,123).ForeColor=Muted;
-            }else{
-            LabelAt(body,T("scope"),0,214,440,30,true);
-            current=new RadioButton{Text=T("user"),Bounds=new Rectangle(0,254,190,32),Checked=!allUsers};
-            all=new RadioButton{Text=T("all"),Bounds=new Rectangle(205,254,230,32),Checked=allUsers};
-            all.CheckedChanged+=(s,e)=>{if(!changing){allUsers=all.Checked;destination=DefaultPath(allUsers);}};
-            body.Controls.Add(current);body.Controls.Add(all);LabelAt(body,T("admin"),0,302,435,65).ForeColor=Muted;
+            }else if(!UpdateMode){
+                LabelAt(body,T("scope"),0,214,440,30,true);
+                current=new RadioButton{Text=T("user"),Bounds=new Rectangle(0,254,190,32),Checked=!allUsers};
+                all=new RadioButton{Text=T("all"),Bounds=new Rectangle(205,254,230,32),Checked=allUsers};
+                body.Controls.Add(current);body.Controls.Add(all);
+                var admin=LabelAt(body,T("admin"),0,302,435,65);
+                admin.ForeColor=Muted;admin.Visible=allUsers;
+                all.CheckedChanged+=(s,e)=>{
+                    if(changing)return;
+                    allUsers=all.Checked;admin.Visible=allUsers;destination=DefaultPath(allUsers);
+                };
             }
         } else {
             heading.Visible=true;
@@ -378,72 +440,96 @@ sealed class SetupWizard : Form {
                 if(page==5)heading.Text=T("updating");
             }
             if(page==1) {
-                subheading.Text=T("agreeHint");
+                subheading.Visible=false;body.Bounds=new Rectangle(32,104,736,380-CompactBy);
                 // The native text-box scrollbar can paint outside its own border.
                 // A separate enclosing frame contains both the text and scrollbar.
-                var licenseFrame=new Panel{Name="licenseFrame",Bounds=new Rectangle(0,0,736,288),BorderStyle=BorderStyle.FixedSingle,Padding=new Padding(6,5,2,5),BackColor=Color.FromArgb(248,250,253)};
+                var licenseFrame=new Panel{Name="licenseFrame",Bounds=new Rectangle(0,0,736,316-CompactBy),BorderStyle=BorderStyle.FixedSingle,Padding=new Padding(6,5,2,5),BackColor=Color.FromArgb(248,250,253)};
                 var license=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,BackColor=licenseFrame.BackColor,Font=new Font(Font.FontFamily,9),BorderStyle=BorderStyle.None};
                 using(var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("license.txt"),Encoding.UTF8))license.Text=reader.ReadToEnd().Replace("\r\n","\n").Replace("\n","\r\n");
-                licenseFrame.Controls.Add(license);body.Controls.Add(licenseFrame);agreement=CheckAt(T("agree"),308,accepted);
+                licenseFrame.Controls.Add(license);body.Controls.Add(licenseFrame);agreement=CheckAt(T("agree"),336-CompactBy,accepted);
                 agreement.Width=agreement.GetPreferredSize(Size.Empty).Width;
                 agreement.Left=body.ClientSize.Width-agreement.Width;
                 agreement.CheckedChanged+=(s,e)=>next.Enabled=agreement.Checked;next.Enabled=accepted;
             } else if(page==2&&UpdateMode) {
-                subheading.Text=T("detected")+"   ·   "+T(allUsers?"all":"user");
-                LabelAt(body,T("location"),0,6,736,32,true);
-                folder=new TextBox{Text=destination,ReadOnly=true,Bounds=new Rectangle(0,48,730,34),Font=new Font(Font.FontFamily,11)};body.Controls.Add(folder);
-                LabelAt(body,T(RepairMode?"recoverHint":"keep"),0,105,724,80);
-                if(allUsers)LabelAt(body,T("admin"),0,202,722,40).ForeColor=Muted;
-                LabelAt(body,SpaceNotice(),0,258,730,88).ForeColor=Muted;
+                subheading.Text=String.Format(T("detected"),previous.SourceVersion)+"   ·   "+T(allUsers?"all":"user");
+                LabelAt(body,T("location"),0,6,736,30,true);
+                folder=new TextBox{Text=destination,ReadOnly=true,Bounds=new Rectangle(0,42,736,34),Font=new Font(Font.FontFamily,11)};body.Controls.Add(folder);
+                LabelAt(body,T(RepairMode?"recoverHint":"keep"),0,104,736,64);
+                var space=LabelAt(body,SpaceNotice(),0,0,736,48);
+                space.Name="updateSpace";space.ForeColor=Muted;
+                var flags=TextFormatFlags.NoPadding|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix;
+                space.Height=Math.Max(space.Font.Height,TextRenderer.MeasureText(space.Text,space.Font,new Size(space.Width,Int32.MaxValue),flags).Height);
+                space.Top=body.Height-space.Height-10;
+                if(allUsers)LabelAt(body,T("admin"),0,space.Top-40,736,36).ForeColor=Muted;
             } else if(page==2) {
                 // Three decisions on one page. Keep the path close to Install.
                 subheading.Visible=false;body.Bounds=new Rectangle(32,108,736,376);
-                LabelAt(body,T("tasks"),0,0,736,28,true);
-                cable=CheckAt(T("cable"),34,installCable);rename=CheckAt(T("rename"),78,aliasCable);desktop=CheckAt(T("desktop"),122,desktopShortcut);
-                cableNotice=new LinkLabel{Text=T("cableNotice"),Bounds=new Rectangle(28,160,708,42),Font=new Font(Font.FontFamily,9),ForeColor=Muted,LinkColor=Ink,ActiveLinkColor=Ink,LinkBehavior=LinkBehavior.HoverUnderline,UseMnemonic=false,Visible=cable.Checked};
+                cable=CheckAt(T("cable"),0,installCable);rename=CheckAt(T("rename"),48,aliasCable);desktop=CheckAt(T("desktop"),96,desktopShortcut);
+                cableNotice=new LinkLabel{Text=T("cableNotice"),Bounds=new Rectangle(28,144,708,42),Font=new Font(Font.FontFamily,9),ForeColor=Muted,LinkColor=Ink,ActiveLinkColor=Ink,LinkBehavior=LinkBehavior.HoverUnderline,UseMnemonic=false,Visible=cable.Checked};
                 cableNotice.Links.Clear();cableNotice.Links.Add(cableNotice.Text.IndexOf(CableWebsite,StringComparison.Ordinal),CableWebsite.Length,CableWebsite);
                 cableNotice.LinkClicked+=(s,e)=>{try{Process.Start(new ProcessStartInfo(CableWebsite){UseShellExecute=true});}catch(Exception ex){ShowNotice(ex.Message);}};
                 body.Controls.Add(cableNotice);
                 var optionDivider=new Panel{Name="optionDivider",Bounds=new Rectangle(0,cable.Checked?210:194,736,1),BackColor=Border};body.Controls.Add(optionDivider);
                 cable.CheckedChanged+=(s,e)=>{cableNotice.Visible=cable.Checked;optionDivider.Top=cable.Checked?210:194;};
-                LabelAt(body,T("location"),0,219,736,28,true);
-                LabelAt(body,T("folder"),0,260,736,24);
-                folder=new TextBox{Text=destination,Bounds=new Rectangle(0,295,590,32),Font=new Font(Font.FontFamily,11)};body.Controls.Add(folder);
-                var browse=ButtonAt(body,608,289,128,38,()=>{using(var d=new FolderBrowserDialog()){d.SelectedPath=folder.Text;d.Description=T("location");if(d.ShowDialog(this)==DialogResult.OK)folder.Text=ProductDestination(d.SelectedPath);}});browse.Text=T("browse");
-                LabelAt(body,SpaceNotice(),0,330,736,46).ForeColor=Muted;
+                LabelAt(body,T("location"),0,228,736,28,true);
+                folder=new TextBox{Text=destination,Bounds=new Rectangle(0,266,590,32),Font=new Font(Font.FontFamily,11)};body.Controls.Add(folder);
+                var browse=ButtonAt(body,608,260,128,38,()=>{using(var d=new FolderBrowserDialog()){d.SelectedPath=folder.Text;d.Description=T("location");if(d.ShowDialog(this)==DialogResult.OK)folder.Text=ProductDestination(d.SelectedPath);}});browse.Text=T("browse");
+#if ONLINE_SETUP
+                var sizes=LabelAt(body,SpaceNotice(),0,318,736,58);
+                sizes.ForeColor=Muted;
+                folder.TextChanged+=(sender,e)=>{
+                    if(changing||folder==null||folder.IsDisposed||sizes.IsDisposed)return;
+                    string proposed=folder.Text.Trim();
+                    if(proposed.Length>=3&&proposed[1]==':'&&proposed[2]=='\\')
+                        sizes.Text=OnlineSetup.Space(proposed,allUsers,ResumeOnly,lang);
+                };
+#else
+                LabelAt(body,SpaceNotice(),0,318,736,58).ForeColor=Muted;
+#endif
             } else if(page==5) {
-                progress=new ProgressBar{Bounds=new Rectangle(0,143,736,22),Maximum=1000};body.Controls.Add(progress);
-                progressText=LabelAt(body,T("extract"),0,201,736,60);progressText.ForeColor=Muted;
+                progress=new ProgressBar{Bounds=new Rectangle(0,143-CompactBy*3/4,736,22),Maximum=1000};body.Controls.Add(progress);
+                progressText=LabelAt(body,T("extract"),0,201-CompactBy*3/4,736,60);progressText.ForeColor=Muted;
             } else {
                 heading.Text=T(diagnostic.Length>0?(installed?"warning":"error"):cancelRequested?"cancelled":"done");
-                subheading.Text=installed?T("doneHint"):"";
-                if(UpdateMode&&installed&&diagnostic.Length==0){
-                    heading.Text=T("updated");subheading.Text="Blackwhale RVCv2 Client 4.0";
-                }
+#if ONLINE_SETUP
+                if(onlineInterrupted && cancelRequested && diagnostic.Length==0)
+                    subheading.Text=OnlineSetup.L("stopped",lang);
+#endif
+                if(UpdateMode&&installed&&diagnostic.Length==0)heading.Text=T("updated");
                 if(diagnostic.Length>0){var details=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Bounds=new Rectangle(0,0,736,236),Text=diagnostic};body.Controls.Add(details);}
                 else if(restart)LabelAt(body,T("reboot"),0,0,736,70);
-                if(installed&&!cancelRequested&&diagnostic.Length==0&&!restart)launch=CheckAt(T("open"),315,true);
+                else if(installed&&!cancelRequested){
+                    int center=footer.Top/2;
+                    logo.Bounds=new Rectangle(50,center-135,208,270);
+                    heading.Bounds=new Rectangle(300,center-52,468,44);
+                    subheading.Visible=false;
+                    body.Bounds=new Rectangle(296,center+8,472,60);
+                    launch=CheckAt(T("open"),0,true);launch.Width=body.Width-launch.Left;
+                }
             }
         }
         changing=false;ResumeLayout(true);
     }
     string SpaceNotice(){
+#if ONLINE_SETUP
+        return OnlineSetup.Space(destination,allUsers,ResumeOnly,lang);
+#else
         string text=String.Format(T("space"),SetupPayloadInfo.RequiredGB);
 #if SINGLE_SLICE
-        text+="\r\n"+String.Format(T("tempSpace"),Path.GetPathRoot(Path.GetTempPath()).TrimEnd('\\'),SetupPayloadInfo.TempGB);
+        text+="\r\n"+String.Format(T("tempSpace"),Path.GetPathRoot(allUsers?Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles):Path.GetTempPath()).TrimEnd('\\'),SetupPayloadInfo.TempGB);
 #endif
         return text;
+#endif
     }
     void Navigate(int direction) {
         if(Blocked)return;
         if(page==6){if(launch!=null&&launch.Checked)Process.Start(new ProcessStartInfo(Path.Combine(destination,"BlackwhaleRVC.exe")){WorkingDirectory=destination,UseShellExecute=true});allowClose=true;Close();return;}
         SavePage();if(direction>0&&page==1&&!accepted)return;
         if(direction>0&&page==2){try{
-            destination=Path.GetFullPath(destination);if(!Path.IsPathRooted(destination)||destination.StartsWith("\\\\")||destination.TrimEnd('\\')==Path.GetPathRoot(destination).TrimEnd('\\')||destination.Contains('"')||destination.Length>150)throw new Exception(T("pathError"));
-            if(File.Exists(Path.Combine(destination,"rvc-build.json")))throw new Exception("This is a development installation. Choose a separate folder.");
+            try{destination=SetupAdmin.Destination(destination);}catch(ArgumentException){throw new Exception(T("pathError"));}
             if(!InstalledClient.Unchanged(previous,InstalledClient.Detect()))throw new Exception(T("wrongVersion"));
-#if SINGLE_SLICE
-            ValidateSlice(Application.ExecutablePath);
+#if SINGLE_SLICE && !ONLINE_SETUP
+            ValidateSlice(Application.ExecutablePath,T);
 #endif
             CheckPendingAudio();
             var drive=new DriveInfo(Path.GetPathRoot(destination));if(!ResumeOnly&&drive.AvailableFreeSpace<RequiredSpace)throw new Exception(T("disk"));
@@ -453,10 +539,9 @@ sealed class SetupWizard : Form {
     }
     Form CreateCancelDialog() {
         var dialog=new Form{Text=T("cancelTitle"),ClientSize=new Size(580,242),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,Font=Font,BackColor=Color.White,Icon=Icon};
+        UseMatchingCaption(dialog);
         dialog.Controls.Add(new PictureBox{Image=sadCharacter,SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(24,18,156,156)});
-        string[] lines=T("cancelQuestion").Split('\n');
-        LabelAt(dialog,lines[0],204,66,352,30,true);
-        LabelAt(dialog,lines[1],204,108,352,30).ForeColor=Muted;
+        LabelAt(dialog,T(UpdateMode?"cancelUpdate":"cancelQuestion"),204,82,352,60,true);
         var buttons=new Panel{Bounds=new Rectangle(0,190,580,52),BackColor=Color.FromArgb(247,249,252)};dialog.Controls.Add(buttons);
         var yes=ButtonAt(buttons,328,8,104,36,()=>dialog.DialogResult=DialogResult.Yes);yes.Text=T("yes");
         var no=ButtonAt(buttons,444,8,112,36,()=>dialog.DialogResult=DialogResult.No);no.Text=T("no");
@@ -467,6 +552,7 @@ sealed class SetupWizard : Form {
     }
     void ShowNotice(string message) {
         using(var dialog=new Form{Text=Product,ClientSize=new Size(540,240),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,Font=Font,BackColor=Color.White}){
+            UseMatchingCaption(dialog);
             LabelAt(dialog,message,24,24,492,140);var b=ButtonAt(dialog,400,180,116,38,()=>dialog.Close());b.Text=T("finish");dialog.ShowDialog(this);
         }
     }
@@ -474,8 +560,17 @@ sealed class SetupWizard : Form {
         if(postInstall)return;
         // ShowDialog pumps messages. The engine may finish or close the
         // cancellation window while this dialog is open.
+#if ONLINE_SETUP
+        if(onlinePrompt||cancelRequested)return;
+        onlinePrompt=true;
+        try {if(!AskCancel()||postInstall||finished)return;} finally {onlinePrompt=false;}
+#else
         if(cancelRequested||!AskCancel()||postInstall||finished)return;
+#endif
         if(!busy){allowClose=true;Close();return;}
+#if ONLINE_SETUP
+        if(onlineCancel!=null)onlineCancel.Cancel();
+#endif
         cancelRequested=true;if(cancellation!=null)cancellation.Set();cancel.Enabled=false;if(progressText!=null)progressText.Text=T("cancelling");
     }
     void SetStatus(string key,int value) { if(IsDisposed||!IsHandleCreated)return;BeginInvoke((Action)(()=>{if(!cancelRequested)progressText.Text=T(key);progress.Value=Math.Max(0,Math.Min(1000,value));})); }
@@ -486,22 +581,106 @@ sealed class SetupWizard : Form {
         if(m.Msg==0x8029 && progress!=null && busy){long total=m.LParam.ToInt64();if(total>0)progress.Value=Math.Max(180,Math.Min(900,180+(int)(720.0*m.WParam.ToInt64()/total)));}
         base.WndProc(ref m);
     }
-    static string Quote(string s){return "\""+s.Replace("\"","")+"\"";}
+    static string Quote(string s){return SetupAdmin.Quote(s);}
+#if ONLINE_SETUP
+    QuietButton onlineRetry;
+    bool onlinePrompt,onlineInterrupted;
+    CancellationTokenSource onlineCancel;
+    void OnlineRetry() {
+        if(busy||finished||cancelRequested||page!=5)return;
+        StartInstall();
+    }
+    async Task<bool> PrepareOnline() {
+        page=5;
+        Render();
+        progressText.Text=OnlineSetup.L("prepare",lang);
+        var current=new CancellationTokenSource();
+        onlineCancel=current;
+        var clock=Stopwatch.StartNew();
+        long last=-500;
+        Exception error=null;
+        try {
+          try {
+            await Task.Run(()=>OnlineSetup.Prepare(destination,allUsers,ResumeOnly,lang,(text,done)=>{
+                long now=clock.ElapsedMilliseconds;
+                if(now-last<140 && done<SetupPayloadInfo.SliceBytes)return;
+                last=now;
+                BeginInvoke((Action)(()=>{
+                    if(onlineCancel!=current||cancelRequested||progress==null||progress.IsDisposed)return;
+                    int value=(int)(1000L*done/SetupPayloadInfo.SliceBytes);
+                    progress.Value=Math.Max(0,Math.Min(1000,value));
+                    progressText.Text=text+"    "+(value/10)+"%";
+                    footerStatus.Text=OnlineSetup.FormatSize(done)+" / "+OnlineSetup.Size();
+                }));
+            },current.Token));
+            // A modal cancellation prompt pumps UI messages. Never start or elevate behind it.
+            while(onlinePrompt)await Task.Delay(75);
+            current.Token.ThrowIfCancellationRequested();
+            if(!InstalledClient.Unchanged(previous,InstalledClient.Detect()))throw new IOException(T("wrongVersion"));
+            CheckPendingAudio();
+            try {using(var running=Mutex.OpenExisting("BlackwhaleRVCv2Client"))throw new IOException(T("running"));}
+            catch(WaitHandleCannotBeOpenedException){}
+            catch(UnauthorizedAccessException){throw new IOException(T("running"));}
+            progress.Value=1000;
+            progressText.Text=OnlineSetup.L("cached",lang);
+            footerStatus.Text="";
+            return true;
+          } catch(Exception ex) {error=ex;}
+            while(onlinePrompt)await Task.Delay(75);
+            OnlineSetup.Release(false);
+            busy=false;
+            if(cancelRequested||current.IsCancellationRequested||error is OperationCanceledException) {
+                onlineInterrupted=true;finished=true;cancelRequested=true;page=6;Render();return false;
+            }
+            heading.Text=OnlineSetup.L("paused",lang);
+            subheading.Text=OnlineSetup.L(error.Message==T("running")?"closeClient":"recover",lang);
+            cancel.Enabled=true;
+            string message=error.Message;
+            bool known=message==T("wrongVersion")||message==T("pendingAudio")||message==T("disk")||message==T("running");
+            if(!known && !(lang==1 && error is Blackwhale.DownloadError)) {
+                var http=System.Text.RegularExpressions.Regex.Match(message,@"HTTP [0-9]{3}");
+                message=http.Success?http.Value:error.GetType().Name;
+            }
+            progressText.Text=message;
+            onlineRetry=ButtonAt(body,0,280-CompactBy*3/4,180,40,OnlineRetry);
+            onlineRetry.Name="onlineRetry";
+            onlineRetry.Text=OnlineSetup.L("retry",lang);
+            onlineRetry.Focus();
+            return false;
+        } finally {
+            onlineCancel=null;
+            current.Dispose();
+        }
+    }
+    int ReadWorkerResult(string command) {
+        if(command!="prepare")return adminReader.ReadInt32();
+        try {return OnlineSetup.ReadResponse(adminReader,adminWriter);}
+        catch {DisposeTransport(adminPipe);throw;}
+    }
+#endif
+
     async void StartInstall() {
 #if PREVIEW
         ShowNotice("PREVIEW — installation and audio changes are disabled.");return;
 #else
         try {using(var mutex=Mutex.OpenExisting("BlackwhaleRVCv2Client")){ShowNotice(T("running"));return;}} catch(WaitHandleCannotBeOpenedException){}
         catch(UnauthorizedAccessException){ShowNotice(T("running"));return;}
-        // Remain on the options page during approval; the installation progress
-        // page appears only after consent, not while asking the user to approve.
+        // Online transfers stay in the original user session. Approval is
+        // requested only after the data is ready, before protected operations.
+        if(busy)return;
         busy=true;back.Enabled=false;next.Enabled=false;
+#if ONLINE_SETUP
+        if(!await PrepareOnline())return;
+#endif
         if(allUsers||installCable||aliasCable)footerStatus.Text=T("approval");
         try { await Task.Run((Action)Install); }
         catch(OperationCanceledException){cancelRequested=true;}
         catch(Exception ex){diagnostic=ex.Message;}
         finally {
             busy=false;postInstall=false;finished=true;StopAdmin();if(engine!=null)engine.Dispose();if(cancellation!=null)cancellation.Dispose();
+#if ONLINE_SETUP
+            OnlineSetup.Release(installed);
+#endif
             // Only our unique, verified extraction directory is disposable.
             if(session!=null&&Path.GetFileName(session).StartsWith("Blackwhale-Setup-"))try{Directory.Delete(session,true);}catch(IOException){}catch(UnauthorizedAccessException){}
             page=6;Render();
@@ -524,25 +703,30 @@ sealed class SetupWizard : Form {
         eventSecurity.AddAccessRule(new EventWaitHandleAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null),EventWaitHandleRights.Synchronize,AccessControlType.Allow));
         bool created;cancellation=new EventWaitHandle(false,EventResetMode.ManualReset,eventName,out created,eventSecurity);
         if(cancelRequested){cancellation.Set();throw new OperationCanceledException();}
-        string hwnd=Invoke((Func<string>)(()=>Handle.ToInt64().ToString(CultureInfo.InvariantCulture))) as string;
+        string hwnd=Invoke((Func<string>)(()=>unchecked((uint)Handle.ToInt64()).ToString(CultureInfo.InvariantCulture))) as string;
         // Approval happens before copying/verifying the multi-GB engine.
         if(allUsers||installCable||aliasCable)StartAdmin(eventName,hwnd);
         if(cancelRequested)throw new OperationCanceledException();
         Invoke((Action)(()=>{page=5;Render();}));
-        ExtractEngine(payload);
+        if(allUsers)AdminCall("prepare","");
+        else ExtractEngine(payload);
         if(cancelRequested)throw new OperationCanceledException();
         if(!InstalledClient.Unchanged(previous,InstalledClient.Detect()))throw new Exception(T("wrongVersion"));
         CheckPendingAudio();
         string engineLog=Path.Combine(session,"engine.log");
-        string args="/VERYSILENT /SUPPRESSMSGBOXES /SP- /NORESTART /RESTARTEXITCODE=3010 /MANAGED=1 /BWUPDATE="+(UpdateMode?"1":"0")+" /BWRESUME="+(ResumeOnly?"1":"0")+" /CLIENTLANG="+SetupText.Codes[lang]+" /CANCELEVENT="+eventName+" /PROGRESSHWND="+hwnd+" /LOG="+Quote(engineLog)+
+        string args="/VERYSILENT /SUPPRESSMSGBOXES /SP- /NORESTART /RESTARTEXITCODE=3010 /MANAGED=1 /BWUPDATE="+(UpdateMode?"1":"0")+" /BWRESUME="+(ResumeOnly?"1":"0")+" /CLIENTLANG="+SetupText.Codes[lang]+" /CANCELEVENT="+eventName+" /PROGRESSHWND="+hwnd+" /PROGRESSPID="+Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)+" /LOG="+Quote(engineLog)+
             " /DIR="+Quote(destination)+" /TASKS="+Quote(desktopShortcut?"desktopicon":"")+(allUsers?" /ALLUSERS":" /CURRENTUSER");
         SetStatus(UpdateMode?"updateFiles":"files",180);
 #if SINGLE_SLICE
-        using(var lockedSlice=new FileStream(SlicePath(payload),FileMode.Open,FileAccess.Read,FileShare.Read))
+        using(var lockedSlice=allUsers?null:new FileStream(SlicePath(payload),FileMode.Open,FileAccess.Read,FileShare.Read))
 #endif
-        using(var locked=new FileStream(payload,FileMode.Open,FileAccess.Read,FileShare.Read)) {
+        using(var locked=allUsers?null:new FileStream(payload,FileMode.Open,FileAccess.Read,FileShare.Read)) {
             int exitCode;
-            if(allUsers)exitCode=AdminCall("engine","");
+            if(allUsers){
+                exitCode=AdminCall("engine","");
+                // Never trust a pre-existing or partial copy as recovery evidence.
+                if(!adminLogComplete)engineLog=null;
+            }
             else{
                 var start=new ProcessStartInfo(payload,args){WorkingDirectory=session,UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden};
                 engine=Process.Start(start);engine.WaitForExit();exitCode=engine.ExitCode;
@@ -560,12 +744,15 @@ sealed class SetupWizard : Form {
                    !InstalledClient.CleanupFinished(destination))
                     throw new Exception(T("updateFailure")+"\r\n"+T("recoverHint")+"\r\n"+savedLog);
             }
+            else if(exitCode==33)throw new Exception(T("removalIncomplete")+"\r\n"+savedLog);
             else if(UpdateMode&&exitCode==32)diagnostic=T("cleanup")+"\r\n"+savedLog;
             else if(exitCode!=0&&exitCode!=3010){
                 if(cancelRequested&&exitCode!=31&&(!UpdateMode||EngineReported(engineLog,"BW-ROLLBACK-OK")))
                     throw new OperationCanceledException();
                 throw new Exception((UpdateMode?T("updateFailure")+"\r\n"+T("recoverHint"):T("occupied"))+" ("+exitCode+")\r\n"+savedLog);
             }
+            if(!InstalledClient.RemovalRegistered(destination,allUsers))
+                throw new Exception(T("removalIncomplete")+"\r\n"+savedLog);
             restart=exitCode==3010;
         }
         // Commit completed: cancellation must no longer promise to undo files.
@@ -600,14 +787,22 @@ sealed class SetupWizard : Form {
     }
     [DllImport("kernel32.dll",SetLastError=true)]static extern bool GetNamedPipeClientProcessId(IntPtr pipe,out uint pid);
     void StartAdmin(string cancelEvent,string hwnd){
-        string worker=Path.Combine(session,"Blackwhale RVCv2 Client Setup.exe");
-        using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("setup-admin.exe"))using(var output=new FileStream(worker,FileMode.CreateNew,FileAccess.Write,FileShare.None))input.CopyTo(output);
+        // Elevate the same signed image. Never unpack a new executable into the
+        // user's temporary area for a privileged launch.
+        string worker=Assembly.GetExecutingAssembly().Location;
         string pipeName="BlackwhaleSetup-"+Guid.NewGuid().ToString("N"),token=Guid.NewGuid().ToString("N");
         var security=new PipeSecurity();security.SetAccessRuleProtection(true,false);
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid,null),PipeAccessRights.FullControl,AccessControlType.Deny));
         foreach(var sid in new[]{WindowsIdentity.GetCurrent().User,new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null),new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null)})security.AddAccessRule(new PipeAccessRule(sid,PipeAccessRights.FullControl,AccessControlType.Allow));
         adminPipe=new NamedPipeServerStream(pipeName,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,4096,4096,security);
-        try{adminWorker=Process.Start(new ProcessStartInfo(worker,pipeName+" "+Process.GetCurrentProcess().Id+" "+token){Verb="runas",UseShellExecute=true,WindowStyle=ProcessWindowStyle.Hidden,WorkingDirectory=session});}
+        string args="--approved-worker "+pipeName+" "+Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)+" "+token;
+        try{
+            using(File.OpenRead(worker)){
+                adminWorker=Process.Start(new ProcessStartInfo(worker,args){
+                    Verb="runas",UseShellExecute=true,WindowStyle=ProcessWindowStyle.Hidden,WorkingDirectory=Environment.SystemDirectory
+                });
+            }
+        }
         catch(Win32Exception ex){if(ex.NativeErrorCode==1223)throw new OperationCanceledException();throw;}
         var pending=adminPipe.BeginWaitForConnection(null,null);var clock=Stopwatch.StartNew();
         while(!pending.AsyncWaitHandle.WaitOne(100)){if(adminWorker.HasExited||clock.Elapsed.TotalSeconds>35)throw new Exception("Approved setup worker failed to connect");}
@@ -619,8 +814,71 @@ sealed class SetupWizard : Form {
     }
     int AdminCall(string command,string payload){
         if(adminWorker==null||adminWorker.HasExited)throw new Exception("Approved setup worker is no longer available");
-        adminWriter.Write(command);adminWriter.Write(payload);adminWriter.Flush();int code=adminReader.ReadInt32();string error=adminReader.ReadString();
-        if(error.Length>0)throw new Exception(error);return code;
+        adminWriter.Write(command);adminWriter.Write(payload);adminWriter.Flush();
+#if ONLINE_SETUP
+        int code=ReadWorkerResult(command);
+#else
+        int code=adminReader.ReadInt32();
+#endif
+        while(command=="prepare"&&code==SetupAdmin.ExtractProgress){
+            SetStatus("extract",adminReader.ReadInt32());
+#if ONLINE_SETUP
+            code=ReadWorkerResult(command);
+#else
+            code=adminReader.ReadInt32();
+#endif
+        }
+        string error=adminReader.ReadString();
+        if(error.Length>0)throw new Exception(error);
+        if(command=="prepare"&&code==SetupAdmin.ExtractCancelled)throw new OperationCanceledException();
+        if(command=="engine")adminLogComplete=ReceiveEngineLog();
+        return code;
+    }
+    bool adminLogComplete;
+    bool ReceiveEngineLog(){
+        try{
+            return DrainEngineLog(adminReader,()=>new FileStream(Path.Combine(session,"engine.log"),
+                FileMode.CreateNew,FileAccess.Write,FileShare.None));
+        }catch{
+            // A malformed or incomplete frame must stop this session immediately.
+            DisposeTransport(adminPipe);
+            throw;
+        }
+    }
+    // A diagnostic copy can fail after the engine committed. Drain the whole
+    // frame so the next audio request or quit still sees the right response.
+    // Read errors are transport failures and must propagate to the caller.
+    static bool DrainEngineLog(BinaryReader reader,Func<Stream> openOutput){
+        long left=reader.ReadInt64();
+        if(left<0)throw new InvalidDataException("Invalid installer log length");
+        if(left==0)return false;
+        Stream output=null;
+        bool complete=true;
+        try{
+            try{output=openOutput();}
+            catch(IOException){complete=false;}
+            catch(UnauthorizedAccessException){complete=false;}
+            catch(System.Security.SecurityException){complete=false;}
+            byte[] buffer=new byte[65536];
+            while(left>0){
+                int count=reader.Read(buffer,0,(int)Math.Min(left,buffer.Length));
+                if(count<=0)throw new EndOfStreamException();
+                left-=count;
+                if(!complete)continue;
+                try{output.Write(buffer,0,count);}
+                catch(IOException){complete=false;}
+                catch(UnauthorizedAccessException){complete=false;}
+                catch(System.Security.SecurityException){complete=false;}
+            }
+        }finally{
+            if(output!=null){
+                try{output.Dispose();}
+                catch(IOException){complete=false;}
+                catch(UnauthorizedAccessException){complete=false;}
+                catch(System.Security.SecurityException){complete=false;}
+            }
+        }
+        return complete;
     }
     void RelayAudioRequests(){
         foreach(string request in Directory.GetFiles(session,"audio-admin-*.json")){
@@ -632,10 +890,23 @@ sealed class SetupWizard : Form {
             File.WriteAllText(result+".pending",response,new UTF8Encoding(false));File.Move(result+".pending",result);
         }
     }
+    static void DisposeTransport(IDisposable resource){
+        if(resource==null)return;
+        try{resource.Dispose();}
+        catch(IOException){}catch(ObjectDisposedException){}
+    }
     void StopAdmin(){
-        try{if(adminWriter!=null&&adminWorker!=null&&!adminWorker.HasExited)AdminCall("quit","");}catch{}
-        if(adminReader!=null)adminReader.Dispose();if(adminWriter!=null)adminWriter.Dispose();if(adminPipe!=null)adminPipe.Dispose();
-        if(adminWorker!=null){adminWorker.WaitForExit(5000);adminWorker.Dispose();}
+        try{if(adminWriter!=null&&adminWorker!=null&&adminPipe.IsConnected&&!adminWorker.HasExited)AdminCall("quit","");}catch{}
+        // BinaryWriter flushes on disposal, even if a broken pipe was closed
+        // already. Release the remaining resources and always return to the UI.
+        DisposeTransport(adminReader);
+        DisposeTransport(adminWriter);
+        DisposeTransport(adminPipe);
+        if(adminWorker!=null){
+            try{adminWorker.WaitForExit(5000);}
+            catch(InvalidOperationException){}catch(Win32Exception){}
+            finally{DisposeTransport(adminWorker);}
+        }
     }
     static bool EngineReported(string path,string marker){
         if(!File.Exists(path))return false;
@@ -675,26 +946,39 @@ sealed class SetupWizard : Form {
     static string SlicePath(string engine) {
         return Path.Combine(Path.GetDirectoryName(engine),"Blackwhale-RVCv2-Client-4.0-Setup-1.bin");
     }
-    void ValidateSlice(string executable){
+    static void ValidateSlice(string executable,Func<string,string> T){
         var data=new FileInfo(SlicePath(executable));
         if(!data.Exists||data.Length!=SetupPayloadInfo.SliceBytes||
            (data.Attributes&FileAttributes.ReparsePoint)!=0)throw new Exception(T("missingSlice"));
     }
-    void CopySlice(string executable,string destinationFile){
-        ValidateSlice(executable);
+    static void CopySlice(string executable,string destinationFile,Func<string,string> T,Func<bool> cancelled,Action<int> report){
+#if !ONLINE_SETUP
+        ValidateSlice(executable,T);
+#endif
         string expected;
         using(var text=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("slice.sha256")))expected=text.ReadToEnd().Trim();
+#if !ONLINE_SETUP
         using(var input=File.OpenRead(SlicePath(executable)))
+#endif
         using(var target=new FileStream(SlicePath(destinationFile),FileMode.CreateNew,FileAccess.Write,FileShare.None))
+#if ONLINE_SETUP
+        using(var hash=new SHA256CryptoServiceProvider()){
+            long total=SetupPayloadInfo.SliceBytes,done=0;var buffer=new byte[1048576];
+#else
         using(var hash=SHA256.Create()){
             long total=input.Length,done=0;var buffer=new byte[1048576];
+#endif
             if(total!=SetupPayloadInfo.SliceBytes)throw new Exception(T("missingSlice"));
             while(done<total){
-                if(cancelRequested)throw new OperationCanceledException();
+                if(cancelled())throw new OperationCanceledException();
+#if ONLINE_SETUP
+                int n=OnlineSetup.ReadBlock(buffer,(int)Math.Min(total-done,buffer.Length));
+#else
                 int n=input.Read(buffer,0,(int)Math.Min(total-done,buffer.Length));
+#endif
                 if(n==0)throw new EndOfStreamException();
                 target.Write(buffer,0,n);hash.TransformBlock(buffer,0,n,null,0);done+=n;
-                SetStatus("extract",10+(int)(done*170/total));
+                report(10+(int)(done*170/total));
             }
             hash.TransformFinalBlock(new byte[0],0,0);
             if(BitConverter.ToString(hash.Hash).Replace("-","")!=expected)throw new Exception(T("missingSlice"));
@@ -705,29 +989,42 @@ sealed class SetupWizard : Form {
         ExtractEngineFrom(Application.ExecutablePath,destinationFile);
     }
     void ExtractEngineFrom(string executable,string destinationFile) {
+        ExtractPackage(executable,destinationFile,destination,ResumeOnly,T,()=>cancelRequested,value=>SetStatus("extract",value));
+    }
+    static void ExtractApproved(string output,string target,bool resume,string language,Func<bool> cancelled,Action<int> report){
+        int index=Array.IndexOf(SetupText.Codes,language);
+        ExtractPackage(Assembly.GetExecutingAssembly().Location,output,target,resume,key=>SetupText.Get(key,index),cancelled,report);
+    }
+    static void ExtractPackage(string executable,string destinationFile,string destination,bool resume,Func<string,string> T,Func<bool> cancelled,Action<int> report) {
         using(var source=File.OpenRead(executable))using(var reader=new BinaryReader(source)){
             long footer=FindPayloadFooter(source,reader);
             source.Position=footer+16;
             long offset=reader.ReadInt64(),length=reader.ReadInt64();byte[] digest=reader.ReadBytes(32);
             if(offset<4096||length<=0||length>footer||offset!=footer-length)throw new Exception("Installer payload is invalid.");
+#if !PREVIEW
+            using(var expected=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("engine.sha256")))
+                if(BitConverter.ToString(digest).Replace("-","")!=expected.ReadToEnd().Trim())throw new InvalidDataException("Installer component verification failed");
+#endif
             long temporaryRequired=length+104857600L;
 #if SINGLE_SLICE
-            ValidateSlice(executable);
+#if !ONLINE_SETUP
+            ValidateSlice(executable,T);
+#endif
             temporaryRequired+=SetupPayloadInfo.SliceBytes;
             const int engineProgress=10;
 #else
             const int engineProgress=180;
 #endif
-            if(!ResumeOnly&&String.Equals(Path.GetPathRoot(destinationFile),Path.GetPathRoot(destination),StringComparison.OrdinalIgnoreCase))temporaryRequired+=RequiredSpace;
+            if(!resume&&String.Equals(Path.GetPathRoot(destinationFile),Path.GetPathRoot(destination),StringComparison.OrdinalIgnoreCase))temporaryRequired+=RequiredSpace;
             if(new DriveInfo(Path.GetPathRoot(destinationFile)).AvailableFreeSpace<temporaryRequired)throw new Exception(T("disk"));
             source.Position=offset;long done=0;var buffer=new byte[1048576];
             using(var output=new FileStream(destinationFile,FileMode.CreateNew,FileAccess.Write,FileShare.None))using(var hash=SHA256.Create()){
-                while(done<length){if(cancelRequested)throw new OperationCanceledException();int n=source.Read(buffer,0,(int)Math.Min(buffer.Length,length-done));if(n==0)throw new EndOfStreamException();output.Write(buffer,0,n);hash.TransformBlock(buffer,0,n,null,0);done+=n;SetStatus("extract",(int)(done*engineProgress/length));}
+                while(done<length){if(cancelled())throw new OperationCanceledException();int n=source.Read(buffer,0,(int)Math.Min(buffer.Length,length-done));if(n==0)throw new EndOfStreamException();output.Write(buffer,0,n);hash.TransformBlock(buffer,0,n,null,0);done+=n;report((int)(done*engineProgress/length));}
                 hash.TransformFinalBlock(new byte[0],0,0);if(!hash.Hash.SequenceEqual(digest))throw new Exception("Installer integrity check failed. Download the installer again.");
             }
         }
 #if SINGLE_SLICE
-        CopySlice(executable,destinationFile);
+        CopySlice(executable,destinationFile,T,cancelled,report);
 #endif
     }
     static long FindPayloadFooter(Stream source,BinaryReader reader) {
@@ -769,7 +1066,13 @@ sealed class SetupWizard : Form {
         Assert(InstalledClient.Select(user,machine).Problem=="conflict","Block duplicate registrations");
         Assert(InstalledClient.Validate(false,root,"4.0",null,path=>true).Problem=="currentVersion","Block same version");
         Assert(InstalledClient.Validate(false,root,"3.1.3",null,path=>false).Problem!=null,"Block missing app");
-        Assert(InstalledClient.Validate(false,root,"3.1.2",null,path=>true).Problem!=null,"Block other versions");
+        foreach(string ver in InstalledClient.UpgradeVersions){
+            var found=InstalledClient.Validate(false,root,ver,null,path=>true);
+            Assert(found.Problem==null&&found.SourceVersion==ver,"Accept known version "+ver);
+            Assert(InstalledClient.Unchanged(user,found)==(ver==user.SourceVersion),"Reject version changes");
+        }
+        foreach(string other in new[]{"3.1.0","1.10.1-rc2","3.1.4",null,"","0.0.0"})
+            Assert(InstalledClient.Validate(false,root,other,null,path=>true).Problem!=null,"Block other versions");
         foreach(string malformed in new[]{"",null,@"C:\",@"\\server\app",@"C:\app\..\test","relative"})
             Assert(InstalledClient.Validate(false,malformed,"3.1.3",null,path=>true).Problem!=null,"Untrusted path");
         Assert(!InstalledClient.Unchanged(user,machine)&&!InstalledClient.Unchanged(null,user)&&!InstalledClient.Unchanged(user,null),"Scope and registration changes");
@@ -779,6 +1082,7 @@ sealed class SetupWizard : Form {
                 w.page=0;w.lang=language;w.accepted=false;w.Render();
                 Assert(w.UpdateMode&&w.allUsers==entry.Machine&&w.destination==root,"Original scope and directory");
                 Assert(w.current==null&&w.all==null,"No change of scope");
+                Assert(w.body.Controls.OfType<Label>().Count(c=>c.Text.Contains(entry.SourceVersion))==1,"One source version on welcome page");
                 w.Navigate(1);Assert(!w.next.Enabled,"License still required");w.agreement.Checked=true;w.Navigate(1);
                 Assert(w.next.Text==w.T("update")&&w.folder.ReadOnly&&w.folder.Text==root,"Update confirmation");
                 Assert(!w.installCable&&!w.aliasCable&&w.cable==null&&w.desktopShortcut==entry.Desktop,"No cable changes");
@@ -803,6 +1107,7 @@ sealed class SetupWizard : Form {
             Navigate(1);Assert(page==1&&!next.Enabled,"Agreement must be required");
             Assert(next.BackColor==Color.FromArgb(185,199,218),"Disabled button must be blue-gray");
             Assert(agreement.Right==body.ClientSize.Width,"Agreement must be right-aligned");
+            Assert(!subheading.Visible&&body.Top>=logo.Bottom,"License is clear of the header");
             var frame=(Panel)body.Controls["licenseFrame"];
             var license=frame.Controls.OfType<TextBox>().Single();
             Assert(frame.Right==agreement.Right&&frame.BorderStyle==BorderStyle.FixedSingle,"Shared license/agreement right edge");
@@ -837,7 +1142,7 @@ sealed class SetupWizard : Form {
             Assert(!body.Controls.OfType<Label>().Any(x=>x.Text==T("admin")),"No administrator notice during install");
             installed=true;diagnostic="";restart=false;cancelRequested=false;page=6;Render();
             Assert(next.Left==cancel.Left&&!cancel.Visible,"Finish occupies rightmost slot");
-            Assert(launch!=null&&launch.Top==315&&launch.Bottom<=body.Height,"Launch checkbox lower but inside body");
+            Assert(launch!=null&&launch.Right<=body.Width&&launch.Bottom<=body.Height&&body.Top>=heading.Bottom&&body.Bottom<footer.Top,"Launch checkbox fits below completion title");
         }
     }
     public void CapturePreview(string output,int language,int targetPage,bool machine,bool accept=true,bool useCable=true) {
@@ -858,6 +1163,12 @@ sealed class SetupWizard : Form {
     }
 #endif
     [STAThread] static void Main(string[] args) {
+#if !PREVIEW
+        if(args.Length>0&&args[0]=="--approved-worker"){
+            Environment.ExitCode=SetupAdmin.RunApproved(args,ExtractApproved);
+            return;
+        }
+#endif
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
 #if PREVIEW
         if(args.Length==2&&args[0]=="--probe-registration"){

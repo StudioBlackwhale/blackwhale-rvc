@@ -32,24 +32,43 @@ foreach($folder in @('rvc_ui_layout_prototype','configs','infer','i18n','tests',
   robocopy "$root\$folder" "$source\$folder" /E /XJ /R:1 /W:1 /XD fonts __pycache__ /XF *.pyc *.log *.bak presets.json ui_state.json /NJH /NJS /NFL /NDL /NP|Out-Null
   if($LASTEXITCODE -gt 7){throw "Test source copy failed: $folder"}
 }
-# Supply just the missing bundled weights. Keep the checkout's own manifest and terms.
-if($fixtures -ne $root){
-  $samples='rvc_ui_layout_prototype\samples'
-  robocopy "$fixtures\$samples" "$source\$samples" *.pth /S /XJ /XC /XN /XO /R:1 /W:1 /NJH /NJS /NFL /NDL /NP|Out-Null
-  if($LASTEXITCODE -gt 7){throw 'Sample fixture copy failed.'}
-}
 robocopy "$root\docs\measurements" "$source\docs\measurements" *.json /S /XJ /R:1 /W:1 /NJH /NJS /NFL /NDL /NP|Out-Null
 if($LASTEXITCODE -gt 7){throw 'Measurement fixture copy failed.'}
-foreach($name in @('LICENSE','COPYRIGHT-NOTICE.txt')){
+# Supply omitted test data only in the temporary copy. Preserve the
+# checkout's own files, including its public measurement and sample list.
+if($fixtures -ne $root){
+  $ui='rvc_ui_layout_prototype'
+  foreach($group in @(
+    @{path=$ui; files=@('app_icon*.png','app_icon*.ico')},
+    @{path="$ui\brand"; files=@('*.png')},
+    @{path="$ui\samples\tsukuyomi"; files=@('*.pth','icon.png','*.txt')},
+    @{path='docs\measurements\personal_pitch_phase1_1'; files=@(
+      'live_profile_enable_mme.json','mme_dpdfnet_disabled_30min.json',
+      'mme_dpdfnet_enabled_30min.json','wasapi_44100_dpdfnet_disabled_30min.json',
+      'wasapi_44100_dpdfnet_enabled_audio_duration_30min.json')}
+  )){
+    $relative=$group.path
+    if(!(Test-Path -LiteralPath "$fixtures\$relative" -PathType Container)){continue}
+    $patterns=$group.files
+    robocopy "$fixtures\$relative" "$source\$relative" @patterns /XJ /XC /XN /XO /R:1 /W:1 /NJH /NJS /NFL /NDL /NP|Out-Null
+    if($LASTEXITCODE -gt 7){throw "Fixture copy failed for $relative"}
+  }
+}
+foreach($name in @('LICENSE','COPYRIGHT-NOTICE.txt','build_package.ps1')){
   Copy-Item -LiteralPath "$root\$name" -Destination "$source\$name"
 }
 New-Item -ItemType Directory -Path "$source\packaging\addon" -Force|Out-Null
+New-Item -ItemType Directory -Path "$source\packaging\online" -Force|Out-Null
 foreach($name in @('COPYRIGHT-NOTICE.txt','ui_smoke_checks.py','Launcher.cs',
                    'payload_manifest.py','verify_dpdfnet_runtime.py','runtime-pins.json',
                    'verify_installed.py','verify_runtime_origin.py','runtime-314.lock',
-                   'runtime-314-chatterbox.lock','chatterbox-weights.json','stage_native.py','native-components.json',
-                   'upgrade_migration.py','build_upgrade_inputs.py','build_setup_archive.py',
-                   'installer.iss','SetupAdmin.cs','SetupWizard.cs','addon\prepare_addon.py','addon\addon.iss',
+                   'runtime-314-chatterbox.lock','chatterbox-weights.json','chatterbox-japanese.json','stage_native.py','native-components.json',
+                   'upgrade_migration.py','legacy-releases.json','build_upgrade_inputs.py','build_setup_archive.py',
+                   'installer.iss','SetupAdmin.cs','SetupWizard.cs','UninstallWizard.cs',
+                   'OnlineSetup.cs','online\Catalog.cs','online\Runner.cs','online\Storage.cs',
+                   'online\WebTransfer.cs','online\OnlineBuild.ps1','online\pack_release.py',
+                   'build_setup_wizard.ps1','build_launcher.ps1','compile_installer.ps1',
+                   'install-notice.txt','README-KO.txt','stage_notices.py','addon\prepare_addon.py','addon\addon.iss',
                    'deduplicate_runtime.py','unify_vendored.py')){
   Copy-Item -LiteralPath "$root\packaging\$name" -Destination "$source\packaging\$name"
 }
