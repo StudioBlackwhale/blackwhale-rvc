@@ -1196,9 +1196,6 @@ class HeadlessRealtimeEngine:
             self._prepared_signature = None
             self.settings = copy.copy(settings)
             self.function = self._function_for_settings(settings)
-            if old is None or bool(getattr(old, "passthrough", False)) != settings.passthrough:
-                _logger.info("Passthrough %s", "enabled" if settings.passthrough else "disabled")
-                diagnostic_event("passthrough_changed", enabled=settings.passthrough)
             if self.rvc is not None:
                 if old is None or settings.pitch != old.pitch:
                     self.rvc.change_key(settings.pitch)
@@ -1246,6 +1243,11 @@ class HeadlessRealtimeEngine:
             if settings.f0method == "harvest":
                 _harvest_pool.ensure_started(settings.n_cpu)
             self._prepared_signature = _settings_signature(settings)
+        # A synchronous log write can stall on rollover. The callback must
+        # never lose a whole block while the control thread writes to disk.
+        if old is None or bool(getattr(old, "passthrough", False)) != settings.passthrough:
+            _logger.info("Passthrough %s", "enabled" if settings.passthrough else "disabled")
+            diagnostic_event("passthrough_changed", enabled=settings.passthrough)
         self.sync_monitor()
 
     def sync_monitor(self):

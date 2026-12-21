@@ -107,6 +107,43 @@ class MonitorDriftTests(unittest.TestCase):
         m._callback(out[:480], 480, None, None)
         self.assertEqual(m.prefilled_samples, 2048 + 720 + 2400)
 
+    def test_repeated_stalls_keep_only_earned_headroom_then_release_it(self):
+        # The last 110 ms delay lands after the old ~5 s catch-up window.
+        # Spending the extra 60 ms before then would cause a third gap.
+        pattern = {2: 80, 4: 110, 25: 110}
+        for rate in (48000, 192000):
+            with self.subTest(rate=rate):
+                burst = _run(MonitorOutput, rate, 300, 9, late=pattern)
+                self.assertEqual(burst.stats()['prefilled_ms'], 50)
+                self.assertEqual(burst.stats()['inserted_ms'], 60)
+                self.assertEqual(burst.stats()['buffered_ms'], 110)
+                self.assertEqual(burst.stats()['dropped_ms'], 0)
+                settled = _run(MonitorOutput, rate, 300, 24, late=pattern)
+                self.assertEqual(settled.stats()['inserted_ms'], 60)
+                self.assertEqual(settled.stats()['dropped_ms'], 60)
+                self.assertEqual(settled.stats()['buffered_ms'], 50)
+
+    def test_one_long_gap_is_not_multiple_stalls(self):
+        m = _run(MonitorOutput, 48000, 300, 9, late={2: 160})
+        self.assertGreater(m.underruns, 1)
+        self.assertEqual(m.stats()['inserted_ms'], 110)
+        self.assertEqual(m.stats()['buffered_ms'], 50)
+
+    def test_monitor_jitter_hold_does_not_survive_a_reset(self):
+        m = _run(MonitorOutput, 48000, 300, 6, late={2: 80, 4: 110})
+        self.assertGreater(m._hold_until, m.played_samples)
+        m.set_low_latency(True)
+        self.assertEqual(m._hold_until, 0)
+        self.assertIsNone(m._previous_gap)
+        self.assertEqual(m._hold_stable, 0)
+        m.set_low_latency(False)
+        self.assertEqual(m._hold_until, 0)
+        low = _run(MonitorOutput, 48000, 300, 6, late={2: 80, 4: 110}, low=True)
+        self.assertEqual(low.stats()['prefilled_ms'], 0)
+        self.assertEqual(low.stats()['inserted_ms'], 110)
+        self.assertEqual(low.stats()['dropped_ms'], 0)
+        self.assertEqual(low._hold_until, 0)
+
     def test_two_stage_cut_keeps_jitter_margin(self):
         m = _run(MonitorOutput, 48000, 300, 9, late={2: 160, 4: 10, 28: 130})
         self.assertLessEqual(m.stats()["inserted_ms"], 180)

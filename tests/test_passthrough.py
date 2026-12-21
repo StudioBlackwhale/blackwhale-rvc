@@ -3,6 +3,7 @@ import dataclasses
 from pathlib import Path
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
@@ -132,6 +133,37 @@ class PassthroughSettingsTests(unittest.TestCase):
         self.assertNotIn("passthrough", backend.PREPARED_SETTING_FIELDS)
         self.assertFalse(backend._settings_need_restart(settings, toggled))
         self.assertEqual(backend._settings_signature(settings), backend._settings_signature(toggled))
+
+    def test_logging_passthrough_does_not_drop_an_audio_block(self):
+        engine = backend.HeadlessRealtimeEngine()
+        engine.settings = backend.RealtimeSettings.from_state(self.state)
+        engine.stream = FakeStream()
+        engine.stream.start()
+        engine._running = engine._stream_started = True
+        engine.samplerate, engine.block_frame, engine.channels = 192000, 57600, 2
+        engine._process_rvc_block = lambda mono, _: np.repeat(mono[:, None], 2, axis=1)
+        self.addCleanup(engine.stop)
+        source = np.full((engine.block_frame, 2), .25, np.float32)
+        actual = np.empty_like(source)
+
+        def on_log(message, *args):
+            if message != "Passthrough %s":
+                return
+            # Deliver the callback while the logger still occupies the settings thread.
+            worker = threading.Thread(target=engine.audio_callback,
+                                      args=(source, actual, len(source), None, None))
+            worker.start()
+            worker.join(3)
+            self.assertFalse(worker.is_alive())
+
+        with patch.object(backend, "np", np), patch.object(backend._logger, "info", side_effect=on_log) as log:
+            for enabled in (True, False):
+                with self.subTest(passthrough=enabled):
+                    actual.fill(np.nan)
+                    engine.update_settings(dataclasses.replace(engine.settings, passthrough=enabled))
+                    log.assert_any_call("Passthrough %s", "enabled" if enabled else "disabled")
+                    self.assertEqual(engine._processing_lock_silence_samples, 0)
+                    np.testing.assert_array_equal(actual, source)
 
     def test_live_update_switches_path_without_touching_streams(self):
         settings = backend.RealtimeSettings.from_state(self.state)

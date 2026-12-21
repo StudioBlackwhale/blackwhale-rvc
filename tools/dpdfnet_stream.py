@@ -105,28 +105,20 @@ class _TimingStats:
         with self._lock:
             count = self._count
             average = self._total_ms / count if count else 0.0
-            if self._window_count:
-                window = self._values[: self._window_count].copy()
-                p95 = float(np.percentile(window, 95))
-                latest_index = (self._index - 1) % self._values.size
-                latest = float(self._values[latest_index])
-            else:
-                p95 = 0.0
-                latest = 0.0
-            realtime_factor = (
-                (self._total_ms / 1000.0) / self._audio_seconds
-                if self._audio_seconds > 0
-                else 0.0
-            )
-            return {
-                "blocks": count,
-                "latest_ms": latest,
-                "average_ms": average,
-                "p95_ms": p95,
-                "max_ms": self._max_ms,
-                "realtime_factor": realtime_factor,
-                "audio_seconds": self._audio_seconds,
-            }
+            total_ms, maximum, seconds = self._total_ms, self._max_ms, self._audio_seconds
+            window = self._values[: self._window_count].copy()
+            latest = float(self._values[(self._index - 1) % self._values.size]) if window.size else 0.0
+        # Only read the private copy here. The callback records a timestamp
+        # under this same lock and must not wait for percentile computation.
+        return {
+            "blocks": count,
+            "latest_ms": latest,
+            "average_ms": average,
+            "p95_ms": float(np.percentile(window, 95)) if window.size else 0.0,
+            "max_ms": maximum,
+            "realtime_factor": total_ms / 1000.0 / seconds if seconds > 0 else 0.0,
+            "audio_seconds": seconds,
+        }
 
 
 class _ContextResampler:

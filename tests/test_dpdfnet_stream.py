@@ -20,6 +20,34 @@ from tools.dpdfnet_stream import (
 )
 
 
+class TimingSnapshotTests(unittest.TestCase):
+    def test_percentile_uses_snapshot_without_blocking_next_audio_record(self):
+        from unittest.mock import patch
+        from tools.dpdfnet_stream import _TimingStats
+
+        stats = _TimingStats()
+        stats.record(40.0, 57600, 192000)
+        percentile = np.percentile
+
+        def during_percentile(samples, q):
+            # A concurrent callback must be able to record its next packet.
+            self.assertTrue(stats._lock.acquire(blocking=False))
+            stats._lock.release()
+            stats.record(80.0, 57600, 192000)
+            return percentile(samples, q)
+
+        with patch.object(np, "percentile", side_effect=during_percentile):
+            before = stats.snapshot()
+        self.assertEqual(before["blocks"], 1)
+        self.assertEqual(before["latest_ms"], 40.0)
+        self.assertEqual(before["average_ms"], 40.0)
+        self.assertEqual(before["p95_ms"], 40.0)
+        self.assertEqual(before["max_ms"], 40.0)
+        self.assertAlmostEqual(before["audio_seconds"], 0.3)
+        self.assertAlmostEqual(before["realtime_factor"], 0.04 / 0.3)
+        self.assertEqual(stats.snapshot()["blocks"], 2)
+
+
 class _FakeEnhancer:
     model_sample_rate = 48000
     hop_size = 480

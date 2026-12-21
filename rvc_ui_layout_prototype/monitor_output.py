@@ -49,6 +49,8 @@ QUIET_DBFS = -50.0         # drop catch-up audio only from quiet 10 ms steps ...
 FORCE_AFTER_S = 10.0       # ... unless no quiet step came for this long
 CROSSFADE_MS = 5.0
 EVENT_HISTORY = 64
+JITTER_HOLD_SECONDS = 120   # repeated starvation: hold until the jitter subsides
+JITTER_HOLD_MS = 60.0       # cap on additional headroom; never prefilled
 CLOCK_SETTLE_SECONDS = 60      # 100 ppm takes 50 s to move half a 10 ms callback
 CLOCK_TRIM = 0.00018           # maximum gentle rate correction, monitor only
 
@@ -90,6 +92,9 @@ class MonitorOutput:
         self._read = self._write = self._count = 0
         self.samplerate = int(samplerate)
         self.low_latency = bool(low_latency)
+        self._hold_frames = min(int(samplerate * JITTER_HOLD_MS / 1000), block_frames // 3)
+        self._hold_time = self.samplerate * JITTER_HOLD_SECONDS
+        self._reset_jitter_hold()
         self._base_prefill = int(round(samplerate * PREFILL_MS / 1000.0))
         self._prefill = self._base_prefill
         self._block_frames = int(block_frames)
@@ -168,8 +173,25 @@ class MonitorOutput:
         self._period = 0
         self._phase_unit = self._block_frames
         self._prefill = self._base_prefill
+        self._reset_jitter_hold()
         self._reset_catch_up()
         self._xfade = None
+
+    def _reset_jitter_hold(self):
+        self._gap_open = False
+        self._previous_gap = None
+        self._hold_until = 0
+        self._hold_stable = 0
+
+    def _note_gap(self):
+        # Count gaps between blocks, not consecutive empty device callbacks.
+        if self._gap_open:
+            return
+        self._gap_open = True
+        self._hold_stable = 0
+        if self._previous_gap is not None and self.played_samples - self._previous_gap <= self._hold_time:
+            self._hold_until = self.played_samples + self._hold_time
+        self._previous_gap = self.played_samples
 
     def _reset_catch_up(self):
         self._troughs.clear()
@@ -227,6 +249,7 @@ class MonitorOutput:
     def _append_samples(self, samples):
         self._fed = True
         if not self.low_latency:
+            self._gap_open = False
             if not self._primed:
                 self._primed = True
                 cushion = np.zeros(self._prefill, dtype=np.float32)
@@ -250,10 +273,18 @@ class MonitorOutput:
 
     def _watch_trough(self):
         """Level just before a block lands = the smallest cushion of that cycle."""
+        # A quiet few blocks between two late conversions must not trigger
+        # a cut that spends the buffer just earned during the previous gap.
+        # Retain only existing audio; do not insert more startup silence.
+        reserve = 0
+        if self.played_samples < self._hold_until:
+            reserve = self._hold_frames
+            if self._count < self._prefill:
+                self._hold_until = self.played_samples + self._hold_time
         if self._drop_pending:
             # A quiet interval can take seconds to arrive. A late block may
             # already have consumed part or all of the excess measured earlier.
-            self._drop_pending = min(self._drop_pending, max(0, self._count - self._prefill))
+            self._drop_pending = min(self._drop_pending, max(0, self._count - self._prefill - reserve))
             if self._drop_pending < self._step:
                 self._reset_catch_up()
             return
@@ -295,6 +326,16 @@ class MonitorOutput:
             elif excess > self._slack // 5:
                 self._trim = -CLOCK_TRIM
                 return
+        if reserve:
+            # A quiet arrival history for a full window plus ten seconds can
+            # release the hold early. Preserve the regular quiet-cut policy.
+            if len(self._troughs) == self._troughs.maxlen and high - low <= self._period + self._slack:
+                self._hold_stable += self._block_frames
+                if self._hold_stable >= 10 * self.samplerate:
+                    self._hold_until = reserve = 0
+            else:
+                self._hold_stable = 0
+        excess -= reserve
         if len(self._troughs) < self._troughs.maxlen:
             # Recover large delays early, retaining at most one extra cushion
             # above the usual target until the longer observation completes.
@@ -454,6 +495,7 @@ class MonitorOutput:
             self.played_samples += frames
             if count < frames and self._fed:
                 if not self.low_latency:
+                    self._note_gap()
                     self._reset_catch_up()
                 self.underruns += 1
                 self.inserted_samples += frames - count
