@@ -1,10 +1,11 @@
 import unittest
+from unittest.mock import patch
 
 import test_model_settings as fixtures
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QLineEdit
 import main_window
-from ui_i18n import tr, set_language
+from ui_i18n import tr, set_language, SUPPORTED_LANGUAGES
 from widgets import ModelPresetDialog, AppMessageDialog
 
 
@@ -141,6 +142,33 @@ class DesktopLanguageTests(unittest.TestCase):
                 self.assertFalse(self.window.sample_model_rate_radio.isVisible())
                 for button in (self.window.save_settings_button, self.window.restore_settings_button):
                     self.assertTrue(self.window.preset_footer_buttons.rect().contains(button.geometry()))
+
+    def test_runtime_error_translates_the_cause_in_every_language(self):
+        message = "Traceback (most recent call last):\n  private/path\nRuntimeError: harvest のピッチ抽出が 12 秒以内に終わりませんでした。"
+        with patch.object(main_window.MainWindow, "isVisible", return_value=True), \
+             patch.object(main_window, "QApplication") as app, \
+             patch.object(main_window, "AppMessageDialog") as popup, patch("builtins.print"):
+            app.instance.return_value.platformName.return_value = "windows"
+            for locale in SUPPORTED_LANGUAGES:
+                set_language(locale)
+                self.window._on_backend_error(message)
+                shown = popup.call_args.args[1]
+                self.assertIn("12", shown)
+                self.assertNotIn("private/path", shown)
+                self.assertNotIn("RuntimeError", shown)
+                if locale != "ja_JP":
+                    self.assertNotIn("秒以内に", shown)
+                prefix = "Traceback (most recent call last):\nRuntimeError: "
+                for cause in ("internal text", r"could not load C:\テスト\a.pth", r"could not load C:\테스트\a.pth"):
+                    with self.subTest(language=locale, cause=cause):
+                        self.window._on_backend_error(prefix + cause)
+                        self.assertEqual(popup.call_args.args[1], tr("音声処理に失敗しました。詳細はログを確認してください。"))
+                for source in ("harvest のピッチ抽出が 12 秒以内に終わりませんでした。",
+                               r"モデルファイルが見つかりません: C:\테스트\a.pth"):
+                    for cause in (source, tr(source)):
+                        with self.subTest(language=locale, cause=cause):
+                            self.window._on_backend_error(prefix + cause)
+                            self.assertEqual(popup.call_args.args[1], tr(source))
 
     def test_dynamic_errors_and_metrics_tooltips_switch_languages(self):
         self.window.language_combo.setCurrentIndex(1)

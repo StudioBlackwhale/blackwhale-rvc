@@ -42,6 +42,13 @@ class TtsLanguageBoundaries(unittest.TestCase):
                 self.assertEqual(list(speech_segments(request, 85)),
                                  [('ko', '가' * 78), ('ko', word + ' 확인하세요.'), ('en', 'Hello.')])
 
+    def test_extra_manual_languages_keep_natural_sentence_breaks(self):
+        for language, first, second in [('ar', 'كيف حالك؟', 'أنا بخير اليوم.'),
+                                         ('hi', 'नमस्ते दुनिया।', 'आज मौसम अच्छा है।')]:
+            request = {'text': first + ' ' + second, 'language': language}
+            self.assertEqual(list(speech_segments(request, len(second) + 2)),
+                             [(language, first), (language, second)])
+
     def test_limit_preserves_content_and_quoted_sentence_end(self):
         first = 'The answer was “Hello.”'
         self.assertEqual(list(phrases(first + ' One two three four five six.', 32)),

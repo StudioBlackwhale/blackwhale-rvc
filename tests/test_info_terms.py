@@ -77,6 +77,11 @@ class InfoTermsTests(unittest.TestCase):
             'Terms of Use, Copyright and Licenses',
             '使用条款、版权与许可证',
             '使用條款、著作權與授權條款',
+            'Condiciones de uso, derechos de autor y licencias',
+            'Termos de uso, direitos autorais e licenças',
+            'Условия использования, авторские права и лицензии',
+            'Conditions d’utilisation, droits d’auteur et licences',
+            'Nutzungsbedingungen, Urheberrecht und Lizenzen',
         )
         dialog = self.dialog()
         original = dialog.licenses_browser.toPlainText()

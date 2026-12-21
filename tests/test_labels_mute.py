@@ -12,6 +12,7 @@ import realtime_backend as backend
 from model_settings import encode_settings, factory_settings, migrate_parameters, restore_settings
 from settings_transfer import decode_transfer, encode_transfer
 from widgets import LinkedSliderRow
+from ui_i18n import SUPPORTED_LANGUAGES
 
 main_window = fixtures.main_window
 
@@ -108,7 +109,7 @@ class LabelUiTests(unittest.TestCase):
         w = self.window
         w.resize(1180, 900)
         w.show()
-        for language in range(5):
+        for language in range(len(SUPPORTED_LANGUAGES)):
             w.language_combo.setCurrentIndex(language)
             self.app.processEvents()
             x = lambda widget: widget.mapTo(w, widget.rect().topLeft()).x()
@@ -159,7 +160,6 @@ class LabelUiTests(unittest.TestCase):
         import os
         from pathlib import Path
         from theme_manager import set_dark
-        from ui_i18n import SUPPORTED_LANGUAGES
         self.addCleanup(set_dark, False)
         w = self.window
         w.show()

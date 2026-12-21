@@ -4,7 +4,12 @@ import os
 from pathlib import Path
 import uuid
 
-LANGUAGES = frozenset(('en_US', 'ko_KR', 'ja_JP', 'zh_CN', 'zh_TW'))
+# The first five indices are also used by existing preference dialogs.
+LANGUAGE_NAMES_BY_CODE = {
+    'ja_JP': '日本語', 'ko_KR': '한국어', 'en_US': 'English', 'zh_CN': '简体中文', 'zh_TW': '繁體中文',
+    'es_ES': 'Español', 'pt_BR': 'Português (Brasil)', 'ru_RU': 'Русский', 'fr_FR': 'Français', 'de_DE': 'Deutsch',
+}
+LANGUAGES = frozenset(LANGUAGE_NAMES_BY_CODE)
 
 
 def apply_language(state_path, language, overwrite=False):

@@ -3,6 +3,7 @@ import json
 import re
 import string
 import html
+from functools import lru_cache
 from pathlib import Path
 from PySide6.QtCore import Qt, QCoreApplication, QLibraryInfo, QTranslator, QObject, QEvent
 from PySide6.QtGui import QFontDatabase, QFont, QFontMetricsF, QTextLayout, QTextOption
@@ -10,11 +11,13 @@ from PySide6.QtWidgets import QLabel, QPushButton, QCheckBox, QRadioButton, QWid
 from press_feedback import FeedbackButton
 
 from design_tokens import FONT_FAMILY, FONT_FAMILY_JA
+from installation_defaults import LANGUAGE_NAMES_BY_CODE
 
 LOCALE_ROOT = Path(__file__).resolve().parents[1] / "i18n" / "locale"
-SUPPORTED_LANGUAGES = ("ja_JP", "ko_KR", "en_US", "zh_CN", "zh_TW")
-LANGUAGE_NAMES = ("日本語", "한국어", "English", "简体中文", "繁體中文")
-LANGUAGE_FONTS = (FONT_FAMILY_JA, FONT_FAMILY, FONT_FAMILY, "Source Han Sans CN", "Source Han Sans TW")
+SUPPORTED_LANGUAGES = tuple(LANGUAGE_NAMES_BY_CODE)
+LANGUAGE_NAMES = tuple(LANGUAGE_NAMES_BY_CODE.values())
+_FONT_OVERRIDES = {"ja_JP": FONT_FAMILY_JA, "zh_CN": "Source Han Sans CN", "zh_TW": "Source Han Sans TW"}
+LANGUAGE_FONTS = tuple(_FONT_OVERRIDES.get(code, FONT_FAMILY) for code in SUPPORTED_LANGUAGES)
 language = "ja_JP"
 _catalog = {}
 _source_tooltips = {}
@@ -72,13 +75,49 @@ def install_qt_translations():
         app.removeTranslator(_qt_translator)
         _qt_translator.deleteLater()
     translator = QTranslator(app)
-    suffix = {"ja_JP": "ja", "ko_KR": "ko", "en_US": "en"}.get(language, language)
+    # Qt ships region-specific catalogs for Chinese and Brazilian Portuguese.
+    suffix = language if language in ("zh_CN", "zh_TW", "pt_BR") else language.partition("_")[0]
     if translator.load("qtbase_" + suffix, QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
         app.installTranslator(translator)
         _qt_translator = translator
     else:
         _qt_translator = None
         translator.deleteLater()
+
+
+@lru_cache(maxsize=512)
+def _format_pattern(source):
+    parts = list(string.Formatter().parse(source))
+    names = tuple(name for _, name, _, _ in parts if name is not None)
+    pattern = "".join(re.escape(literal) + ("(.*?)" if name is not None else "")
+                      for literal, name, _, _ in parts)
+    return re.compile(pattern, re.DOTALL), names
+
+
+@lru_cache(maxsize=1)
+def _japanese_sources():
+    # The Japanese catalog contains overrides. The full source keys are
+    # available in each translated catalog, including dynamic messages.
+    try:
+        with (LOCALE_ROOT / "en_US.json").open(encoding="utf-8") as stream:
+            return tuple(json.load(stream)["desktop"])
+    except (OSError, ValueError, KeyError):
+        return ()
+
+
+def is_catalog_message(text):
+    """Recognize source or localized messages that need no change from tr()."""
+    templates = set(_catalog).union(_catalog.values())
+    if language == "ja_JP":
+        templates.update(_japanese_sources())
+    if text in templates:
+        return True
+    for template in templates:
+        if template.endswith(": ") and text.startswith(template):
+            return True
+        if "{" in template and _format_pattern(template)[0].fullmatch(text):
+            return True
+    return False
 
 
 def set_language(value):
@@ -91,11 +130,8 @@ def set_language(value):
     _patterns = []
     for source, target in _catalog.items():
         if "{" in source:
-            parts = list(string.Formatter().parse(source))
-            names = [name for _, name, _, _ in parts if name is not None]
-            pattern = "".join(re.escape(literal) + ("(.*?)" if name is not None else "")
-                              for literal, name, _, _ in parts)
-            _patterns.append((re.compile(pattern, re.DOTALL), names, target))
+            pattern, names = _format_pattern(source)
+            _patterns.append((pattern, names, target))
     install_qt_translations()
     return language
 
@@ -103,8 +139,7 @@ def set_language(value):
 def font_family():
     """UI font family for the current language (needs a QGuiApplication)."""
     global _installed_families
-    requested = {"ja_JP": FONT_FAMILY_JA, "zh_CN": "Source Han Sans CN",
-                 "zh_TW": "Source Han Sans TW"}.get(language, FONT_FAMILY)
+    requested = _FONT_OVERRIDES.get(language, FONT_FAMILY)
     if _installed_families is None:
         _installed_families = set(QFontDatabase.families())
     if requested in _installed_families:
@@ -312,6 +347,10 @@ def retranslate_tree(root):
             widget.retranslate()
         if widget.property("plainTextName") or widget.property("literalText"):
             continue
+        # Only opt-in names are UI strings. Never translate a preset or a file name.
+        accessible = widget.property("i18n_accessibleName")
+        if accessible is not None:
+            widget.setAccessibleName(tr(accessible))
         for getter, setter in (("toolTip", "setToolTip"), ("windowTitle", "setWindowTitle"),
                                ("placeholderText", "setPlaceholderText")):
             if not hasattr(widget, getter):

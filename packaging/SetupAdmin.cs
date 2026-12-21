@@ -13,6 +13,14 @@ using System.Globalization;
 using System.Threading;
 using System.Web.Script.Serialization;
 
+// Only explicitly localized notices may cross the worker boundary as UI text.
+// System exceptions and stack traces are kept in the diagnostic log.
+class SetupNotice : IOException {
+    internal const string Marker="BW-NOTICE:";
+    internal SetupNotice(string text):base(text){}
+    internal SetupNotice(string text,Exception inner):base(text,inner){}
+}
+
 // Compiled into the signed setup frontend. No admin EXE is extracted into user TEMP.
 // A private pipe permits one setup, one vendor install, and bounded name changes.
 static class SetupAdmin {
@@ -21,6 +29,18 @@ static class SetupAdmin {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
     static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=65536};
     static readonly CultureInfo Invariant=CultureInfo.InvariantCulture;
+    internal static readonly string[] LanguageCodes={"en_US","ko_KR","ja_JP","zh_CN","zh_TW","es_ES","pt_BR","ru_RU","fr_FR","de_DE"};
+    internal static string EngineLanguage(string code){
+        // The three original Inno language names remain valid for older scripts.
+        switch(code){
+            case "en_US": return "english";
+            case "ko_KR": return "korean";
+            case "ja_JP": return "japanese";
+            default:
+                if(Array.IndexOf(LanguageCodes,code)<0)throw new ArgumentException("Invalid language");
+                return code;
+        }
+    }
     internal const int ExtractProgress=-101,ExtractCancelled=-102;
     internal static string Quote(string value){
         if(value==null || value.IndexOfAny(new[]{'"','\r','\n','\0'})>=0 || value.EndsWith("\\",StringComparison.Ordinal))
@@ -67,7 +87,7 @@ static class SetupAdmin {
         Flag(config,"desktop");Flag(config,"alias");Flag(config,"cable");
         if(Flag(config,"resume")&&!Flag(config,"update"))throw new Exception("Invalid recovery options");
         if(Flag(config,"update")&&(!Flag(config,"machine")||Flag(config,"cable")||Flag(config,"alias")))throw new Exception("Invalid update options");
-        if(Array.IndexOf(new[]{"en_US","ko_KR","ja_JP","zh_CN","zh_TW"},Required(config,"language"))<0)
+        if(Array.IndexOf(LanguageCodes,Required(config,"language"))<0)
             throw new ArgumentException("Invalid language");
         if(!NamedGuid(Required(config,"cancelEvent"),@"Global\BlackwhaleSetupCancel-"))
             throw new ArgumentException("Invalid cancel event");
@@ -155,7 +175,7 @@ static class SetupAdmin {
         string engine=Path.Combine(stage.Root,EngineName);
         string args="/VERYSILENT /SUPPRESSMSGBOXES /SP- /NORESTART /RESTARTEXITCODE=3010 /MANAGED=1 /ALLUSERS"+
             " /BWUPDATE="+(Flag(config,"update")?"1":"0")+" /BWRESUME="+(Flag(config,"resume")?"1":"0")+
-            " /CLIENTLANG="+language+" /CANCELEVENT="+Quote(cancel)+" /PROGRESSHWND="+hwnd+
+            " /LANG="+EngineLanguage(language)+" /CLIENTLANG="+language+" /CANCELEVENT="+Quote(cancel)+" /PROGRESSHWND="+hwnd+
             " /PROGRESSPID="+parentId.ToString(Invariant)+" /LOG="+Quote(Path.Combine(stage.Root,"engine.log"))+
             " /DIR="+Quote(target)+" /TASKS="+Quote(Flag(config,"desktop")?"desktopicon":"");
 #if SINGLE_SLICE
@@ -246,6 +266,7 @@ static class SetupAdmin {
                         }else throw new Exception("Unknown setup operation");
                     }
                 }catch(OperationCanceledException){code=ExtractCancelled;}
+                catch(SetupNotice notice){code=1;error=SetupNotice.Marker+notice.Message;}
                 catch(Exception ex){code=1;error=command=="prepare"?ex.Message:ex.ToString();}
                 writer.Write(code);writer.Write(error);
                 if(command=="engine"&&error.Length==0)SendLog(writer,stage);

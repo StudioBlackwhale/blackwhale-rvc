@@ -4,111 +4,191 @@
     "ko_KR": "가상 오디오 설정을 완료하지 못했습니다. 진단 기록을 확인한 뒤 다시 시도해 주세요.",
     "ja_JP": "仮想オーディオの設定を完了できませんでした。診断ログを確認してから再試行してください。",
     "zh_CN": "未能完成虚拟音频设置。请查看诊断日志后重试。",
-    "zh_TW": "無法完成虛擬音訊設定。請查看診斷記錄後重試。"
+    "zh_TW": "無法完成虛擬音訊設定。請查看診斷記錄後重試。",
+    "es_ES": "No se pudo completar la configuración del audio virtual. Consulta el registro de diagnóstico antes de volver a intentarlo.",
+    "pt_BR": "Não foi possível concluir a configuração do áudio virtual. Consulte o log de diagnóstico antes de tentar novamente.",
+    "ru_RU": "Не удалось завершить настройку виртуальных аудиоустройств. Проверьте журнал диагностики и повторите попытку.",
+    "fr_FR": "Impossible de terminer la configuration audio virtuelle. Consultez le journal de diagnostic avant de réessayer.",
+    "de_DE": "Die Einrichtung der virtuellen Audiogeräte konnte nicht abgeschlossen werden. Prüfen Sie das Diagnoseprotokoll und versuchen Sie es erneut."
   },
   "not_ready": {
     "en_US": "The virtual audio devices are not ready. Restart Windows, then retry.",
     "ko_KR": "가상 오디오 장치가 아직 준비되지 않았습니다. Windows를 재시작한 뒤 다시 시도해 주세요.",
     "ja_JP": "仮想オーディオデバイスの準備ができていません。Windows を再起動してから再試行してください。",
     "zh_CN": "虚拟音频设备尚未就绪。请重新启动 Windows 后重试。",
-    "zh_TW": "虛擬音訊裝置尚未就緒。請重新啟動 Windows 後重試。"
+    "zh_TW": "虛擬音訊裝置尚未就緒。請重新啟動 Windows 後重試。",
+    "es_ES": "Los dispositivos de audio virtual aún no están listos. Reinicia Windows y vuelve a intentarlo.",
+    "pt_BR": "Os dispositivos de áudio virtuais ainda não estão prontos. Reinicie o Windows e tente novamente.",
+    "ru_RU": "Виртуальные аудиоустройства ещё не готовы. Перезапустите Windows и повторите попытку.",
+    "fr_FR": "Les périphériques audio virtuels ne sont pas prêts. Redémarrez Windows, puis réessayez.",
+    "de_DE": "Die virtuellen Audiogeräte sind noch nicht bereit. Starten Sie Windows neu und versuchen Sie es erneut."
   },
   "disabled": {
     "en_US": "The virtual audio device is disabled. Enable it in Windows sound settings.",
     "ko_KR": "가상 오디오 장치가 비활성화되어 있습니다. Windows 소리 설정에서 활성화해 주세요.",
     "ja_JP": "仮想オーディオデバイスが無効です。Windows のサウンド設定で有効にしてください。",
     "zh_CN": "虚拟音频设备已禁用。请在 Windows 声音设置中启用。",
-    "zh_TW": "虛擬音訊裝置已停用。請在 Windows 音效設定中啟用。"
+    "zh_TW": "虛擬音訊裝置已停用。請在 Windows 音效設定中啟用。",
+    "es_ES": "El dispositivo de audio virtual está deshabilitado. Habilítalo en la configuración de sonido de Windows.",
+    "pt_BR": "O dispositivo de áudio virtual está desabilitado. Habilite-o nas configurações de som do Windows.",
+    "ru_RU": "Виртуальное аудиоустройство отключено. Включите его в параметрах звука Windows.",
+    "fr_FR": "Le périphérique audio virtuel est désactivé. Activez-le dans les paramètres de son de Windows.",
+    "de_DE": "Das virtuelle Audiogerät ist deaktiviert. Aktivieren Sie es in den Windows-Soundeinstellungen."
   },
   "client_running": {
     "en_US": "Fully exit RVC from the system tray before changing virtual audio names, then retry.",
     "ko_KR": "가상 오디오 표시명을 변경하려면 RVC를 트레이까지 완전히 종료한 뒤 다시 시도해 주세요.",
     "ja_JP": "仮想オーディオの表示名を変更するには、RVC をトレイから完全に終了してから再試行してください。",
     "zh_CN": "更改虚拟音频显示名称前，请从系统托盘完全退出 RVC 后重试。",
-    "zh_TW": "變更虛擬音訊顯示名稱前，請從系統匣完全結束 RVC 後重試。"
+    "zh_TW": "變更虛擬音訊顯示名稱前，請從系統匣完全結束 RVC 後重試。",
+    "es_ES": "Para cambiar los nombres de los dispositivos de audio virtual, cierra RVC por completo desde la bandeja del sistema y vuelve a intentarlo.",
+    "pt_BR": "Para renomear os dispositivos de áudio virtuais, feche o RVC pela bandeja do sistema e tente novamente.",
+    "ru_RU": "Чтобы переименовать виртуальные аудиоустройства, полностью закройте RVC через значок в области уведомлений и повторите попытку.",
+    "fr_FR": "Pour renommer les périphériques audio virtuels, quittez complètement RVC depuis la zone de notification, puis réessayez.",
+    "de_DE": "Um virtuelle Audiogeräte umzubenennen, beenden Sie RVC vollständig über den Infobereich der Taskleiste und versuchen Sie es erneut."
   },
   "busy": {
     "en_US": "Another audio setup is running. Wait for it to finish, then retry.",
     "ko_KR": "다른 오디오 설정 작업이 실행 중입니다. 작업이 끝난 뒤 다시 시도해 주세요.",
     "ja_JP": "別のオーディオ設定が実行中です。完了してから再試行してください。",
     "zh_CN": "另一个音频设置任务正在运行。请等待完成后重试。",
-    "zh_TW": "另一個音訊設定作業正在執行。請等待完成後重試。"
+    "zh_TW": "另一個音訊設定作業正在執行。請等待完成後重試。",
+    "es_ES": "Hay otra configuración de audio en curso. Espera a que termine y vuelve a intentarlo.",
+    "pt_BR": "Outra configuração de áudio está em andamento. Aguarde a conclusão e tente novamente.",
+    "ru_RU": "Уже идёт другая настройка звука. Дождитесь её завершения и повторите попытку.",
+    "fr_FR": "Une autre configuration audio est en cours. Attendez la fin de l’opération, puis réessayez.",
+    "de_DE": "Eine weitere Audioeinrichtung läuft bereits. Warten Sie, bis sie abgeschlossen ist, und versuchen Sie es erneut."
   },
   "access_denied": {
     "en_US": "Windows denied access while applying audio settings. Administrator approval alone may not allow changes to a protected device property.",
     "ko_KR": "오디오 설정을 적용하는 중 Windows가 접근을 거부했습니다. 관리자 승인을 받아도 보호된 장치 속성은 변경이 제한될 수 있습니다.",
     "ja_JP": "オーディオ設定の適用中に Windows がアクセスを拒否しました。管理者の承認があっても、保護されたデバイス属性は変更できない場合があります。",
     "zh_CN": "应用音频设置时 Windows 拒绝了访问。即使获得管理员批准，受保护的设备属性也可能无法修改。",
-    "zh_TW": "套用音訊設定時 Windows 拒絕了存取。即使取得管理員核准，受保護的裝置屬性仍可能無法變更。"
+    "zh_TW": "套用音訊設定時 Windows 拒絕了存取。即使取得管理員核准，受保護的裝置屬性仍可能無法變更。",
+    "es_ES": "Windows denegó el acceso al aplicar la configuración de audio. Algunas propiedades protegidas del dispositivo no se pueden cambiar ni con permisos de administrador.",
+    "pt_BR": "O Windows negou acesso ao aplicar as configurações de áudio. Algumas propriedades protegidas do dispositivo podem exigir mais que a aprovação do administrador para serem alteradas.",
+    "ru_RU": "Windows отказала в доступе при применении настроек звука. Для изменения защищённых свойств устройства даже разрешения администратора может быть недостаточно.",
+    "fr_FR": "Windows a refusé l’accès lors de l’application des paramètres audio. Même avec l’autorisation d’un administrateur, certaines propriétés protégées du périphérique peuvent rester verrouillées.",
+    "de_DE": "Windows hat den Zugriff beim Anwenden der Audioeinstellungen verweigert. Geschützte Geräteeigenschaften lassen sich unter Umständen auch mit Administratorrechten nicht ändern."
   },
   "approval_cancelled": {
     "en_US": "Administrator approval was cancelled. Check the current virtual audio device names before retrying.",
     "ko_KR": "관리자 승인이 취소되었습니다. 현재 가상 오디오 장치 이름을 확인한 뒤 다시 시도해 주세요.",
     "ja_JP": "管理者の承認がキャンセルされました。現在の仮想オーディオデバイス名を確認してから再試行してください。",
     "zh_CN": "管理员批准已取消。请检查当前虚拟音频设备名称后重试。",
-    "zh_TW": "管理員核准已取消。請檢查目前虛擬音訊裝置名稱後重試。"
+    "zh_TW": "管理員核准已取消。請檢查目前虛擬音訊裝置名稱後重試。",
+    "es_ES": "Se canceló la autorización de administrador. Comprueba los nombres actuales de los dispositivos de audio virtual antes de volver a intentarlo.",
+    "pt_BR": "A autorização do administrador foi cancelada. Confira os nomes atuais dos dispositivos de áudio virtuais antes de tentar novamente.",
+    "ru_RU": "Запрос прав администратора отменён. Проверьте текущие имена виртуальных аудиоустройств и повторите попытку.",
+    "fr_FR": "La demande d’autorisation d’administrateur a été annulée. Vérifiez les noms actuels des périphériques audio virtuels avant de réessayer.",
+    "de_DE": "Die Anforderung von Administratorrechten wurde abgebrochen. Prüfen Sie die aktuellen Namen der virtuellen Audiogeräte und versuchen Sie es erneut."
   },
   "timeout": {
     "en_US": "Audio setup did not respond in time. Check the diagnostic log and current device state before retrying.",
     "ko_KR": "오디오 설정 작업이 제한 시간 내에 응답하지 않았습니다. 진단 기록과 현재 장치 상태를 확인한 뒤 다시 시도해 주세요.",
     "ja_JP": "オーディオ設定が制限時間内に応答しませんでした。診断ログと現在のデバイス状態を確認してから再試行してください。",
     "zh_CN": "音频设置未在规定时间内响应。请检查诊断日志和当前设备状态后重试。",
-    "zh_TW": "音訊設定未在時限內回應。請檢查診斷記錄與目前裝置狀態後重試。"
+    "zh_TW": "音訊設定未在時限內回應。請檢查診斷記錄與目前裝置狀態後重試。",
+    "es_ES": "La configuración de audio no respondió a tiempo. Consulta el registro de diagnóstico y el estado actual de los dispositivos antes de volver a intentarlo.",
+    "pt_BR": "A configuração de áudio não respondeu a tempo. Confira o log de diagnóstico e o estado atual dos dispositivos antes de tentar novamente.",
+    "ru_RU": "Истекло время ожидания ответа при настройке звука. Проверьте журнал диагностики и текущее состояние устройств, затем повторите попытку.",
+    "fr_FR": "Le délai de réponse de la configuration audio a expiré. Vérifiez le journal de diagnostic et l’état actuel des périphériques avant de réessayer.",
+    "de_DE": "Zeitüberschreitung bei der Audioeinrichtung. Prüfen Sie das Diagnoseprotokoll und den aktuellen Gerätestatus und versuchen Sie es erneut."
   },
   "ambiguous": {
     "en_US": "The virtual audio device could not be identified safely. Automatic configuration was stopped to avoid changing the wrong device.",
     "ko_KR": "가상 오디오 장치를 정확히 식별할 수 없어 자동 설정을 중단했습니다. 다른 장치를 잘못 변경하지 않기 위한 조치입니다.",
     "ja_JP": "仮想オーディオデバイスを正確に識別できないため、自動設定を中止しました。別のデバイスの誤変更を防ぐためです。",
     "zh_CN": "无法准确识别虚拟音频设备，已停止自动设置，以免误改其他设备。",
-    "zh_TW": "無法準確識別虛擬音訊裝置，已停止自動設定，以免誤改其他裝置。"
+    "zh_TW": "無法準確識別虛擬音訊裝置，已停止自動設定，以免誤改其他裝置。",
+    "es_ES": "No se pudo identificar el dispositivo de audio virtual con certeza. Se detuvo la configuración automática para evitar cambios en otro dispositivo.",
+    "pt_BR": "Não foi possível identificar com segurança o dispositivo de áudio virtual. A configuração automática foi interrompida para evitar alterações no dispositivo errado.",
+    "ru_RU": "Не удалось однозначно определить виртуальное аудиоустройство. Автоматическая настройка остановлена, чтобы не изменить параметры другого устройства.",
+    "fr_FR": "Impossible d’identifier avec certitude le périphérique audio virtuel. La configuration automatique a été interrompue pour éviter de modifier un autre périphérique.",
+    "de_DE": "Das virtuelle Audiogerät konnte nicht eindeutig identifiziert werden. Die automatische Einrichtung wurde gestoppt, damit kein anderes Gerät geändert wird."
   },
   "changed": {
     "en_US": "Device names or client settings changed during setup. Automatic configuration was stopped to preserve those changes.",
     "ko_KR": "설정 도중 장치 이름 또는 클라이언트 설정이 변경되었습니다. 변경 내용을 보존하기 위해 자동 설정을 중단했습니다.",
     "ja_JP": "設定中にデバイス名またはクライアント設定が変更されました。変更内容を保護するため、自動設定を中止しました。",
     "zh_CN": "设置期间设备名称或客户端设置发生了变化。为保留这些更改，已停止自动设置。",
-    "zh_TW": "設定期間裝置名稱或用戶端設定發生變更。為保留這些變更，已停止自動設定。"
+    "zh_TW": "設定期間裝置名稱或用戶端設定發生變更。為保留這些變更，已停止自動設定。",
+    "es_ES": "Durante la configuración cambiaron los nombres de los dispositivos o los ajustes del cliente. Se detuvo la configuración automática para conservar los cambios.",
+    "pt_BR": "Os nomes dos dispositivos ou as configurações do cliente mudaram durante o processo. A configuração automática foi interrompida para preservar as alterações.",
+    "ru_RU": "Во время настройки изменились имена устройств или параметры клиента. Автоматическая настройка остановлена, чтобы сохранить эти изменения.",
+    "fr_FR": "Les noms des périphériques ou les paramètres du client ont changé pendant la configuration. La configuration automatique a été interrompue pour conserver ces changements.",
+    "de_DE": "Gerätenamen oder Client-Einstellungen wurden während der Einrichtung geändert. Die automatische Einrichtung wurde gestoppt, um diese Änderungen zu erhalten."
   },
   "verify_failed": {
     "en_US": "The audio name change could not be verified. Check the current device names and diagnostic log before retrying.",
     "ko_KR": "오디오 표시명 변경 결과를 확인하지 못했습니다. 현재 장치 이름과 진단 기록을 확인한 뒤 다시 시도해 주세요.",
     "ja_JP": "オーディオの表示名変更を確認できませんでした。現在のデバイス名と診断ログを確認してから再試行してください。",
     "zh_CN": "无法确认音频显示名称的更改结果。请检查当前设备名称和诊断日志后重试。",
-    "zh_TW": "無法確認音訊顯示名稱的變更結果。請檢查目前裝置名稱與診斷記錄後重試。"
+    "zh_TW": "無法確認音訊顯示名稱的變更結果。請檢查目前裝置名稱與診斷記錄後重試。",
+    "es_ES": "No se pudo verificar el cambio de nombre del dispositivo de audio. Comprueba los nombres actuales y el registro de diagnóstico antes de volver a intentarlo.",
+    "pt_BR": "Não foi possível confirmar a alteração dos nomes dos dispositivos de áudio. Confira os nomes atuais e o log de diagnóstico antes de tentar novamente.",
+    "ru_RU": "Не удалось подтвердить переименование аудиоустройств. Проверьте текущие имена устройств и журнал диагностики, затем повторите попытку.",
+    "fr_FR": "Impossible de confirmer le changement de nom des périphériques audio. Vérifiez les noms actuels et le journal de diagnostic avant de réessayer.",
+    "de_DE": "Die Umbenennung der Audiogeräte konnte nicht bestätigt werden. Prüfen Sie die aktuellen Gerätenamen und das Diagnoseprotokoll und versuchen Sie es erneut."
   },
   "recovery": {
     "en_US": "The previous audio settings could not be fully restored. Check the current device names and recovery log before retrying.",
     "ko_KR": "이전 오디오 설정을 완전히 복구하지 못했습니다. 현재 장치 이름과 복구 기록을 확인한 뒤 다시 시도해 주세요.",
     "ja_JP": "以前のオーディオ設定を完全に復元できませんでした。現在のデバイス名と復元ログを確認してから再試行してください。",
     "zh_CN": "未能完全恢复之前的音频设置。请检查当前设备名称和恢复日志后重试。",
-    "zh_TW": "無法完整還原先前的音訊設定。請檢查目前裝置名稱與還原記錄後重試。"
+    "zh_TW": "無法完整還原先前的音訊設定。請檢查目前裝置名稱與還原記錄後重試。",
+    "es_ES": "No se pudo restaurar por completo la configuración de audio anterior. Comprueba los nombres actuales de los dispositivos y el registro de recuperación antes de volver a intentarlo.",
+    "pt_BR": "Não foi possível restaurar todas as configurações de áudio anteriores. Confira os nomes atuais dos dispositivos e o log de recuperação antes de tentar novamente.",
+    "ru_RU": "Не удалось полностью восстановить прежние настройки звука. Проверьте текущие имена устройств и журнал восстановления, затем повторите попытку.",
+    "fr_FR": "Impossible de restaurer tous les paramètres audio précédents. Vérifiez les noms actuels des périphériques et le journal de récupération avant de réessayer.",
+    "de_DE": "Die bisherigen Audioeinstellungen konnten nicht vollständig wiederhergestellt werden. Prüfen Sie die aktuellen Gerätenamen und das Wiederherstellungsprotokoll und versuchen Sie es erneut."
   },
   "invalid_settings": {
     "en_US": "Existing client settings could not be read. Device names were not changed.",
     "ko_KR": "기존 클라이언트 설정을 읽지 못했습니다. 장치 이름은 변경하지 않았습니다.",
     "ja_JP": "既存のクライアント設定を読み取れませんでした。デバイス名は変更していません。",
     "zh_CN": "无法读取现有客户端设置。设备名称未更改。",
-    "zh_TW": "無法讀取現有用戶端設定。裝置名稱未變更。"
+    "zh_TW": "無法讀取現有用戶端設定。裝置名稱未變更。",
+    "es_ES": "No se pudo leer la configuración actual del cliente. No se cambiaron los nombres de los dispositivos.",
+    "pt_BR": "Não foi possível ler as configurações atuais do cliente. Os nomes dos dispositivos não foram alterados.",
+    "ru_RU": "Не удалось прочитать текущие настройки клиента. Имена устройств остались без изменений.",
+    "fr_FR": "Impossible de lire les paramètres actuels du client. Les noms des périphériques restent inchangés.",
+    "de_DE": "Die vorhandenen Client-Einstellungen konnten nicht gelesen werden. Die Gerätenamen wurden nicht geändert."
   },
   "not_installed": {
     "en_US": "The virtual audio cable is not installed. Select the cable installation option and retry.",
     "ko_KR": "가상 오디오 케이블이 설치되어 있지 않습니다. 케이블 설치 옵션을 선택한 뒤 다시 시도해 주세요.",
     "ja_JP": "仮想オーディオケーブルがインストールされていません。ケーブルのインストールを選択して再試行してください。",
     "zh_CN": "尚未安装虚拟音频线缆。请选择线缆安装选项后重试。",
-    "zh_TW": "尚未安裝虛擬音訊線纜。請選擇線纜安裝選項後重試。"
+    "zh_TW": "尚未安裝虛擬音訊線纜。請選擇線纜安裝選項後重試。",
+    "es_ES": "El cable de audio virtual no está instalado. Selecciona la opción de instalar el cable y vuelve a intentarlo.",
+    "pt_BR": "O cabo de áudio virtual não está instalado. Selecione a opção de instalar o cabo e tente novamente.",
+    "ru_RU": "Виртуальный аудиокабель не установлен. Выберите установку кабеля и повторите попытку.",
+    "fr_FR": "Le câble audio virtuel n’est pas installé. Sélectionnez l’option d’installation du câble et réessayez.",
+    "de_DE": "Das virtuelle Audiokabel ist nicht installiert. Wählen Sie die Option zur Kabelinstallation und versuchen Sie es erneut."
   },
   "integrity": {
     "en_US": "The audio driver installer failed its integrity check. Download a fresh copy of the client installer.",
     "ko_KR": "오디오 드라이버 설치 파일의 무결성 검사에 실패했습니다. 클라이언트 설치 파일을 다시 받아 주세요.",
     "ja_JP": "オーディオドライバーのインストーラーの整合性を確認できませんでした。クライアントのインストーラーを再ダウンロードしてください。",
     "zh_CN": "音频驱动安装文件未通过完整性检查。请重新下载客户端安装程序。",
-    "zh_TW": "音訊驅動程式安裝檔未通過完整性檢查。請重新下載用戶端安裝程式。"
+    "zh_TW": "音訊驅動程式安裝檔未通過完整性檢查。請重新下載用戶端安裝程式。",
+    "es_ES": "El instalador del controlador de audio no superó la comprobación de integridad. Vuelve a descargar el instalador del cliente.",
+    "pt_BR": "O instalador do driver de áudio não passou na verificação de integridade. Baixe o instalador do cliente novamente.",
+    "ru_RU": "Установщик аудиодрайвера не прошёл проверку целостности. Скачайте установщик клиента заново.",
+    "fr_FR": "Le programme d’installation du pilote audio a échoué au contrôle d’intégrité. Téléchargez à nouveau le programme d’installation du client.",
+    "de_DE": "Die Integritätsprüfung des Installationsprogramms für den Audiotreiber ist fehlgeschlagen. Laden Sie das Installationsprogramm für den Client erneut herunter."
   },
   "log": {
     "en_US": "Diagnostic log: {path}",
     "ko_KR": "진단 기록: {path}",
     "ja_JP": "診断ログ：{path}",
     "zh_CN": "诊断日志：{path}",
-    "zh_TW": "診斷記錄：{path}"
+    "zh_TW": "診斷記錄：{path}",
+    "es_ES": "Registro de diagnóstico: {path}",
+    "pt_BR": "Log de diagnóstico: {path}",
+    "ru_RU": "Журнал диагностики: {path}",
+    "fr_FR": "Journal de diagnostic : {path}",
+    "de_DE": "Diagnoseprotokoll: {path}"
   }
 }

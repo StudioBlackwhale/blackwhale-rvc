@@ -48,6 +48,41 @@ class OriginalTests(unittest.TestCase):
         self.assertTrue(self.panel.take.path.is_file())
         return self.panel.take.path
 
+    def test_tts_and_conversion_actions_have_distinct_localized_hover_help(self):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QHelpEvent
+        from PySide6.QtWidgets import QToolTip
+        from ui_i18n import SUPPORTED_LANGUAGES, retranslate_tree, set_language
+        w, panel = self.window, self.panel
+        app = QApplication.instance()
+        old = app.property('tooltipsEnabled')
+        self.addCleanup(app.setProperty, 'tooltipsEnabled', old)
+        app.setProperty('tooltipsEnabled', True)
+        for language in SUPPORTED_LANGUAGES:
+            set_language(language)
+            retranslate_tree(w)
+            w._sync_text_button()
+            QApplication.processEvents()
+            buttons = (*panel.take_controls, w.text_generate_button)
+            self.assertEqual(len(set(b.toolTip() for b in buttons)), len(buttons))
+            with patch.object(QToolTip, 'showText') as show:
+                for control in buttons:
+                    self.assertTrue(control.isVisible())
+                    self.assertGreater(len(control.toolTip()), len(control.text()))
+                    point = control.rect().center()
+                    event = QHelpEvent(QEvent.ToolTip, point, control.mapToGlobal(point))
+                    QApplication.sendEvent(control, event)
+                    self.assertIs(show.call_args.args[2], control)
+                    self.assertTrue(show.call_args.args[1])
+                    show.reset_mock()
+            if language == 'ko_KR':
+                self.assertEqual(panel.take_heading.text(), 'TTS 음성 (변환 전)')
+                self.assertEqual([b.text() for b in buttons],
+                                 ['생성', '듣기', '저장', 'RVC 변환', 'TTS 생성 + RVC 변환'])
+                self.assertIn('다시 읽지', panel.reconvert.toolTip())
+                self.assertIn('새로 읽고', w.text_generate_button.toolTip())
+                self.assertEqual(w.text_full_heading.text(), '전체 작업')
+
     def test_preview_without_model_or_destination_and_reconvert_with_current_preset(self):
         w, panel = self.window, self.panel
         w.clear_selected_preset()
@@ -55,6 +90,8 @@ class OriginalTests(unittest.TestCase):
         self.assertTrue(panel.make_take.isEnabled())
         with patch('text_mode.QFileDialog.getExistingDirectory', side_effect=AssertionError):
             source = self.generate()
+        from ui_i18n import tr
+        self.assertEqual(w.footer_status_label.text(), tr('TTS音声を生成しました'))
         request = self.synth.call_args.args[0]
         self.assertEqual(request['text'], 'きょうは雨です。')
         self.assertEqual(request['cfg'], .65)

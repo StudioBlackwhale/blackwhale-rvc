@@ -112,8 +112,9 @@ class CaptionButton(QPushButton):
         self.kind = kind
         self.native_hover = False
         self.setObjectName('CaptionButton')
-        self.setAccessibleName(kind)
         source = {'Minimize': '最小化', 'Maximize': '最大化・元に戻す', 'Close': '閉じる'}[kind]
+        self.setProperty('i18n_accessibleName', source)
+        self.setAccessibleName(tr(source))
         self.setProperty('i18n_toolTip', source)
         self.setToolTip(tr(source))
         self.setFixedSize(BUTTON_WIDTH, TITLE_HEIGHT-1)
@@ -176,7 +177,8 @@ class TitleBar(QWidget):
         self.settings_button.setObjectName('program_settings_button')
         self.settings_button.setGeometry(20, 7, 28, 28)
         self.settings_button.setToolTip('詳細設定')
-        self.settings_button.setAccessibleName('詳細設定')
+        self.settings_button.setProperty('i18n_accessibleName', '詳細設定')
+        self.settings_button.setAccessibleName(tr('詳細設定'))
         self.settings_button.setCursor(Qt.PointingHandCursor)
         self.settings_button.setIconSize(QSize(18, 18))
         self.settings_button.clicked.connect(window.open_program_settings)
@@ -185,7 +187,8 @@ class TitleBar(QWidget):
         self._refresh_mini_icon()
         self.mini_button.setIconSize(QSize(16, 16))
         self.mini_button.setToolTip('ミニモード')
-        self.mini_button.setAccessibleName('ミニモード')
+        self.mini_button.setProperty('i18n_accessibleName', 'ミニモード')
+        self.mini_button.setAccessibleName(tr('ミニモード'))
         self.mini_button.setCursor(Qt.PointingHandCursor)
         self.mini_button.setStyleSheet(f'QPushButton {{ color: {TEXT}; background: {FIELD}; border: 1px solid {BORDER_2}; border-radius: 7px; padding: 2px 8px; font-size: 12px; }} QPushButton:hover {{ border-color: {TEXT}; }}')
         self.mini_button.clicked.connect(window.toggle_mini_mode)

@@ -16,7 +16,7 @@ from tts_take import SpeechTake
 from configs import compute_backend
 import tts_bridge
 from tts_bridge import ENGINE_KEYS, TextConversionWorker, SynthesisError, runtime_paths, BAD_REFERENCE
-from tts_runner import MELO_LANGUAGES, MELO_ENGLISH
+from tts_runner import BASIC_LANGUAGES, CHATTERBOX_LANGUAGES, MELO_LANGUAGES, MELO_ENGLISH
 from ui_i18n import tr, retranslate_tree
 from reference_audio import ReferenceLibrary
 from reference_ui import Audition, PresetsDialog, ReferenceDialog, action
@@ -27,12 +27,12 @@ from rvc_ui_layout_prototype import app_environment
 ENGINES = ('MeloTTS', 'Qwen3-TTS 0.6B', 'Chatterbox Multilingual', 'Qwen3-TTS 1.7B')
 CHATTERBOX = ENGINE_KEYS.index('chatterbox')
 QWEN_VOICES = ('Sohee', 'Vivian', 'Serena', 'Uncle_Fu', 'Dylan', 'Eric', 'Ryan', 'Aiden', 'Ono_Anna')
-LANGUAGES = ('自動検出', '한국어', 'English', '日本語', '中文')
+CHATTERBOX_LANGUAGE_TIP = '自動検出は韓国語・英語・日本語・中国語に対応しています。その他の言語は手動で選んでください。'
 STYLES = ('標準', '会話', 'ナレーション')
 EMOTIONS = ('標準', '穏やか', '喜び', '悲しみ', '怒り')
 INTONATIONS = ('標準', '柔らかく', '生き生きと')
 TEMPOS = ('標準', 'ゆっくり', '速く')
-LANGUAGE_KEYS = ('auto', 'ko', 'en', 'ja', 'zh')
+LANGUAGE_KEYS = tuple(BASIC_LANGUAGES)
 CAPABILITY_NOTES = (
     'MeloTTS：英語を選択すると、5種類の話者から選べます。',
     'Qwen 0.6B：話者を選択できます。口調・感情・抑揚の指示には対応していません。',
@@ -59,7 +59,8 @@ class TextPanel(QWidget):
         upper.setContentsMargins(0, 0, 0, 0)
         upper.setSpacing(10)
         heading = QHBoxLayout()
-        heading.addWidget(label('Text to RVC', 'SectionTitle'))
+        self.take_heading = label('Text to RVC', 'SectionTitle')
+        heading.addWidget(self.take_heading)
         heading.addStretch(1)
         self.data_root = data_root or app_environment.PROFILE.data_root
         self.advanced = TtsOptions.load(self.data_root)
@@ -69,22 +70,26 @@ class TextPanel(QWidget):
         heading.addWidget(self.edit_advanced)
         upper.addLayout(heading)
         self.take = None
-        self.make_take = action('原音を生成')
-        self.play_take = action('原音を聴く', 'play')
-        self.save_take = action('原音を保存')
-        self.reconvert = action('再変換')
-        self.make_take.setToolTip('RVCを使わずに原音だけを生成します。最後の原音はアプリ終了時に消去されます。')
-        self.play_take.setToolTip('最後に生成した原音をモニタで再生します。')
-        self.save_take.setToolTip('最後の原音を保存先に16ビットWAVで書き出します。')
-        self.reconvert.setToolTip('文章を読み直さず、最後の原音を現在のモデルと設定で変換します。')
+        self.make_take = action('生成')
+        self.play_take = action('聴く', 'play')
+        self.save_take = action('保存')
+        self.reconvert = action('RVC変換')
+        self.make_take.setToolTip('入力した文章をTTSで読み上げます。RVC変換は行いません。前のTTS音声は置き換わります。')
+        self.play_take.setToolTip('RVC変換前のTTS音声をモニターで再生します。')
+        self.save_take.setToolTip('RVC変換前のTTS音声を16ビットWAVで保存します。未保存の音声は終了時に消去されます。')
+        self.reconvert.setToolTip('最後に生成したTTS音声を現在のRVCモデルと設定で変換し、WAVで保存します。文章は読み直しません。')
         self.play_take.clicked.connect(self._listen)
         self.take_controls = (self.make_take, self.play_take, self.save_take, self.reconvert)
         row = QHBoxLayout()
         row.setSpacing(6)
         for control in self.take_controls:
+            # The four columns already set each button's width. Leave room for
+            # longer labels and the play icon without shrinking the UI font.
+            control.setStyleSheet('padding: 0 2px;')
+            control.setCursor(Qt.PointingHandCursor)
             control.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
             control.setEnabled(False)
-            row.addWidget(control, 1)
+            row.addWidget(control, 5 if control is self.reconvert else 4)
         upper.addLayout(row)
         self.editor = QPlainTextEdit()
         self.editor.setProperty('i18n_placeholderText', '読み上げたい文章を入力してください。')
@@ -127,7 +132,7 @@ class TextPanel(QWidget):
         grid.setVerticalSpacing(4)
         self.controls = {}
         for index, (key, title, choices) in enumerate((
-            ('language', '読み上げ言語', LANGUAGES),
+            ('language', '読み上げ言語', ()),
             ('voice', 'TTS話者', ('KR',)),
             ('style', '口調', STYLES), ('emotion', '感情', EMOTIONS),
             ('intonation', '抑揚', INTONATIONS), ('tempo', '話す速さ', TEMPOS),
@@ -180,6 +185,7 @@ class TextPanel(QWidget):
         self.reference.clicked.connect(self._choose_reference)
         self.manage.clicked.connect(lambda: self._open_dialog(PresetsDialog))
         for control in (self.record, self.reference, self.manage):
+            control.setStyleSheet('padding: 0 3px;')
             control.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
             actions.addWidget(control, 1)
         self.options.addLayout(actions)
@@ -231,7 +237,7 @@ class TextPanel(QWidget):
         index = self.engine.currentData()
         text = self.editor.toPlainText().strip()
         request = dict(engine=ENGINE_KEYS[index], text=text,
-                       language=LANGUAGE_KEYS[self.controls['language'][1].currentIndex()],
+                       language=self.controls['language'][1].currentData(),
                        voice=self.controls['voice'][1].currentText(),
                        speed=float(self.speed.value_box.value()),
                        expression=float(self.expression.value_box.value()),
@@ -259,7 +265,7 @@ class TextPanel(QWidget):
     def _choose_reference(self):
         self.player.cancel()
         path, _ = QFileDialog.getOpenFileName(self, tr('参照音声を選択'), '',
-                                              'Audio (*.wav *.flac *.mp3 *.ogg *.m4a)')
+                                              tr('音声ファイル') + ' (*.wav *.flac *.mp3 *.ogg *.m4a)')
         if path:
             self._open_dialog(ReferenceDialog, path)
 
@@ -301,7 +307,7 @@ class TextPanel(QWidget):
         if self._active_engine != 0:
             return
         title, voice = self.controls['voice']
-        lang = LANGUAGE_KEYS[self.controls['language'][1].currentIndex()]
+        lang = self.controls['language'][1].currentData()
         if voice.currentText() in MELO_ENGLISH:
             self._english_voice = voice.currentText()
         voice.clear()
@@ -329,6 +335,14 @@ class TextPanel(QWidget):
         if self._active_engine == CHATTERBOX and index != CHATTERBOX:
             tts_bridge.release_warm()
         self._active_engine = index
+        language = self.controls['language'][1]
+        choices = CHATTERBOX_LANGUAGES if index == CHATTERBOX else BASIC_LANGUAGES
+        with QSignalBlocker(language):
+            language.clear()
+            for code, name in choices.items():
+                language.addItem(tr(name) if code == 'auto' else name, code)
+            language.setItemData(0, choices['auto'], Qt.UserRole + 5)
+        self.take_heading.setText('TTS音声（変換前）' if index == CHATTERBOX else 'Text to RVC')
         for control in (self.edit_advanced, *self.take_controls):
             control.setVisible(index == CHATTERBOX)
         title, voice = self.controls['voice']
@@ -354,7 +368,8 @@ class TextPanel(QWidget):
             tip = ('自然言語で指定するため、指示への従い方にはばらつきがあります。' if index == 3
                    and key in ('style', 'emotion', 'intonation', 'tempo') else CAPABILITY_NOTES[index])
             if key == 'language':
-                tip = '文ごとに言語を自動検出します。判定が異なる場合は言語を指定してください。'
+                tip = (CHATTERBOX_LANGUAGE_TIP if index == CHATTERBOX else
+                       '文ごとに言語を自動検出します。判定が異なる場合は言語を指定してください。')
             combo.setProperty('i18n_toolTip', tip)
             combo.setToolTip(tr(tip))
         self._language_changed()
@@ -407,12 +422,15 @@ class TextModeActions(FileModeActions):
             self.text_footer_group = QWidget(self.footer_frame)
             row = QHBoxLayout(self.text_footer_group)
             row.setContentsMargins(0, 0, 0, 0)
-            self.text_generate_button = button('音声を生成', 'Primary')
+            row.setSpacing(12)
+            self.text_full_heading = label('一括処理', 'SubText')
+            row.addWidget(self.text_full_heading)
+            self.text_generate_button = button('TTS生成 + RVC変換', 'Primary')
             self.text_generate_button.clicked.connect(self.on_text_generate)
             panel = self.text_card_frame
-            self.text_result_button = action('結果を聴く', 'play', 134, height=36)
+            self.text_result_button = action('結果を聴く', 'play', 178, height=36)
             self.text_result_button.setParent(self.footer_frame)
-            self.text_result_button.setToolTip('最後に生成したWAVをモニタで再生します。')
+            self.text_result_button.setToolTip('RVC変換後のWAVをモニターで再生します。')
             self.text_result_button.clicked.connect(
                 lambda: panel.player.toggle(self.text_result_button, self._text_output))
             self.text_result_button.hide()
@@ -428,7 +446,7 @@ class TextModeActions(FileModeActions):
             self._text_output = ''
             self._text_status = '待機中'
             self._text_error = ''
-            row.addWidget(self.text_generate_button)
+            row.addWidget(self.text_generate_button, 1)
             retranslate_tree(self.text_card_frame)
         self.file_preflight.suspend()
         self._text_mode = True
@@ -562,8 +580,10 @@ class TextModeActions(FileModeActions):
         panel.save_take.setEnabled(has_take)
         panel.reconvert.setEnabled(has_take and not self._file_model_problem())
         btn.setEnabled(not problem and not getattr(self, '_text_cancelling', False))
-        btn.setText('キャンセル' if running else '音声を生成')
-        btn.setToolTip(problem or ('キャンセル' if running else '入力した文章を読み上げ、選択したモデルで変換してWAVで保存します。'))
+        btn.setText('キャンセル' if running else 'TTS生成 + RVC変換')
+        hint = 'キャンセル' if running else '文章を新しく読み上げ、選択したRVCモデルで変換してWAVで保存します。前のTTS音声は使いません。'
+        btn.setToolTip(hint + ('\n\n' + problem if problem else ''))
+        self.text_full_heading.setVisible(not running)
         kind = 'Outlined' if running else 'Primary'
         if btn.property('buttonKind') != kind:
             btn.setProperty('buttonKind', kind)
@@ -607,9 +627,9 @@ class TextModeActions(FileModeActions):
             panel.take.export(target)
         except (OSError, RuntimeError, ValueError) as exc:
             from error_text import describe_error
-            AppMessageDialog('原音を保存できません', tr(describe_error(exc)), self).exec()
+            AppMessageDialog('TTS音声を保存できません', tr(describe_error(exc)), self).exec()
             return
-        self._text_status = '原音を保存しました'
+        self._text_status = 'TTS音声を保存しました'
         self._render_file_status()
 
     def _start_text_job(self, mode):
@@ -628,7 +648,7 @@ class TextModeActions(FileModeActions):
             if not panel.take.path.is_file():
                 panel.replace_take(None)
                 self._sync_text_button()
-                AppMessageDialog('Text to RVC', tr('原音がありません。再生成してください。'), self).exec()
+                AppMessageDialog('Text to RVC', tr('TTS音声がありません。もう一度生成してください。'), self).exec()
                 return
         else:
             request = panel.request()
@@ -733,7 +753,7 @@ class TextModeActions(FileModeActions):
             tts_bridge.release_warm()
         self._text_status = ('変換完了' if self._text_output else
                              'キャンセルしました' if cancelled else
-                             '原音を生成しました' if self._text_job_mode == 'preview' and captured else 'エラー')
+                             'TTS音声を生成しました' if self._text_job_mode == 'preview' and captured else 'エラー')
         self._render_file_status()
         if self._text_error and not self._text_output and not cancelled and not self._offer_compute_recovery():
             AppMessageDialog('Text to RVC', tr(self._text_error), self).exec()

@@ -7,7 +7,7 @@ $null=New-Item -ItemType Directory -Force -Path $work
 $name=if($Test){'UninstallTest.exe'}else{'Uninstall.exe'}
 $argsList=@('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$work\$name",
     "/win32icon:$source\rvc_ui_layout_prototype\app_icon_outlined.ico", "/win32manifest:$PSScriptRoot\launcher.manifest",
-    '/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Core.dll','/reference:System.Runtime.Serialization.dll',
+    '/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Core.dll','/reference:System.Runtime.Serialization.dll','/reference:System.Web.Extensions.dll',
     "/resource:$source\rvc_ui_layout_prototype\app_icon_outlined.ico,app.ico")
 if($Test){$argsList+='/define:TEST'}
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @argsList "$PSScriptRoot\UninstallWizard.cs"

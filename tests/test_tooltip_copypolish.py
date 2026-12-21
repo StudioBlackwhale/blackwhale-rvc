@@ -24,7 +24,10 @@ class TooltipCopyPolishTests(unittest.TestCase):
 
     def test_sampling_advice_is_present_in_all_languages(self):
         terms = {'ja_JP': 'コンピューターの性能', 'ko_KR': '컴퓨터 성능',
-                 'en_US': 'computer\'s performance', 'zh_CN': '计算机性能', 'zh_TW': '電腦效能'}
+                 'en_US': 'computer\'s performance', 'zh_CN': '计算机性能', 'zh_TW': '電腦效能',
+                 'es_ES': 'rendimiento de tu equipo', 'pt_BR': 'desempenho do computador',
+                 'ru_RU': 'мощности компьютера', 'fr_FR': 'performances de votre ordinateur',
+                 'de_DE': 'Leistung Ihres PCs'}
         for language in SUPPORTED_LANGUAGES:
             set_language(language)
             self.assertIn(terms[language], tr(PARAMETER_TOOLTIPS['サンプリング長さ']))

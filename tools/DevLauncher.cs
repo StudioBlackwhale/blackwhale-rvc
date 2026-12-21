@@ -48,7 +48,7 @@ internal static class Launcher
             // Separate from the release installer's AppMutex. Never block an
             // unrelated release installation, or silently launch its profile.
             if (!File.Exists(Path.Combine(root, "rvc-build.json")))
-                throw new FileNotFoundException("Development profile rvc-build.json is missing. Release settings will not be opened.");
+                throw new FileNotFoundException("Development profile rvc-build.json is missing. Release settings will not be opened.", "rvc-build.json");
             if (args.Length == 0) running = new Mutex(false, "BlackwhaleRVCv2Client-Development");
             string runtime = Path.Combine(root, "runtime");
             string dll = Path.Combine(runtime, "python314.dll");
@@ -79,13 +79,13 @@ internal static class Launcher
             Marshal.WriteIntPtr(argv, command.Count * IntPtr.Size, IntPtr.Zero);
             int result = Function<PythonMain>(library, "Py_Main")(command.Count, argv);
             if (result != 0 && args.Length == 0)
-                MessageBox.Show("The development client could not start. Check rvc-build.json and access to its data/cache folders. Release settings were not used.", "Blackwhale RVCv2 Client [DEV]", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(LauncherText.Get(LauncherText.Problem.Development, true), "Blackwhale RVCv2 Client [DEV]", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return result;
         }
         catch (Exception error)
         {
             if (args.Length > 0) Console.Error.WriteLine(error);
-            else MessageBox.Show(error.Message, "Blackwhale RVCv2 Client [DEV]", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            else MessageBox.Show(LauncherText.Failure(error, true), "Blackwhale RVCv2 Client [DEV]", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
         finally

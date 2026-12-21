@@ -71,10 +71,18 @@ starting the engine. Do not publish the engine alone as the public installer.
 - One form: language/scope → agreement → options/destination → install → result.
   Tasks appear above the destination. The combined page starts installation
   directly; there is no separate ready/summary page. The result page is retained.
-- Detect the current Windows user's UI language. Supported Korean/English/
-  Japanese/Chinese is preselected; otherwise English. Chinese distinguishes
-  Simplified and Traditional. Changing language redraws the same form.
-  Detection only controls preselection; language names have no recommendation suffix.
+- The installer offers English, Korean, Japanese, simplified and traditional
+  Chinese, Spanish, Brazilian Portuguese, Russian, French and German. Regional
+  display languages use the matching translation, e.g. Spanish for es-MX
+  and German for de-AT. Traditional Chinese is used for zh-Hant, TW, HK and MO.
+  The original license and third-party notices keep their published wording.
+- Default to the user's saved RVC language. For updates, try the existing
+  install-language.json next. Otherwise use the Windows display language.
+  Unsupported display languages fall back to English. Users can change the
+  wizard language without changing their existing RVC settings on update.
+- Both installation scopes pass the selected language to the hidden engine.
+  The interactive wizard localizes audio and download errors. Raw technical
+  details for unexpected setup failures are kept in the user's setup log.
 - Current-user path: LocalAppData/Programs; all-users path: Program Files.
 - All-users installation and privileged audio operations reuse one approved
   worker. It has the character icon and the description "Blackwhale RVCv2 Client
@@ -115,10 +123,9 @@ starting the engine. Do not publish the engine alone as the public installer.
 - Agreement is right-aligned. Its disabled Next button has a blue-gray fill.
   The license text and native scrollbar sit inside one enclosing border, whose
   right edge aligns with the agreement control. Progress appears below the bar.
-- All-users installs show the approval notice when that scope is selected.
-  All-users updates show it on the confirmation page with the existing path.
-  Local media display the required space per drive. Online installs also
-  display the download size.
+- The confirmation screen shows the installation path. Setup checks the
+  space required on each drive and reports a shortage only when needed.
+  The Windows approval prompt still appears for protected operations.
 - The cancellation dialog shows the character and one question about the
   current operation. After success the launch option sits below the title.
 - Cancellation is a named event. Inno's normal cancel handler is invoked briefly

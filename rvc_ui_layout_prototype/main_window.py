@@ -1087,7 +1087,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
         title_row.setSpacing(12)
-        self.current_name_label = QLineEdit("未選択")
+        self.current_name_label = QLineEdit(tr("未選択"))
         self.current_name_label.setObjectName("current_model_name")
         self.current_name_label.setFixedSize(280, 42)
         self.current_name_label.setReadOnly(True)
@@ -1901,7 +1901,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         title_row = QHBoxLayout()
         title_row.setSpacing(12)
         title_row.setContentsMargins(0, 0, 0, 0)
-        self.current_name_label = QLineEdit("未選択")
+        self.current_name_label = QLineEdit(tr("未選択"))
         self.current_name_label.setObjectName("current_model_name")
         self.current_name_label.setFixedSize(250, 42)
         self.current_name_label.setReadOnly(True)
@@ -1975,12 +1975,12 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             if footer_avatar is not None:
                 footer_avatar.set_icon("")
             if hasattr(self, "footer_model_label"):
-                self.footer_model_label.setText("未選択 → 出力先未選択 → モニタ")
+                self.footer_model_label.setText(tr("未選択"))
             self.current_paths = {"model_path": "", "index_path": "", "icon_path": ""}
             self._set_edit_enabled(False)
             self._sync_runtime_state()
             return
-        name = preset.get("name") or "未選択"
+        name = preset.get("name") or tr("未選択")
         if hasattr(self, "current_name_label"):
             self.current_name_label.setText(name)
             self.current_name_label.setReadOnly(True)
@@ -1994,7 +1994,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         if footer_avatar is not None:
             footer_avatar.set_icon(preset.get("icon_path", ""))
         if hasattr(self, "footer_model_label"):
-            self.footer_model_label.setText(f"{name} → 出力先未選択 → モニタ")
+            self.footer_model_label.setText(name)
         self.current_paths = {
             "model_path": preset.get("model_path", ""),
             "index_path": preset.get("index_path", ""),
@@ -2376,7 +2376,6 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         app.setFont(tune_font(font))
         self.setStyleSheet(self._style_sheet())
         retranslate_tree(self)
-        self.title_bar.mini_button.setAccessibleName(tr('ミニモード'))
         for button in getattr(self, 'device_volume_buttons', {}).values():
             button.refresh_text()
         self.algorithm_combo.setAccessibleName(tr('アルゴリズム'))
@@ -2730,6 +2729,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             self._select_sample_rate(actual)
         message = f'選択した {requested} Hz はデバイスで使用できないため、デバイスの {actual} Hz に自動で切り替えました。'
         warning.setToolTip(message)
+        warning.setProperty('i18n_accessibleName', message)
         warning.setAccessibleName(tr(message))
         warning.show()
         # The backend has already rebuilt and opened the correct stream.
@@ -2752,12 +2752,19 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         if self._offer_compute_recovery():
             return
         text = str(message).strip()
-        localized = tr(text)
-        lines = [line.strip() for line in localized.splitlines() if line.strip()]
-        # These two-line actionable errors have a full localized template.
-        # Keeping only the last line loses both the device name and the match.
-        device_error = text.startswith(("入力デバイスが見つかりません: ", "出力デバイスが見つかりません: "))
-        display = localized if device_error else (lines[-1] if lines else "バックエンドの起動に失敗しました。")
+        # The worker logs the complete traceback. Translate the underlying cause
+        # separately, retaining the entire localized message for device errors.
+        if text.startswith("Traceback (most recent call last):"):
+            from error_text import describe_error
+            detail = text.splitlines()[-1]
+            cause = detail.partition(": ")[2] or detail
+            source = describe_error(RuntimeError(cause))
+            display = tr(source)
+            from ui_i18n import is_catalog_message
+            if display == source and not is_catalog_message(source):
+                display = tr("音声処理に失敗しました。詳細はログを確認してください。")
+        else:
+            display = tr(text or "バックエンドの起動に失敗しました。")
         if self.isVisible() and QApplication.instance().platformName() != "offscreen":
             title = "モデル未選択" if text.splitlines()[-1:] == ["モデルを選んでください"] else "バックエンドエラー"
             AppMessageDialog(title, display, self).exec()
@@ -2903,7 +2910,10 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             raw = stream.read(1024 * 1024 + 1)
         if len(raw) > 1024 * 1024:
             raise ValueError("モデル設定ファイルが大きすぎます。")
-        document = json.loads(raw.decode("utf-8-sig"))
+        try:
+            document = json.loads(raw.decode("utf-8-sig"))
+        except (ValueError, RecursionError) as exc:
+            raise ValueError("モデル設定ファイルの形式または値が正しくありません。") from exc
         if self._file_mode_active():
             saved = merge_offline_transfer(document, self._offline_transfer_values(preset), text=getattr(self, "_text_mode", False))
             return self._commit_import(preset, "text_settings" if getattr(self, "_text_mode", False) else "file_settings", saved)
@@ -3272,8 +3282,6 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             self.audio_header.setFixedWidth(label_column_width + combo_gap + combo_width)
         if hasattr(self, "audio_noise_controls"):
             self.audio_noise_controls.setFixedWidth(label_column_width + combo_gap + combo_width)
-            self.audio_noise_controls.layout().setColumnMinimumWidth(
-                0, self.output_noise_check.sizeHint().width() + 10 + self.dpdfnet_toggle.sizeHint().width())
         self._audio_row_width = label_column_width + combo_gap + combo_width
         self._align_slider_columns()
         if hasattr(self, "audio_grid_layout"):
@@ -3520,6 +3528,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         driver_label.setParent(grid_widget)
         driver_label.hide()
         self.audio_host_combo.setToolTip(driver_label.toolTip())
+        self.audio_host_combo.setProperty("i18n_accessibleName", "ドライバー")
         self.audio_host_combo.setAccessibleName(tr("ドライバー"))
         self.audio_host_combo.setFixedSize(180, 28)
         self.audio_host_combo.setStyleSheet('QComboBox { padding-right: 4px; }')
@@ -3869,7 +3878,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         self.dpdfnet_status_group.setFixedHeight(30)
         self.output_noise_check = checkbox("出力ノイズキャンセル", False)
         self.output_noise_check.setToolTip('変換後の音声に残るノイズを抑えます。\nノイズゲート・AI入力ノイズ除去とは別の機能です。それぞれ個別に有効・無効を切り替えます。')
-        checks.setColumnMinimumWidth(0, self.output_noise_check.sizeHint().width() + 10 + self.dpdfnet_toggle.sizeHint().width())
+        # These checkboxes occupy separate rows. The grid naturally reserves
+        # the wider label and gives the remaining space to the status text.
         checks.setColumnStretch(1, 1)
         checks.addWidget(self.dpdfnet_toggle, 0, 0, Qt.AlignLeft | Qt.AlignVCenter)
         checks.addWidget(self.dpdfnet_status_group, 0, 1)

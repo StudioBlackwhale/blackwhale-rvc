@@ -2330,9 +2330,9 @@ class ModelPresetDialog(QDialog):
         else:
             fields = body
         self._make_name_field(fields)
-        self._make_file_picker(fields, "icon_path", "アイコン画像", "Images (*.png *.jpg *.jpeg *.webp)")
-        self._make_file_picker(fields, "model_path", "モデルファイル (.pth)", "Model (*.pth)")
-        self._make_file_picker(fields, "index_path", "インデックスファイル (.index)", "Index (*.index)")
+        self._make_file_picker(fields, "icon_path", "アイコン画像", "画像ファイル (*.png *.jpg *.jpeg *.webp)")
+        self._make_file_picker(fields, "model_path", "モデルファイル (.pth)", "モデルファイル (*.pth)")
+        self._make_file_picker(fields, "index_path", "インデックスファイル (.index)", "インデックスファイル (*.index)")
         root.addLayout(body)
         root.addStretch(1)
         divider = QFrame()

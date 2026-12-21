@@ -47,7 +47,10 @@ class FadeBetaUiTests(unittest.TestCase):
 
     def test_new_label_and_warning_in_main_and_editor_for_every_language(self):
         warning = {'ja_JP': '既定の設定', 'ko_KR': '기본 설정을 유지', 'en_US': 'default settings',
-                   'zh_CN': '默认设置', 'zh_TW': '預設設定'}
+                   'zh_CN': '默认设置', 'zh_TW': '預設設定',
+                   'es_ES': 'ajustes predeterminados', 'pt_BR': 'configurações padrão',
+                   'ru_RU': 'настройки по умолчанию', 'fr_FR': 'réglages par défaut',
+                   'de_DE': 'Standardeinstellungen'}
         for index, language in enumerate(SUPPORTED_LANGUAGES):
             self.w.on_language_changed(index, persist=False)
             editor = SnapshotEditor(self.w.presets[0], 'settings', self.w)
@@ -59,7 +62,8 @@ class FadeBetaUiTests(unittest.TestCase):
                 self.assertEqual(c.toggle.toolTip(), tr(INTEGRATED_HINT))
                 c.toggle.setChecked(True)
                 tip = c.fade.toolTip()
-                self.assertIn('0.04', tip)
+                comma = language in ('es_ES', 'pt_BR', 'ru_RU', 'fr_FR', 'de_DE')
+                self.assertIn('0,04' if comma else '0.04', tip)
                 self.assertNotIn('フェードイン/フェードアウト長', tip)
                 if language == 'ko_KR':
                     self.assertTrue(tip.endswith('이 값을 0.04 이상으로 설정해 사용하는 행위는 충분한 검증을 필요로 합니다.'))

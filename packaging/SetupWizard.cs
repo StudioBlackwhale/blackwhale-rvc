@@ -69,90 +69,150 @@ sealed class AlignedLabel : Label {
 }
 
 static class SetupText {
-    public static readonly string[] Codes={"en_US","ko_KR","ja_JP","zh_CN","zh_TW"};
-    public static readonly string[] Names={"English","한국어","日本語","简体中文","繁體中文"};
+    public static readonly string[] Codes=SetupAdmin.LanguageCodes;
+    public static readonly string[] Names={"English","한국어","日本語","简体中文","繁體中文","Español","Português (Brasil)","Русский","Français","Deutsch"};
+    public static string FontFor(int language) {
+        switch(Codes[language]){
+            case "ko_KR": return "Malgun Gothic";
+            case "ja_JP": return "Yu Gothic UI";
+            case "zh_CN": return "Microsoft YaHei UI";
+            case "zh_TW": return "Microsoft JhengHei UI";
+            default: return "Segoe UI";
+        }
+    }
     public static int Detect(string culture) {
         culture=(culture??"").Replace('_','-').ToLowerInvariant();
-        if(culture=="ko" || culture.StartsWith("ko-")) return 1;
-        if(culture=="ja" || culture.StartsWith("ja-")) return 2;
-        if(culture=="zh" || culture.StartsWith("zh-"))
+        string language=culture.Split('-')[0];
+        if(language=="zh")
             return culture.Contains("hant")||culture.EndsWith("-tw")||culture.EndsWith("-hk")||culture.EndsWith("-mo") ? 4 : 3;
-        return 0;
+        int index=Array.FindIndex(Codes,x=>x.StartsWith(language+"_",StringComparison.OrdinalIgnoreCase));
+        return Math.Max(index,0);
+    }
+    // Read only a supported language code. Settings are optional and can be
+    // locked, incomplete or left over from a previous installation.
+    static int SavedLanguage(string folder,string file) {
+        if(String.IsNullOrWhiteSpace(folder))return -1;
+        try {
+            string path=Path.Combine(folder,file);
+            if(!File.Exists(path)||(File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0||
+               (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return -1;
+            const int limit=1024*1024;
+            using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
+                if(stream.Length==0||stream.Length>limit)return -1;
+                byte[] bytes=new byte[(int)stream.Length];
+                for(int offset=0;offset<bytes.Length;){
+                    int count=stream.Read(bytes,offset,bytes.Length-offset);
+                    if(count==0)return -1;
+                    offset+=count;
+                }
+                var json=new JavaScriptSerializer{MaxJsonLength=limit,RecursionLimit=32};
+                var values=json.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF'));
+                object value;
+                if(values==null||!values.TryGetValue("language",out value)||!(value is string))return -1;
+                string code=((string)value).Replace('-','_');
+                return Array.FindIndex(Codes,x=>String.Equals(x,code,StringComparison.OrdinalIgnoreCase));
+            }
+        } catch(Exception) {return -1;}
+    }
+    internal static int DefaultLanguage(string userFolder,string installation,string displayLanguage) {
+        int saved=SavedLanguage(userFolder,"ui_state.json");
+        if(saved<0)saved=SavedLanguage(installation,"install-language.json");
+        return saved>=0?saved:Detect(displayLanguage);
     }
     // Every visible wizard string is selected in-place; no wizard restarts.
     static readonly Dictionary<string,string[]> Values=new Dictionary<string,string[]> {
-        {"update",new[]{"Update","업데이트","更新","更新","更新"}},
-        {"updateTitle",new[]{"Update to version 4.0","4.0으로 업데이트","4.0 に更新","更新至 4.0","更新至 4.0"}},
-        {"detected",new[]{"Current version {0}","현재 버전 {0}","現在のバージョン {0}","当前版本 {0}","目前版本 {0}"}},
-        {"keep",new[]{"Your settings, models and audio devices will be kept.","설정, 모델, 오디오 장치는 유지됩니다.","設定、モデル、オーディオデバイスは保持されます。","将保留设置、模型和音频设备。","將保留設定、模型和音訊裝置。"}},
-        {"updating",new[]{"Updating","업데이트 중","更新中","正在更新","正在更新"}},
-        {"updated",new[]{"Update complete","업데이트 완료","更新完了","更新完成","更新完成"}},
-        {"updateFiles",new[]{"Checking and replacing program files…","프로그램 파일 확인 및 교체 중","プログラムファイルの確認・置換中","正在检查并替换程序文件","正在檢查並取代程式檔案"}},
-        {"recovery",new[]{"Finish the interrupted update","중단된 업데이트 복구","中断した更新の復旧","恢复中断的更新","恢復中斷的更新"}},
-        {"recoverHint",new[]{"Use the same installer and keep the recovery folder.","중단 당시와 같은 설치 파일을 사용하고 복구 폴더를 보존하세요.","中断時と同じインストーラーを使用し、復旧フォルダーを残してください。","请使用中断时的安装程序，并保留恢复文件夹。","請使用中斷時的安裝程式，並保留復原資料夾。"}},
-        {"finalizing",new[]{"Finalizing the update. Cancellation is no longer available.","업데이트를 마무리하고 있습니다. 이 단계에서는 취소할 수 없습니다.","更新の完了処理中です。この段階では中止できません。","正在完成更新。此时无法取消。","正在完成更新。此時無法取消。"}},
-        {"pendingAudio",new[]{"Open the installed client to finish audio setup before updating.","기존 클라이언트를 열어 보류된 오디오 설정을 마친 후 업데이트하세요.","現在のアプリでオーディオの設定を完了してから更新してください。","请先启动原客户端完成音频设置。","請先啟動原用戶端完成音訊設定。"}},
-        {"occupied",new[]{"Check the destination folder and the setup log. If old files remain after uninstall, keep them and choose a new empty folder.","설치 경로와 로그를 확인하세요. 제거 후 기존 파일이 남아 있다면 보존하고 새 빈 폴더를 선택하세요.","インストール先とログを確認してください。古いファイルが残る場合は保管し、新しい空フォルダーを選択してください。","请检查安装目录和日志。如有旧文件请保留，另选空目录。","請檢查安裝目錄和日誌。如有舊檔案請保留，另選空目錄。"}},
-        {"updateFailure",new[]{"Update could not finish. Check the setup log before retrying.","업데이트를 완료하지 못했습니다. 다시 시도하기 전에 설치 로그를 확인해 주세요.","更新できませんでした。再試行の前にログを確認してください。","更新未完成，请检查安装日志后重试。","更新未完成，請檢查安裝記錄後重試。"}},
-        {"cleanup",new[]{"Update installed. Some old files were kept for review. See the setup log.","업데이트를 설치했습니다. 확인이 필요한 구버전 파일을 남겨 두었습니다. 설치 로그를 확인해 주세요.","更新しました。一部の旧ファイルを保持しました。ログを確認してください。","更新已安装。部分旧文件已保留，请检查安装日志。","更新已安裝。部分舊檔案已保留，請檢查安裝記錄。"}},
-        {"removalIncomplete",new[]{"Setup could not verify the removal entry. Keep the setup log and recovery files.","제거 프로그램 등록을 확인하지 못했습니다. 설치 로그와 복구 파일을 보존하세요.","アンインストール情報を確認できませんでした。セットアップログと復旧ファイルを保持してください。","无法验证卸载信息。请保留安装日志和恢复文件。","無法驗證解除安裝資訊。請保留安裝記錄和復原檔案。"}},
-        {"currentVersion",new[]{"Version 4.0 is already installed.","이미 4.0이 설치되어 있습니다.","4.0 はインストール済みです。","已安装 4.0。","已安裝 4.0。"}},
-        {"wrongVersion",new[]{"Could not verify a supported installation. Check the version, folder and installed files.","기존 설치를 확인할 수 없습니다. 지원 버전과 설치 위치, 프로그램 파일을 확인해 주세요.","既存のインストールを確認できません。対応バージョン、場所とファイルを確認してください。","无法验证现有安装。请检查支持的版本、安装位置和文件。","無法驗證現有安裝。請檢查支援的版本、安裝位置和檔案。"}},
-        {"conflict",new[]{"Two installations found. Check the current-user and all-users registrations before updating.","현재 사용자용과 전체 사용자용 설치가 모두 감지됐습니다. 설치 등록을 확인해 주세요.","ユーザー用と全員用の両方が登録されています。登録を確認してください。","检测到当前用户和所有用户两个安装，请检查注册信息。","偵測到目前使用者和所有使用者兩個安裝，請檢查註冊資訊。"}},
+        {"update",new[]{"Update","업데이트","更新","更新","更新","Actualizar","Atualizar","Обновить","Mettre à jour","Aktualisieren"}},
+        {"updateTitle",new[]{"Update to version 4.0","4.0으로 업데이트","4.0 に更新","更新至 4.0","更新至 4.0","Actualizar a la versión 4.0","Atualizar para a versão 4.0","Обновление до версии 4.0","Passer à la version 4.0","Auf Version 4.0 aktualisieren"}},
+        {"detected",new[]{"Current version {0}","현재 버전 {0}","現在のバージョン {0}","当前版本 {0}","目前版本 {0}","Versión actual {0}","Versão atual {0}","Текущая версия {0}","Version actuelle {0}","Aktuelle Version {0}"}},
+        {"updating",new[]{"Updating","업데이트 중","更新中","正在更新","正在更新","Actualizando","Atualizando","Обновление","Mise à jour en cours","Update wird installiert"}},
+        {"updated",new[]{"Update complete","업데이트 완료","更新完了","更新完成","更新完成","Actualización completada","Atualização concluída","Обновление завершено","Mise à jour terminée","Update abgeschlossen"}},
+        {"updateFiles",new[]{"Checking and replacing program files…","프로그램 파일 확인 및 교체 중","プログラムファイルの確認・置換中","正在检查并替换程序文件","正在檢查並取代程式檔案","Comprobando y reemplazando archivos del programa…","Verificando e substituindo arquivos do programa…","Проверка и замена файлов программы…","Vérification et remplacement des fichiers du programme…","Programmdateien werden geprüft und ersetzt…"}},
+        {"recovery",new[]{"Finish the interrupted update","중단된 업데이트 복구","中断した更新の復旧","恢复中断的更新","恢復中斷的更新","Reanudar la actualización","Retomar atualização interrompida","Продолжить обновление","Reprendre la mise à jour","Update fortsetzen"}},
+        {"recoverHint",new[]{"Use the same installer and keep the recovery folder.","중단 당시와 같은 설치 파일을 사용하고 복구 폴더를 보존하세요.","中断時と同じインストーラーを使用し、復旧フォルダーを残してください。","请使用中断时的安装程序，并保留恢复文件夹。","請使用中斷時的安裝程式，並保留復原資料夾。","Usa el mismo instalador y conserva la carpeta de recuperación.","Use o mesmo instalador e mantenha a pasta de recuperação.","Используйте тот же установщик и сохраните папку восстановления.","Utilisez le même programme d’installation et conservez le dossier de récupération.","Verwenden Sie dasselbe Installationsprogramm und behalten Sie den Wiederherstellungsordner."}},
+        {"finalizing",new[]{"Finalizing the update. Cancellation is no longer available.","업데이트를 마무리하고 있습니다. 이 단계에서는 취소할 수 없습니다.","更新の完了処理中です。この段階では中止できません。","正在完成更新。此时无法取消。","正在完成更新。此時無法取消。","Finalizando la actualización. Ya no se puede cancelar.","Finalizando a atualização. Não é mais possível cancelar.","Обновление завершается. Отмена уже невозможна.","Fin de la mise à jour. L’annulation n’est plus possible.","Das Update wird abgeschlossen. Ein Abbruch ist jetzt nicht mehr möglich."}},
+        {"pendingAudio",new[]{"Open the installed client to finish audio setup before updating.","기존 클라이언트를 열어 보류된 오디오 설정을 마친 후 업데이트하세요.","現在のアプリでオーディオの設定を完了してから更新してください。","请先启动原客户端完成音频设置。","請先啟動原用戶端完成音訊設定。","Antes de actualizar, abre la aplicación instalada para terminar de configurar el audio.","Antes de atualizar, abra o aplicativo instalado para concluir a configuração de áudio.","Перед обновлением откройте установленное приложение и завершите настройку звука.","Avant la mise à jour, ouvrez l’application installée pour terminer la configuration audio.","Öffnen Sie vor dem Update die installierte Anwendung, um die Audioeinrichtung abzuschließen."}},
+        {"occupied",new[]{"Check the destination folder and the setup log. If old files remain after uninstall, keep them and choose a new empty folder.","설치 경로와 로그를 확인하세요. 제거 후 기존 파일이 남아 있다면 보존하고 새 빈 폴더를 선택하세요.","インストール先とログを確認してください。古いファイルが残る場合は保管し、新しい空フォルダーを選択してください。","请检查安装目录和日志。如有旧文件请保留，另选空目录。","請檢查安裝目錄和日誌。如有舊檔案請保留，另選空目錄。","Revisa la carpeta de destino y el registro de instalación. Si quedaron archivos tras la desinstalación, consérvalos y elige otra carpeta vacía.","Confira a pasta de destino e o log de instalação. Se restarem arquivos após a desinstalação, mantenha-os e escolha outra pasta vazia.","Проверьте папку назначения и журнал установки. Если после удаления программы остались файлы, сохраните их и выберите другую пустую папку.","Vérifiez le dossier de destination et le journal d’installation. S’il reste des fichiers après la désinstallation, conservez-les et choisissez un autre dossier vide.","Prüfen Sie den Zielordner und das Installationsprotokoll. Falls nach der Deinstallation noch Dateien vorhanden sind, behalten Sie diese und wählen Sie einen anderen leeren Ordner."}},
+        {"updateFailure",new[]{"Update could not finish. Check the setup log before retrying.","업데이트를 완료하지 못했습니다. 다시 시도하기 전에 설치 로그를 확인해 주세요.","更新できませんでした。再試行の前にログを確認してください。","更新未完成，请检查安装日志后重试。","更新未完成，請檢查安裝記錄後重試。","No se pudo completar la actualización. Revisa el registro de instalación antes de volver a intentarlo.","Não foi possível concluir a atualização. Confira o log de instalação antes de tentar novamente.","Не удалось завершить обновление. Проверьте журнал установки перед повторной попыткой.","La mise à jour a échoué. Consultez le journal d’installation avant de réessayer.","Das Update konnte nicht abgeschlossen werden. Prüfen Sie vor dem nächsten Versuch das Installationsprotokoll."}},
+        {"cleanup",new[]{"Update installed. Some old files were kept for review. See the setup log.","업데이트를 설치했습니다. 확인이 필요한 구버전 파일을 남겨 두었습니다. 설치 로그를 확인해 주세요.","更新しました。一部の旧ファイルを保持しました。ログを確認してください。","更新已安装。部分旧文件已保留，请检查安装日志。","更新已安裝。部分舊檔案已保留，請檢查安裝記錄。","Se instaló la actualización. Se conservaron algunos archivos antiguos para su revisión. Consulta el registro de instalación.","Atualização instalada. Alguns arquivos antigos foram mantidos para revisão. Consulte o log de instalação.","Обновление установлено. Некоторые старые файлы сохранены для проверки. См. журнал установки.","Mise à jour installée. Certains anciens fichiers ont été conservés pour vérification. Consultez le journal d’installation.","Das Update wurde installiert. Einige alte Dateien wurden zur Prüfung aufbewahrt. Details stehen im Installationsprotokoll."}},
+        {"removalIncomplete",new[]{"Setup could not verify the removal entry. Keep the setup log and recovery files.","제거 프로그램 등록을 확인하지 못했습니다. 설치 로그와 복구 파일을 보존하세요.","アンインストール情報を確認できませんでした。セットアップログと復旧ファイルを保持してください。","无法验证卸载信息。请保留安装日志和恢复文件。","無法驗證解除安裝資訊。請保留安裝記錄和復原檔案。","No se pudo verificar el registro del desinstalador. Conserva el registro de instalación y los archivos de recuperación.","Não foi possível verificar o registro do desinstalador. Guarde o log de instalação e os arquivos de recuperação.","Не удалось проверить регистрацию программы удаления. Сохраните журнал установки и файлы восстановления.","Impossible de vérifier l’entrée de désinstallation. Conservez le journal d’installation et les fichiers de récupération.","Der Deinstallationseintrag konnte nicht geprüft werden. Bewahren Sie das Installationsprotokoll und die Wiederherstellungsdateien auf."}},
+        {"currentVersion",new[]{"Version 4.0 is already installed.","이미 4.0이 설치되어 있습니다.","4.0 はインストール済みです。","已安装 4.0。","已安裝 4.0。","La versión 4.0 ya está instalada.","A versão 4.0 já está instalada.","Версия 4.0 уже установлена.","La version 4.0 est déjà installée.","Version 4.0 ist bereits installiert."}},
+        {"wrongVersion",new[]{"Could not verify a supported installation. Check the version, folder and installed files.","기존 설치를 확인할 수 없습니다. 지원 버전과 설치 위치, 프로그램 파일을 확인해 주세요.","既存のインストールを確認できません。対応バージョン、場所とファイルを確認してください。","无法验证现有安装。请检查支持的版本、安装位置和文件。","無法驗證現有安裝。請檢查支援的版本、安裝位置和檔案。","No se pudo verificar la instalación existente. Revisa la versión, la carpeta y los archivos instalados.","Não foi possível confirmar a instalação existente. Verifique a versão, a pasta e os arquivos instalados.","Не удалось проверить установленную программу. Проверьте версию, папку и файлы программы.","Impossible de vérifier l’installation existante. Vérifiez la version, le dossier et les fichiers installés.","Die vorhandene Installation konnte nicht bestätigt werden. Prüfen Sie Version, Ordner und installierte Dateien."}},
+        {"conflict",new[]{"Two installations found. Check the current-user and all-users registrations before updating.","현재 사용자용과 전체 사용자용 설치가 모두 감지됐습니다. 설치 등록을 확인해 주세요.","ユーザー用と全員用の両方が登録されています。登録を確認してください。","检测到当前用户和所有用户两个安装，请检查注册信息。","偵測到目前使用者和所有使用者兩個安裝，請檢查註冊資訊。","Se detectaron dos instalaciones. Revisa los registros del usuario actual y de todos los usuarios antes de actualizar.","Duas instalações encontradas. Antes de atualizar, verifique os registros do usuário atual e de todos os usuários.","Найдены две установки. Перед обновлением проверьте регистрацию для текущего пользователя и для всех пользователей.","Deux installations détectées. Avant la mise à jour, vérifiez les entrées de l’utilisateur actuel et de tous les utilisateurs.","Zwei Installationen gefunden. Prüfen Sie vor dem Update die Einträge für den aktuellen Benutzer und für alle Benutzer."}},
 #if ONLINE_SETUP
-        {"missingSlice",new[]{"Setup data did not pass verification. Restore the correct installation data and try again.","설치 데이터가 일치하지 않습니다. 정상적인 설치 데이터로 다시 시도하세요.","インストールデータが一致しません。正しいデータで再試行してください。","安装数据校验失败。请恢复正确的安装数据后重试。","安裝資料驗證失敗。請還原正確的安裝資料後重試。"}},
+        {"missingSlice",new[]{"Setup data did not pass verification. Restore the correct installation data and try again.","설치 데이터가 일치하지 않습니다. 정상적인 설치 데이터로 다시 시도하세요.","インストールデータが一致しません。正しいデータで再試行してください。","安装数据校验失败。请恢复正确的安装数据后重试。","安裝資料驗證失敗。請還原正確的安裝資料後重試。","Los datos de instalación no superaron la verificación. Restaura los datos correctos y vuelve a intentarlo.","Falha na verificação dos dados de instalação. Restaure os dados corretos e tente novamente.","Данные установки не прошли проверку. Восстановите правильные данные и повторите попытку.","Échec de la vérification des données d’installation. Restaurez les bonnes données et réessayez.","Die Installationsdaten konnten nicht bestätigt werden. Stellen Sie die richtigen Daten wieder her und versuchen Sie es erneut."}},
 #else
-        {"missingSlice",new[]{"Extract the complete ZIP and keep the EXE and BIN together. Download again if verification fails.","ZIP을 모두 풀고 EXE와 BIN 파일을 같은 폴더에 두세요. 검증이 실패하면 다시 내려받으세요.","ZIP をすべて展開し、EXE と BIN を同じフォルダーに置いてください。検証に失敗したら再ダウンロードしてください。","请完整解压 ZIP，将 EXE 和 BIN 放在同一文件夹。验证失败时请重新下载。","請完整解壓縮 ZIP，將 EXE 和 BIN 放在同一資料夾。驗證失敗時請重新下載。"}},
+        {"missingSlice",new[]{"Extract the complete ZIP and keep the EXE and BIN together. Download again if verification fails.","ZIP을 모두 풀고 EXE와 BIN 파일을 같은 폴더에 두세요. 검증이 실패하면 다시 내려받으세요.","ZIP をすべて展開し、EXE と BIN を同じフォルダーに置いてください。検証に失敗したら再ダウンロードしてください。","请完整解压 ZIP，将 EXE 和 BIN 放在同一文件夹。验证失败时请重新下载。","請完整解壓縮 ZIP，將 EXE 和 BIN 放在同一資料夾。驗證失敗時請重新下載。","Extrae todo el ZIP y deja el EXE y el BIN en la misma carpeta. Si falla la verificación, vuelve a descargar el ZIP.","Extraia todo o ZIP e mantenha o EXE e o BIN na mesma pasta. Se a verificação falhar, baixe o ZIP novamente.","Полностью распакуйте ZIP и оставьте файлы EXE и BIN в одной папке. Если проверка не пройдена, скачайте архив заново.","Extrayez tout le ZIP et gardez les fichiers EXE et BIN dans le même dossier. En cas d’échec de la vérification, téléchargez à nouveau le ZIP.","Entpacken Sie das gesamte ZIP-Archiv und lassen Sie EXE und BIN im selben Ordner. Laden Sie das Archiv bei einem Prüffehler erneut herunter."}},
 #endif
-        {"tempSpace",new[]{"Temporary drive {0} also needs {1} GB free.","임시 파일용으로 {0} 드라이브에 {1}GB가 추가로 필요합니다.","一時ファイル用に {0} に別途 {1} GB 必要です。","临时文件还需要 {0} 上有 {1} GB 空间。","暫存檔還需要 {0} 上有 {1} GB 空間。"}},
-        {"setup",new[]{"Setup","설치","セットアップ","安装","安裝"}},
-        {"language",new[]{"Language","언어","言語","语言","語言"}},
-        {"scope",new[]{"Install for","설치 대상","インストール対象","安装范围","安裝範圍"}},
-        {"user",new[]{"Only me","현재 사용자","現在のユーザー","仅当前用户","僅目前使用者"}},
-        {"all",new[]{"All users","전체 사용자","すべてのユーザー","所有用户","所有使用者"}},
-        {"admin",new[]{"Administrator approval required.","관리자 승인이 필요합니다.","管理者の承認が必要です。","需要管理员批准。","需要系統管理員核准。"}},
-        {"next",new[]{"Next","다음","次へ","下一步","下一步"}},
-        {"back",new[]{"Back","뒤로","戻る","上一步","上一步"}},
-        {"cancel",new[]{"Cancel","취소","キャンセル","取消","取消"}},
-        {"cancelTitle",new[]{"Confirm cancellation","취소 확인","キャンセルの確認","确认取消","確認取消"}},
-        {"license",new[]{"License agreement","라이선스 계약","ライセンス契約","许可协议","授權合約"}},
-        {"agree",new[]{"I accept the agreement","계약에 동의합니다","契約に同意します","我同意协议","我同意合約"}},
-        {"location",new[]{"Install location","설치 위치","インストール先","安装位置","安裝位置"}},
-        {"browse",new[]{"Browse…","찾아보기…","参照…","浏览…","瀏覽…"}},
-        {"space",new[]{"At least {0} GB of free space is required.","최소 {0}GB의 여유 공간이 필요합니다.","最低 {0} GB の空き容量が必要です。","至少需要 {0} GB 可用空间。","至少需要 {0} GB 可用空間。"}},
-        {"options",new[]{"Installation options","설치 옵션","インストール設定","安装选项","安裝選項"}},
-        {"cable",new[]{"Install virtual audio cable (VB-Cable)","가상 오디오 케이블(VB-Cable) 설치","仮想オーディオケーブル (VB-Cable) をインストール","安装虚拟音频线缆 (VB-Cable)","安裝虛擬音訊線纜 (VB-Cable)"}},
-        {"cableNotice",new[]{"VB-CABLE is Donationware provided by VB-Audio Software. https://www.vb-cable.com\r\nIf you find it useful, you can support the developer by donating or purchasing a license.","VB-CABLE은 VB-Audio Software가 제공하는 Donationware입니다. https://www.vb-cable.com\r\n유용하게 사용했다면 기부 또는 라이선스 구매로 개발사를 지원할 수 있습니다.","VB-CABLE は VB-Audio Software が提供する Donationware です。https://www.vb-cable.com\r\n役に立った場合は、寄付またはライセンス購入で開発元を支援できます。","VB-CABLE 是 VB-Audio Software 提供的 Donationware。https://www.vb-cable.com\r\n如果您觉得有用，可以通过捐款或购买许可证支持开发者。","VB-CABLE 是 VB-Audio Software 提供的 Donationware。https://www.vb-cable.com\r\n如果您覺得有用，可以透過捐款或購買授權支持開發者。"}},
-        {"rename",new[]{"Change virtual audio cable display names","가상 오디오 케이블 표시명 변경","仮想オーディオケーブルの表示名を変更","更改虚拟音频线缆显示名称","變更虛擬音訊線纜顯示名稱"}},
-        {"desktop",new[]{"Create a desktop shortcut","바탕 화면에 바로가기 만들기","デスクトップにショートカットを作成","创建桌面快捷方式","建立桌面捷徑"}},
-        {"install",new[]{"Install","설치","インストール","安装","安裝"}},
-        {"working",new[]{"Installing","설치 중","インストール中","正在安装","正在安裝"}},
-        {"approval",new[]{"Waiting for administrator approval…","관리자 승인 대기 중","管理者の承認待ち","正在等待管理员批准","正在等候系統管理員核准"}},
-        {"extract",new[]{"Verifying setup files…","설치 파일 확인 중","インストールファイルを確認中","正在验证安装文件","正在驗證安裝檔案"}},
-        {"files",new[]{"Installing program files…","프로그램 파일 설치 중","プログラムファイルをインストール中","正在安装程序文件","正在安裝程式檔案"}},
-        {"preferences",new[]{"Applying language and audio settings…","언어 및 오디오 설정 적용 중","言語とオーディオ設定を適用中","正在应用语言和音频设置","正在套用語言及音訊設定"}},
-        {"done",new[]{"Installation complete","설치 완료","インストール完了","安装完成","安裝完成"}},
-        {"open",new[]{"Open Blackwhale RVCv2 Client","Blackwhale RVCv2 Client 실행","Blackwhale RVCv2 Client を起動","启动 Blackwhale RVCv2 Client","啟動 Blackwhale RVCv2 Client"}},
-        {"finish",new[]{"Finish","마침","完了","完成","完成"}},
-        {"error",new[]{"Setup could not finish","설치를 완료하지 못했습니다","セットアップを完了できませんでした","未能完成安装","未能完成安裝"}},
-        {"warning",new[]{"Installed — check options","설치 완료 · 옵션 확인 필요","インストール完了 · 設定の確認","安装完成 · 请检查选项","安裝完成 · 請檢查選項"}},
-        {"cancelUpdate",new[]{"Cancel the update?","업데이트를 취소하시겠습니까?","更新を中止しますか？","要取消更新吗？","要取消更新嗎？"}},
-        {"cancelQuestion",new[]{"Cancel setup?","설치를 취소하시겠습니까?","セットアップを中止しますか？","要取消安装吗？","要取消安裝嗎？"}},
-        {"yes",new[]{"Yes","예","はい","是","是"}},
-        {"no",new[]{"No","아니요","いいえ","否","否"}},
-        {"cancelling",new[]{"Cancelling and rolling back…","설치를 취소하고 변경 내용을 되돌리고 있습니다…","中止して変更を元に戻しています…","正在取消并回滚…","正在取消並復原變更…"}},
-        {"cancelled",new[]{"Installation cancelled","설치 취소됨","インストールを中止しました","安装已取消","安裝已取消"}},
-        {"pathError",new[]{"Choose a local, absolute folder path, not a drive root.","드라이브 루트가 아닌 로컬 폴더의 전체 경로를 선택하세요.","ドライブ直下ではなく、ローカルフォルダーの絶対パスを選択してください。","请选择本地文件夹的绝对路径，不要选择驱动器根目录。","請選擇本機資料夾的完整路徑，不要選擇磁碟機根目錄。"}},
-        {"running",new[]{"Close RVC completely, including its tray icon, before installing.","설치 전에 RVC를 트레이까지 완전히 종료해 주세요.","インストール前に RVC をトレイからも完全に終了してください。","安装前请从系统托盘完全退出 RVC。","安裝前請從系統匣完全結束 RVC。"}},
-        {"audioWarning",new[]{"The client is installed, but some audio options need attention. See the details below.","프로그램은 설치됐지만 일부 오디오 옵션을 완료하지 못했습니다. 아래 내용을 확인해 주세요.","プログラムはインストールされましたが、一部のオーディオ設定が未完了です。以下を確認してください。","程序已安装，但部分音频选项未完成。请查看以下详细信息。","程式已安裝，但部分音訊選項尚未完成。請查看下方詳細資訊。"}},
-        {"renameFailure",new[]{"Could not change the virtual audio cable names.\r\nCheck the device names before retrying.\r\nDiagnostic log: {0}","가상 오디오 케이블 표시명을 변경하지 못했습니다.\r\n장치 이름을 확인한 뒤 다시 시도해 주세요.\r\n진단 기록: {0}","仮想オーディオケーブルの表示名を変更できませんでした。\r\nデバイス名を確認してから再試行してください。\r\n診断ログ：{0}","未能更改虚拟音频线缆的显示名称。\r\n请检查设备名称后重试。\r\n诊断日志：{0}","無法變更虛擬音訊線纜的顯示名稱。\r\n請檢查裝置名稱後重試。\r\n診斷記錄：{0}"}},
-        {"reboot",new[]{"Restart Windows before using the newly installed audio driver.","새 오디오 드라이버를 사용하기 전에 Windows를 재시작해 주세요.","新しいオーディオドライバーを使用する前に Windows を再起動してください。","使用新安装的音频驱动前，请重新启动 Windows。","使用新安裝的音訊驅動程式前，請重新啟動 Windows。"}},
-        {"details",new[]{"Details","상세 내용","詳細","详细信息","詳細資訊"}},
-        {"disk",new[]{"There is not enough free disk space.","디스크 여유 공간이 부족합니다.","ディスクの空き容量が不足しています。","磁盘可用空间不足。","磁碟可用空間不足。"}},
-        {"restartApp",new[]{"Close the running client before applying the installer language.","설치 언어를 적용하려면 실행 중인 클라이언트를 종료해 주세요.","インストール言語を適用する前にクライアントを終了してください。","应用安装语言前请关闭正在运行的客户端。","套用安裝語言前請關閉正在執行的用戶端。"}}
+        {"setup",new[]{"Setup","설치","セットアップ","安装","安裝","Instalación","Instalação","Установка","Installation","Installation"}},
+        {"language",new[]{"Language","언어","言語","语言","語言","Idioma","Idioma","Язык","Langue","Sprache"}},
+        {"scope",new[]{"Install for","설치 대상","インストール対象","安装范围","安裝範圍","Instalar para","Instalar para","Для кого установить","Installer pour","Installieren für"}},
+        {"user",new[]{"Only me","현재 사용자","現在のユーザー","仅当前用户","僅目前使用者","Solo para mí","Só para mim","Только для меня","Moi uniquement","Nur für mich"}},
+        {"all",new[]{"All users","전체 사용자","すべてのユーザー","所有用户","所有使用者","Todos los usuarios","Todos os usuários","Для всех пользователей","Tous les utilisateurs","Alle Benutzer"}},
+        {"next",new[]{"Next","다음","次へ","下一步","下一步","Siguiente","Avançar","Далее","Suivant","Weiter"}},
+        {"back",new[]{"Back","뒤로","戻る","上一步","上一步","Atrás","Voltar","Назад","Précédent","Zurück"}},
+        {"cancel",new[]{"Cancel","취소","キャンセル","取消","取消","Cancelar","Cancelar","Отмена","Annuler","Abbrechen"}},
+        {"cancelTitle",new[]{"Confirm cancellation","취소 확인","キャンセルの確認","确认取消","確認取消","Confirmar cancelación","Confirmar cancelamento","Подтверждение отмены","Confirmer l’annulation","Abbruch bestätigen"}},
+        {"license",new[]{"License agreement","라이선스 계약","ライセンス契約","许可协议","授權合約","Acuerdo de licencia","Contrato de licença","Лицензионное соглашение","Contrat de licence","Lizenzvereinbarung"}},
+        {"agree",new[]{"I accept the agreement","계약에 동의합니다","契約に同意します","我同意协议","我同意合約","Acepto el acuerdo de licencia","Aceito o contrato de licença","Я принимаю условия соглашения","J’accepte les termes du contrat","Ich stimme der Lizenzvereinbarung zu"}},
+        {"location",new[]{"Install location","설치 위치","インストール先","安装位置","安裝位置","Carpeta de instalación","Pasta de instalação","Папка установки","Dossier d’installation","Installationsordner"}},
+        {"browse",new[]{"Browse…","찾아보기…","参照…","浏览…","瀏覽…","Examinar…","Procurar…","Обзор…","Parcourir…","Durchsuchen…"}},
+        {"options",new[]{"Installation options","설치 옵션","インストール設定","安装选项","安裝選項","Opciones de instalación","Opções de instalação","Параметры установки","Options d’installation","Installationsoptionen"}},
+        {"cable",new[]{"Install virtual audio cable (VB-Cable)","가상 오디오 케이블(VB-Cable) 설치","仮想オーディオケーブル (VB-Cable) をインストール","安装虚拟音频线缆 (VB-Cable)","安裝虛擬音訊線纜 (VB-Cable)","Instalar el cable de audio virtual (VB-CABLE)","Instalar o cabo de áudio virtual (VB-CABLE)","Установить виртуальный аудиокабель (VB-CABLE)","Installer le câble audio virtuel (VB-CABLE)","Virtuelles Audiokabel (VB-CABLE) installieren"}},
+        {"cableNotice",new[]{"VB-CABLE is Donationware provided by VB-Audio Software. https://www.vb-cable.com\r\nIf you find it useful, you can support the developer by donating or purchasing a license.","VB-CABLE은 VB-Audio Software가 제공하는 Donationware입니다. https://www.vb-cable.com\r\n유용하게 사용했다면 기부 또는 라이선스 구매로 개발사를 지원할 수 있습니다.","VB-CABLE は VB-Audio Software が提供する Donationware です。https://www.vb-cable.com\r\n役に立った場合は、寄付またはライセンス購入で開発元を支援できます。","VB-CABLE 是 VB-Audio Software 提供的 Donationware。https://www.vb-cable.com\r\n如果您觉得有用，可以通过捐款或购买许可证支持开发者。","VB-CABLE 是 VB-Audio Software 提供的 Donationware。https://www.vb-cable.com\r\n如果您覺得有用，可以透過捐款或購買授權支持開發者。","VB-CABLE es un programa de VB-Audio Software financiado por donaciones. https://www.vb-cable.com\r\nSi te resulta útil, puedes apoyar al desarrollador con una donación o comprando una licencia.","VB-CABLE é um software da VB-Audio Software mantido por doações. https://www.vb-cable.com\r\nSe for útil para você, apoie o desenvolvedor com uma doação ou compre uma licença.","VB-CABLE — программа VB-Audio Software с поддержкой пожертвованиями. https://www.vb-cable.com\r\nЕсли она вам полезна, поддержите разработчика пожертвованием или покупкой лицензии.","VB-CABLE est un logiciel de VB-Audio Software financé par des dons. https://www.vb-cable.com\r\nS’il vous est utile, vous pouvez soutenir son développeur par un don ou l’achat d’une licence.","VB-CABLE ist Donationware von VB-Audio Software. https://www.vb-cable.com\r\nWenn Ihnen VB-CABLE hilft, können Sie den Entwickler mit einer Spende oder einem Lizenzkauf unterstützen."}},
+        {"rename",new[]{"Change virtual audio cable display names","가상 오디오 케이블 표시명 변경","仮想オーディオケーブルの表示名を変更","更改虚拟音频线缆显示名称","變更虛擬音訊線纜顯示名稱","Cambiar los nombres visibles del cable de audio virtual","Alterar os nomes de exibição do cabo de áudio virtual","Изменить отображаемые имена виртуального аудиокабеля","Modifier les noms affichés du câble audio virtuel","Anzeigenamen des virtuellen Audiokabels ändern"}},
+        {"desktop",new[]{"Create a desktop shortcut","바탕 화면에 바로가기 만들기","デスクトップにショートカットを作成","创建桌面快捷方式","建立桌面捷徑","Crear un acceso directo en el escritorio","Criar um atalho na área de trabalho","Создать ярлык на рабочем столе","Créer un raccourci sur le bureau","Desktopverknüpfung erstellen"}},
+        {"install",new[]{"Install","설치","インストール","安装","安裝","Instalar","Instalar","Установить","Installer","Installieren"}},
+        {"working",new[]{"Installing","설치 중","インストール中","正在安装","正在安裝","Instalando","Instalando","Установка","Installation en cours","Installation läuft"}},
+        {"approval",new[]{"Waiting for administrator approval…","관리자 승인 대기 중","管理者の承認待ち","正在等待管理员批准","正在等候系統管理員核准","Esperando la autorización del administrador…","Aguardando aprovação do administrador…","Ожидание разрешения администратора…","En attente de l’accord de l’administrateur…","Administratorbestätigung steht aus…"}},
+        {"extract",new[]{"Verifying setup files…","설치 파일 확인 중","インストールファイルを確認中","正在验证安装文件","正在驗證安裝檔案","Verificando los archivos de instalación…","Verificando os arquivos de instalação…","Проверка установочных файлов…","Vérification des fichiers d’installation…","Installationsdateien werden geprüft…"}},
+        {"files",new[]{"Installing program files…","프로그램 파일 설치 중","プログラムファイルをインストール中","正在安装程序文件","正在安裝程式檔案","Instalando los archivos del programa…","Instalando os arquivos do programa…","Установка файлов программы…","Installation des fichiers du programme…","Programmdateien werden installiert…"}},
+        {"preferences",new[]{"Applying language and audio settings…","언어 및 오디오 설정 적용 중","言語とオーディオ設定を適用中","正在应用语言和音频设置","正在套用語言及音訊設定","Aplicando la configuración de idioma y audio…","Aplicando as configurações de idioma e áudio…","Применение настроек языка и звука…","Application des paramètres de langue et de son…","Sprach- und Audioeinstellungen werden übernommen…"}},
+        {"done",new[]{"Installation complete","설치 완료","インストール完了","安装完成","安裝完成","Instalación completada","Instalação concluída","Установка завершена","Installation terminée","Installation abgeschlossen"}},
+        {"open",new[]{"Open Blackwhale RVCv2 Client","Blackwhale RVCv2 Client 실행","Blackwhale RVCv2 Client を起動","启动 Blackwhale RVCv2 Client","啟動 Blackwhale RVCv2 Client","Abrir Blackwhale RVCv2 Client","Abrir Blackwhale RVCv2 Client","Запустить Blackwhale RVCv2 Client","Ouvrir Blackwhale RVCv2 Client","Blackwhale RVCv2 Client starten"}},
+        {"finish",new[]{"Finish","마침","完了","完成","完成","Finalizar","Concluir","Готово","Terminer","Fertig"}},
+        {"error",new[]{"Setup could not finish","설치를 완료하지 못했습니다","セットアップを完了できませんでした","未能完成安装","未能完成安裝","No se pudo completar la instalación","Não foi possível concluir a instalação","Не удалось завершить установку","Impossible de terminer l’installation","Installation fehlgeschlagen"}},
+        {"warning",new[]{"Installed — check options","설치 완료 · 옵션 확인 필요","インストール完了 · 設定の確認","安装完成 · 请检查选项","安裝完成 · 請檢查選項","Instalación completada · Revisar opciones","Instalação concluída · Confira as opções","Установлено · Проверьте параметры","Installation terminée · Vérifiez les options","Installiert · Optionen prüfen"}},
+        {"cancelUpdate",new[]{"Cancel the update?","업데이트를 취소하시겠습니까?","更新を中止しますか？","要取消更新吗？","要取消更新嗎？","¿Cancelar la actualización?","Cancelar a atualização?","Отменить обновление?","Annuler la mise à jour ?","Update abbrechen?"}},
+        {"cancelQuestion",new[]{"Cancel setup?","설치를 취소하시겠습니까?","セットアップを中止しますか？","要取消安装吗？","要取消安裝嗎？","¿Cancelar la instalación?","Cancelar a instalação?","Отменить установку?","Annuler l’installation ?","Installation abbrechen?"}},
+        {"yes",new[]{"Yes","예","はい","是","是","Sí","Sim","Да","Oui","Ja"}},
+        {"no",new[]{"No","아니요","いいえ","否","否","No","Não","Нет","Non","Nein"}},
+        {"cancelling",new[]{"Cancelling and rolling back…","설치를 취소하고 변경 내용을 되돌리고 있습니다…","中止して変更を元に戻しています…","正在取消并回滚…","正在取消並復原變更…","Cancelando y deshaciendo los cambios…","Cancelando e revertendo as alterações…","Отмена установки и откат изменений…","Annulation et restauration en cours…","Änderungen werden rückgängig gemacht…"}},
+        {"cancelled",new[]{"Installation cancelled","설치 취소됨","インストールを中止しました","安装已取消","安裝已取消","Instalación cancelada","Instalação cancelada","Установка отменена","Installation annulée","Installation abgebrochen"}},
+        {"pathError",new[]{"Choose a local, absolute folder path, not a drive root.","드라이브 루트가 아닌 로컬 폴더의 전체 경로를 선택하세요.","ドライブ直下ではなく、ローカルフォルダーの絶対パスを選択してください。","请选择本地文件夹的绝对路径，不要选择驱动器根目录。","請選擇本機資料夾的完整路徑，不要選擇磁碟機根目錄。","Elige la ruta completa de una carpeta local que no sea la raíz de la unidad.","Escolha o caminho completo de uma pasta local que não seja a raiz da unidade.","Укажите полный путь к локальной папке. Нельзя выбрать корневую папку диска.","Choisissez le chemin complet d’un dossier local autre que la racine d’un lecteur.","Geben Sie einen vollständigen lokalen Ordnerpfad an. Das Stammverzeichnis eines Laufwerks ist nicht zulässig."}},
+        {"running",new[]{"Close RVC completely, including its tray icon, before installing.","설치 전에 RVC를 트레이까지 완전히 종료해 주세요.","インストール前に RVC をトレイからも完全に終了してください。","安装前请从系统托盘完全退出 RVC。","安裝前請從系統匣完全結束 RVC。","Antes de instalar, cierra RVC por completo, también desde el área de notificación.","Antes de instalar, feche o RVC por completo, inclusive na bandeja do sistema.","Перед установкой полностью закройте RVC, в том числе в области уведомлений.","Avant l’installation, quittez complètement RVC, y compris dans la zone de notification.","Beenden Sie RVC vor der Installation vollständig, auch im Infobereich."}},
+        {"audioWarning",new[]{"The client is installed, but some audio options need attention. See the details below.","프로그램은 설치됐지만 일부 오디오 옵션을 완료하지 못했습니다. 아래 내용을 확인해 주세요.","プログラムはインストールされましたが、一部のオーディオ設定が未完了です。以下を確認してください。","程序已安装，但部分音频选项未完成。请查看以下详细信息。","程式已安裝，但部分音訊選項尚未完成。請查看下方詳細資訊。","La aplicación está instalada, pero faltan algunos ajustes de audio. Consulta los detalles a continuación.","O aplicativo foi instalado, mas algumas opções de áudio precisam de atenção. Veja os detalhes abaixo.","Приложение установлено, но настройка звука не завершена. Подробности ниже.","L’application est installée, mais certains réglages audio restent à vérifier. Consultez les détails ci-dessous.","Die Anwendung wurde installiert, aber einige Audioeinstellungen müssen geprüft werden. Einzelheiten finden Sie unten."}},
+        {"renameFailure",new[]{"Could not change the virtual audio cable names.\r\nCheck the device names before retrying.\r\nDiagnostic log: {0}","가상 오디오 케이블 표시명을 변경하지 못했습니다.\r\n장치 이름을 확인한 뒤 다시 시도해 주세요.\r\n진단 기록: {0}","仮想オーディオケーブルの表示名を変更できませんでした。\r\nデバイス名を確認してから再試行してください。\r\n診断ログ：{0}","未能更改虚拟音频线缆的显示名称。\r\n请检查设备名称后重试。\r\n诊断日志：{0}","無法變更虛擬音訊線纜的顯示名稱。\r\n請檢查裝置名稱後重試。\r\n診斷記錄：{0}","No se pudieron cambiar los nombres del cable de audio virtual.\r\nComprueba los nombres de los dispositivos antes de volver a intentarlo.\r\nRegistro de diagnóstico: {0}","Não foi possível alterar os nomes do cabo de áudio virtual.\r\nVerifique os nomes dos dispositivos antes de tentar novamente.\r\nLog de diagnóstico: {0}","Не удалось изменить имена виртуального аудиокабеля.\r\nПроверьте имена устройств и повторите попытку.\r\nЖурнал диагностики: {0}","Impossible de modifier les noms du câble audio virtuel.\r\nVérifiez les noms des périphériques avant de réessayer.\r\nJournal de diagnostic : {0}","Die Namen des virtuellen Audiokabels konnten nicht geändert werden.\r\nPrüfen Sie die Gerätenamen und versuchen Sie es erneut.\r\nDiagnoseprotokoll: {0}"}},
+        {"reboot",new[]{"Restart Windows before using the newly installed audio driver.","새 오디오 드라이버를 사용하기 전에 Windows를 재시작해 주세요.","新しいオーディオドライバーを使用する前に Windows を再起動してください。","使用新安装的音频驱动前，请重新启动 Windows。","使用新安裝的音訊驅動程式前，請重新啟動 Windows。","Reinicia Windows antes de usar el controlador de audio recién instalado.","Reinicie o Windows antes de usar o novo driver de áudio.","Перезагрузите Windows перед использованием нового аудиодрайвера.","Redémarrez Windows avant d’utiliser le nouveau pilote audio.","Starten Sie Windows neu, bevor Sie den neuen Audiotreiber verwenden."}},
+        {"details",new[]{"Details","상세 내용","詳細","详细信息","詳細資訊","Detalles","Detalhes","Подробности","Détails","Details"}},
+        {"shortfall",new[]{"Free up another {1} on drive {0} to continue.","{0} 드라이브에 {1}의 여유 공간이 더 필요합니다.","{0} ドライブにあと {1} の空き容量が必要です。","驱动器 {0} 还需要 {1} 可用空间。","磁碟機 {0} 還需要 {1} 可用空間。","Libera {1} más en la unidad {0} para continuar.","Libere mais {1} na unidade {0} para continuar.","Чтобы продолжить, освободите ещё {1} на диске {0}.","Libérez encore {1} sur le lecteur {0} pour continuer.","Geben Sie auf Laufwerk {0} weitere {1} frei, um fortzufahren."}},
+        {"disk",new[]{"There is not enough free disk space.","디스크 여유 공간이 부족합니다.","ディスクの空き容量が不足しています。","磁盘可用空间不足。","磁碟可用空間不足。","No hay suficiente espacio en disco.","Não há espaço livre suficiente no disco.","Недостаточно свободного места на диске.","Espace disque insuffisant.","Nicht genügend freier Speicherplatz."}},
+        {"restartApp",new[]{"Close the running client before applying the installer language.","설치 언어를 적용하려면 실행 중인 클라이언트를 종료해 주세요.","インストール言語を適用する前にクライアントを終了してください。","应用安装语言前请关闭正在运行的客户端。","套用安裝語言前請關閉正在執行的用戶端。","Cierra la aplicación para aplicar el idioma de instalación.","Feche o aplicativo para aplicar o idioma da instalação.","Чтобы применить выбранный язык, закройте приложение.","Fermez l’application pour appliquer la langue d’installation.","Schließen Sie die Anwendung, um die Installationssprache zu übernehmen."}},
+        {"linkError",new[]{"Could not open the link. Open it in your browser instead.","링크를 열지 못했습니다. 브라우저에서 직접 열어 주세요.","リンクを開けませんでした。ブラウザーで直接開いてください。","无法打开链接。请在浏览器中手动打开。","無法開啟連結。請在瀏覽器中手動開啟。","No se pudo abrir el enlace. Ábrelo en tu navegador.","Não foi possível abrir o link. Abra-o no navegador.","Не удалось открыть ссылку. Откройте её в браузере.","Impossible d’ouvrir le lien. Ouvrez-le dans votre navigateur.","Der Link konnte nicht geöffnet werden. Öffnen Sie ihn im Browser."}},
+        {"openError",new[]{"Could not start the client. Open it from the installation folder.","프로그램을 시작하지 못했습니다. 설치 폴더에서 직접 실행해 주세요.","アプリを起動できませんでした。インストール先から起動してください。","无法启动客户端。请从安装文件夹启动。","無法啟動用戶端。請從安裝資料夾啟動。","No se pudo iniciar la aplicación. Ábrela desde la carpeta de instalación.","Não foi possível iniciar o aplicativo. Abra-o na pasta de instalação.","Не удалось запустить приложение. Откройте его из папки установки.","Impossible de démarrer l’application. Ouvrez-la depuis le dossier d’installation.","Die Anwendung konnte nicht gestartet werden. Öffnen Sie sie im Installationsordner."}},
+        {"accessError",new[]{"Access denied. Check your folder permissions.","접근이 거부되었습니다. 폴더 권한을 확인해 주세요.","アクセスが拒否されました。フォルダーの権限を確認してください。","访问被拒绝。请检查文件夹权限。","存取遭拒。請檢查資料夾權限。","Acceso denegado. Revisa los permisos de la carpeta.","Acesso negado. Verifique as permissões da pasta.","Доступ запрещён. Проверьте права доступа к папке.","Accès refusé. Vérifiez les autorisations du dossier.","Zugriff verweigert. Prüfen Sie die Ordnerberechtigungen."}},
+        {"fileError",new[]{"Could not read or write setup files. Check the drive and close programs using these files.","설치 파일을 읽거나 쓸 수 없습니다. 드라이브를 확인하고 파일을 사용 중인 프로그램을 종료해 주세요.","セットアップファイルを読み書きできません。ドライブを確認し、使用中のアプリを終了してください。","无法读写安装文件。请检查驱动器并关闭正在使用这些文件的程序。","無法讀寫安裝檔案。請檢查磁碟機並關閉正在使用這些檔案的程式。","No se pudieron leer o escribir los archivos de instalación. Revisa la unidad y cierra los programas que los usan.","Não foi possível ler ou gravar os arquivos de instalação. Verifique a unidade e feche os programas que os utilizam.","Не удалось прочитать или записать файлы установки. Проверьте диск и закройте программы, которые используют эти файлы.","Impossible de lire ou d’écrire les fichiers d’installation. Vérifiez le lecteur et fermez les programmes qui utilisent ces fichiers.","Die Installationsdateien können nicht gelesen oder geschrieben werden. Prüfen Sie das Laufwerk und schließen Sie Programme, die diese Dateien verwenden."}},
+        {"integrityError",new[]{"Setup verification failed. Download the installer again.","설치 프로그램 검증에 실패했습니다. 설치 프로그램을 다시 내려받으세요.","インストーラーの検証に失敗しました。もう一度ダウンロードしてください。","安装程序验证失败。请重新下载安装程序。","安裝程式驗證失敗。請重新下載安裝程式。","Falló la verificación del instalador. Vuelve a descargarlo.","Falha na verificação do instalador. Baixe-o novamente.","Установщик не прошёл проверку. Скачайте его заново.","Échec de la vérification du programme d’installation. Téléchargez-le à nouveau.","Das Installationsprogramm konnte nicht verifiziert werden. Laden Sie es erneut herunter."}},
+        {"workerError",new[]{"The privileged setup process could not continue. Restart setup and try again.","관리자 권한으로 실행한 설치 작업을 계속할 수 없습니다. 설치 프로그램을 다시 실행해 주세요.","管理者権限での処理を続行できません。セットアップをやり直してください。","无法继续以管理员权限安装。请重新运行安装程序。","無法繼續以系統管理員權限安裝。請重新執行安裝程式。","El proceso de instalación con privilegios de administrador no pudo continuar. Reinicia el instalador.","O processo de instalação com privilégios de administrador não pôde continuar. Reinicie o instalador.","Не удалось продолжить установку с правами администратора. Запустите установщик заново.","Le processus d’installation avec droits d’administration n’a pas pu continuer. Relancez le programme d’installation.","Der Installationsvorgang mit Administratorrechten konnte nicht fortgesetzt werden. Starten Sie die Installation erneut."}},
+        {"unexpectedError",new[]{"An unexpected error occurred. Restart setup and try again.","예기치 않은 오류가 발생했습니다. 설치 프로그램을 다시 실행해 주세요.","予期しないエラーが発生しました。セットアップをやり直してください。","发生意外错误。请重新运行安装程序。","發生未預期的錯誤。請重新執行安裝程式。","Se produjo un error inesperado. Reinicia el instalador.","Ocorreu um erro inesperado. Reinicie o instalador.","Произошла непредвиденная ошибка. Запустите установщик заново.","Une erreur inattendue s’est produite. Relancez le programme d’installation.","Ein unerwarteter Fehler ist aufgetreten. Starten Sie die Installation erneut."}}
     };
     public static string Get(string key,int language) { return Values[key][language]; }
     public static IEnumerable<string> Keys { get { return Values.Keys; } }
+}
+
+// Only a deficit is shown. Round up so the displayed amount is sufficient.
+sealed class SetupSpaceException : SetupNotice {
+    SetupSpaceException(string message):base(message){}
+    internal static void Check(string drive,long needed,long available,Func<string,string> text) {
+        if(needed<=available)return;
+        long missing=needed-available;
+        string size=missing>=1000000000L
+            ?(Math.Ceiling(missing/100000000m)/10m).ToString("0.0",CultureInfo.InvariantCulture)+" GB"
+            :Math.Ceiling(missing/1000000m).ToString(CultureInfo.InvariantCulture)+" MB";
+        throw new SetupSpaceException(String.Format(text("shortfall"),drive.TrimEnd('\\'),size));
+    }
+    internal static void Require(string drive,long needed,Func<string,string> text) {
+        Check(drive,needed,new DriveInfo(drive).AvailableFreeSpace,text);
+    }
 }
 
 // Read the same 64-bit uninstall record used by Inno. Treat any conflicting or
@@ -312,11 +372,11 @@ sealed class SetupWizard : Form {
         if(!UpdateMode||RepairMode)return;
         var data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NewRVCv2 Realtime Client");
         if(File.Exists(Path.Combine(data,"audio-setup-pending"))||File.Exists(Path.Combine(destination,"audio-setup-pending")))
-            throw new Exception(T("pendingAudio"));
+            throw new SetupNotice(T("pendingAudio"));
     }
     // The update flow needs less vertical space than the fresh install options.
     // Keep a single height while navigating, including retry and recovery.
-    int CompactBy {get{return UpdateMode?88:0;}}
+    int CompactBy {get{return UpdateMode?160:56;}}
     const int CaptionColor=35,CaptionTextColor=36; // DWMWA_CAPTION_COLOR / TEXT_COLOR
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
@@ -337,7 +397,9 @@ sealed class SetupWizard : Form {
     public SetupWizard() : this(InstalledClient.Detect()) {}
     SetupWizard(InstalledClient registration) {
         previous=registration;
-        lang=SetupText.Detect(CultureInfo.CurrentUICulture.Name);
+        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string data=String.IsNullOrEmpty(local)?null:Path.Combine(local,"NewRVCv2 Realtime Client");
+        lang=SetupText.DefaultLanguage(data,UpdateMode?previous.Folder:null,CultureInfo.CurrentUICulture.Name);
         AutoScaleMode=AutoScaleMode.Dpi; AutoScaleDimensions=new SizeF(96,96);
         ClientSize=new Size(800,570-CompactBy); MinimumSize=Size; MaximumSize=Size;
         FormBorderStyle=FormBorderStyle.FixedSingle; MaximizeBox=false; StartPosition=FormStartPosition.CenterScreen;
@@ -369,6 +431,33 @@ sealed class SetupWizard : Form {
         Render();
     }
     string T(string k) {return SetupText.Get(k,lang);}
+    string FailureText(Exception error) {
+        if(error is SetupNotice)return error.Message;
+#if ONLINE_SETUP
+        var download=error as Blackwhale.DownloadError;
+        if(download!=null)return download.MessageFor(SetupText.Codes[lang]);
+#endif
+        if(error is InstallerComponentException)return T("integrityError");
+        if(error is UnauthorizedAccessException||error is System.Security.SecurityException)return T("accessError");
+        if(error is InvalidDataException||error is EndOfStreamException)return T("missingSlice");
+        if(error is PathTooLongException)return T("pathError");
+        if(error is IOException){
+            int code=error.HResult&0xFFFF;
+            return T(code==112||code==39?"disk":"fileError");
+        }
+        return T("unexpectedError");
+    }
+    string FailureDetails(Exception error) {
+        string message=FailureText(error);
+        if(error is SetupNotice && error.InnerException==null)return message;
+        try {
+            string logs=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NewRVCv2 Realtime Client","logs");
+            Directory.CreateDirectory(logs);
+            string path=Path.Combine(logs,"installer-errors.log");
+            File.AppendAllText(path,DateTime.Now.ToString("o")+"\r\n"+error+"\r\n",Encoding.UTF8);
+            return message+"\r\n"+T("details")+": "+path;
+        } catch(Exception) {return message;}
+    }
     static string DefaultPath(bool machine) {return Path.Combine(machine?Environment.GetEnvironmentVariable("ProgramW6432")??Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs"),Product);}
     static string ProductDestination(string selectedFolder) {
         var full=Path.GetFullPath(selectedFolder);
@@ -396,7 +485,7 @@ sealed class SetupWizard : Form {
     }
     void Render() {
         SuspendLayout(); changing=true;
-        Font=new Font(new[]{"Segoe UI","Malgun Gothic","Yu Gothic UI","Microsoft YaHei UI","Microsoft JhengHei UI"}[lang],10);
+        Font=new Font(SetupText.FontFor(lang),10);
         heading.Font=new Font(Font.FontFamily,19,FontStyle.Bold);
         footerStatus.Font=new Font(Font.FontFamily,9);
         while(body.Controls.Count>0)body.Controls[0].Dispose();
@@ -409,8 +498,8 @@ sealed class SetupWizard : Form {
         footerStatus.Text=page<=2?(page+1)+" / 3":"";
         if(page==0) {
             heading.Visible=false;subheading.Visible=false;
-            body.Bounds=UpdateMode?new Rectangle(300,104,468,228):new Rectangle(300,70,468,400);
-            logo.Bounds=new Rectangle(50,120-CompactBy/2,208,270);
+            body.Bounds=UpdateMode?new Rectangle(300,78,468,210):new Rectangle(300,76,468,310);
+            logo.Bounds=new Rectangle(50,footer.Top/2-135,208,270);
             LabelAt(body,"Blackwhale RVCv2",0,4,450,42,true).Font=new Font(Font.FontFamily,22,FontStyle.Bold);
             LabelAt(body,UpdateMode?(RepairMode?T("recovery"):previous.SourceVersion+"  →  4.0")+"    ·    "+T(allUsers?"all":"user"):"Client v.4.0",0,47,450,30).ForeColor=Muted;
             LabelAt(body,T("language"),0,106,440,30);
@@ -418,18 +507,16 @@ sealed class SetupWizard : Form {
             foreach(string name in SetupText.Names)languages.Items.Add(name);
             languages.SelectedIndex=lang;languages.SelectedIndexChanged+=(s,e)=>{if(!changing){SavePage();lang=languages.SelectedIndex;Render();}};body.Controls.Add(languages);
             if(Blocked){
-                LabelAt(body,T(previous.Problem),0,212,448,140,true);
+                LabelAt(body,T(previous.Problem),0,204,448,102,true);
                 next.Enabled=false;footerStatus.Text="";
             }else if(!UpdateMode){
                 LabelAt(body,T("scope"),0,214,440,30,true);
                 current=new RadioButton{Text=T("user"),Bounds=new Rectangle(0,254,190,32),Checked=!allUsers};
                 all=new RadioButton{Text=T("all"),Bounds=new Rectangle(205,254,230,32),Checked=allUsers};
                 body.Controls.Add(current);body.Controls.Add(all);
-                var admin=LabelAt(body,T("admin"),0,302,435,65);
-                admin.ForeColor=Muted;admin.Visible=allUsers;
                 all.CheckedChanged+=(s,e)=>{
                     if(changing)return;
-                    allUsers=all.Checked;admin.Visible=allUsers;destination=DefaultPath(allUsers);
+                    allUsers=all.Checked;destination=DefaultPath(allUsers);
                 };
             }
         } else {
@@ -452,40 +539,23 @@ sealed class SetupWizard : Form {
                 agreement.CheckedChanged+=(s,e)=>next.Enabled=agreement.Checked;next.Enabled=accepted;
             } else if(page==2&&UpdateMode) {
                 subheading.Text=String.Format(T("detected"),previous.SourceVersion)+"   ·   "+T(allUsers?"all":"user");
+                if(!RepairMode)body.Bounds=new Rectangle(32,166,736,128);
                 LabelAt(body,T("location"),0,6,736,30,true);
                 folder=new TextBox{Text=destination,ReadOnly=true,Bounds=new Rectangle(0,42,736,34),Font=new Font(Font.FontFamily,11)};body.Controls.Add(folder);
-                LabelAt(body,T(RepairMode?"recoverHint":"keep"),0,104,736,64);
-                var space=LabelAt(body,SpaceNotice(),0,0,736,48);
-                space.Name="updateSpace";space.ForeColor=Muted;
-                var flags=TextFormatFlags.NoPadding|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix;
-                space.Height=Math.Max(space.Font.Height,TextRenderer.MeasureText(space.Text,space.Font,new Size(space.Width,Int32.MaxValue),flags).Height);
-                space.Top=body.Height-space.Height-10;
-                if(allUsers)LabelAt(body,T("admin"),0,space.Top-40,736,36).ForeColor=Muted;
+                if(RepairMode)LabelAt(body,T("recoverHint"),0,104,736,76);
             } else if(page==2) {
                 // Three decisions on one page. Keep the path close to Install.
-                subheading.Visible=false;body.Bounds=new Rectangle(32,108,736,376);
+                subheading.Visible=false;body.Bounds=new Rectangle(32,108,736,376-CompactBy);
                 cable=CheckAt(T("cable"),0,installCable);rename=CheckAt(T("rename"),48,aliasCable);desktop=CheckAt(T("desktop"),96,desktopShortcut);
                 cableNotice=new LinkLabel{Text=T("cableNotice"),Bounds=new Rectangle(28,144,708,42),Font=new Font(Font.FontFamily,9),ForeColor=Muted,LinkColor=Ink,ActiveLinkColor=Ink,LinkBehavior=LinkBehavior.HoverUnderline,UseMnemonic=false,Visible=cable.Checked};
                 cableNotice.Links.Clear();cableNotice.Links.Add(cableNotice.Text.IndexOf(CableWebsite,StringComparison.Ordinal),CableWebsite.Length,CableWebsite);
-                cableNotice.LinkClicked+=(s,e)=>{try{Process.Start(new ProcessStartInfo(CableWebsite){UseShellExecute=true});}catch(Exception ex){ShowNotice(ex.Message);}};
+                cableNotice.LinkClicked+=(s,e)=>{try{Process.Start(new ProcessStartInfo(CableWebsite){UseShellExecute=true});}catch(Exception){ShowNotice(T("linkError")+"\r\n"+CableWebsite);}};
                 body.Controls.Add(cableNotice);
                 var optionDivider=new Panel{Name="optionDivider",Bounds=new Rectangle(0,cable.Checked?210:194,736,1),BackColor=Border};body.Controls.Add(optionDivider);
                 cable.CheckedChanged+=(s,e)=>{cableNotice.Visible=cable.Checked;optionDivider.Top=cable.Checked?210:194;};
                 LabelAt(body,T("location"),0,228,736,28,true);
                 folder=new TextBox{Text=destination,Bounds=new Rectangle(0,266,590,32),Font=new Font(Font.FontFamily,11)};body.Controls.Add(folder);
-                var browse=ButtonAt(body,608,260,128,38,()=>{using(var d=new FolderBrowserDialog()){d.SelectedPath=folder.Text;d.Description=T("location");if(d.ShowDialog(this)==DialogResult.OK)folder.Text=ProductDestination(d.SelectedPath);}});browse.Text=T("browse");
-#if ONLINE_SETUP
-                var sizes=LabelAt(body,SpaceNotice(),0,318,736,58);
-                sizes.ForeColor=Muted;
-                folder.TextChanged+=(sender,e)=>{
-                    if(changing||folder==null||folder.IsDisposed||sizes.IsDisposed)return;
-                    string proposed=folder.Text.Trim();
-                    if(proposed.Length>=3&&proposed[1]==':'&&proposed[2]=='\\')
-                        sizes.Text=OnlineSetup.Space(proposed,allUsers,ResumeOnly,lang);
-                };
-#else
-                LabelAt(body,SpaceNotice(),0,318,736,58).ForeColor=Muted;
-#endif
+                var browse=ButtonAt(body,608,260,128,38,()=>{using(var d=new FolderBrowserDialog()){d.SelectedPath=folder.Text;d.Description=T("location");if(d.ShowDialog(this)==DialogResult.OK){try{folder.Text=ProductDestination(d.SelectedPath);}catch(Exception){ShowNotice(T("pathError"));}}}});browse.Text=T("browse");
             } else if(page==5) {
                 progress=new ProgressBar{Bounds=new Rectangle(0,143-CompactBy*3/4,736,22),Maximum=1000};body.Controls.Add(progress);
                 progressText=LabelAt(body,T("extract"),0,201-CompactBy*3/4,736,60);progressText.ForeColor=Muted;
@@ -496,7 +566,7 @@ sealed class SetupWizard : Form {
                     subheading.Text=OnlineSetup.L("stopped",lang);
 #endif
                 if(UpdateMode&&installed&&diagnostic.Length==0)heading.Text=T("updated");
-                if(diagnostic.Length>0){var details=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Bounds=new Rectangle(0,0,736,236),Text=diagnostic};body.Controls.Add(details);}
+                if(diagnostic.Length>0){var details=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Bounds=new Rectangle(0,0,736,Math.Min(236,body.Height)),Text=diagnostic};body.Controls.Add(details);}
                 else if(restart)LabelAt(body,T("reboot"),0,0,736,70);
                 else if(installed&&!cancelRequested){
                     int center=footer.Top/2;
@@ -510,30 +580,25 @@ sealed class SetupWizard : Form {
         }
         changing=false;ResumeLayout(true);
     }
-    string SpaceNotice(){
-#if ONLINE_SETUP
-        return OnlineSetup.Space(destination,allUsers,ResumeOnly,lang);
-#else
-        string text=String.Format(T("space"),SetupPayloadInfo.RequiredGB);
-#if SINGLE_SLICE
-        text+="\r\n"+String.Format(T("tempSpace"),Path.GetPathRoot(allUsers?Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles):Path.GetTempPath()).TrimEnd('\\'),SetupPayloadInfo.TempGB);
-#endif
-        return text;
-#endif
-    }
     void Navigate(int direction) {
         if(Blocked)return;
-        if(page==6){if(launch!=null&&launch.Checked)Process.Start(new ProcessStartInfo(Path.Combine(destination,"BlackwhaleRVC.exe")){WorkingDirectory=destination,UseShellExecute=true});allowClose=true;Close();return;}
+        if(page==6){
+            if(launch!=null&&launch.Checked){
+                try{Process.Start(new ProcessStartInfo(Path.Combine(destination,"BlackwhaleRVC.exe")){WorkingDirectory=destination,UseShellExecute=true});}
+                catch(Exception){ShowNotice(T("openError"));return;}
+            }
+            allowClose=true;Close();return;
+        }
         SavePage();if(direction>0&&page==1&&!accepted)return;
         if(direction>0&&page==2){try{
-            try{destination=SetupAdmin.Destination(destination);}catch(ArgumentException){throw new Exception(T("pathError"));}
-            if(!InstalledClient.Unchanged(previous,InstalledClient.Detect()))throw new Exception(T("wrongVersion"));
+            try{destination=SetupAdmin.Destination(destination);}catch(ArgumentException){throw new SetupNotice(T("pathError"));}
+            if(!InstalledClient.Unchanged(previous,InstalledClient.Detect()))throw new SetupNotice(T("wrongVersion"));
 #if SINGLE_SLICE && !ONLINE_SETUP
             ValidateSlice(Application.ExecutablePath,T);
 #endif
             CheckPendingAudio();
-            var drive=new DriveInfo(Path.GetPathRoot(destination));if(!ResumeOnly&&drive.AvailableFreeSpace<RequiredSpace)throw new Exception(T("disk"));
-        }catch(Exception ex){ShowNotice(ex.Message);return;}}
+            if(!ResumeOnly)SetupSpaceException.Require(Path.GetPathRoot(destination),RequiredSpace,T);
+        }catch(Exception ex){ShowNotice(FailureText(ex));return;}}
         if(direction>0&&page==2){StartInstall();return;}
         page+=direction;Render();
     }
@@ -616,11 +681,11 @@ sealed class SetupWizard : Form {
             // A modal cancellation prompt pumps UI messages. Never start or elevate behind it.
             while(onlinePrompt)await Task.Delay(75);
             current.Token.ThrowIfCancellationRequested();
-            if(!InstalledClient.Unchanged(previous,InstalledClient.Detect()))throw new IOException(T("wrongVersion"));
+            if(!InstalledClient.Unchanged(previous,InstalledClient.Detect()))throw new SetupNotice(T("wrongVersion"));
             CheckPendingAudio();
-            try {using(var running=Mutex.OpenExisting("BlackwhaleRVCv2Client"))throw new IOException(T("running"));}
+            try {using(var running=Mutex.OpenExisting("BlackwhaleRVCv2Client"))throw new SetupNotice(T("running"));}
             catch(WaitHandleCannotBeOpenedException){}
-            catch(UnauthorizedAccessException){throw new IOException(T("running"));}
+            catch(UnauthorizedAccessException){throw new SetupNotice(T("running"));}
             progress.Value=1000;
             progressText.Text=OnlineSetup.L("cached",lang);
             footerStatus.Text="";
@@ -633,16 +698,11 @@ sealed class SetupWizard : Form {
                 onlineInterrupted=true;finished=true;cancelRequested=true;page=6;Render();return false;
             }
             heading.Text=OnlineSetup.L("paused",lang);
-            subheading.Text=OnlineSetup.L(error.Message==T("running")?"closeClient":"recover",lang);
+            bool shortfall=error is SetupSpaceException;
+            subheading.Text=shortfall?"":OnlineSetup.L(error.Message==T("running")?"closeClient":"recover",lang);
             cancel.Enabled=true;
-            string message=error.Message;
-            bool known=message==T("wrongVersion")||message==T("pendingAudio")||message==T("disk")||message==T("running");
-            if(!known && !(lang==1 && error is Blackwhale.DownloadError)) {
-                var http=System.Text.RegularExpressions.Regex.Match(message,@"HTTP [0-9]{3}");
-                message=http.Success?http.Value:error.GetType().Name;
-            }
-            progressText.Text=message;
-            onlineRetry=ButtonAt(body,0,280-CompactBy*3/4,180,40,OnlineRetry);
+            progressText.Text=FailureText(error);
+            onlineRetry=ButtonAt(body,0,body.Height-44,180,40,OnlineRetry);
             onlineRetry.Name="onlineRetry";
             onlineRetry.Text=OnlineSetup.L("retry",lang);
             onlineRetry.Focus();
@@ -675,7 +735,7 @@ sealed class SetupWizard : Form {
         if(allUsers||installCable||aliasCable)footerStatus.Text=T("approval");
         try { await Task.Run((Action)Install); }
         catch(OperationCanceledException){cancelRequested=true;}
-        catch(Exception ex){diagnostic=ex.Message;}
+        catch(Exception ex){diagnostic=FailureDetails(ex);}
         finally {
             busy=false;postInstall=false;finished=true;StopAdmin();if(engine!=null)engine.Dispose();if(cancellation!=null)cancellation.Dispose();
 #if ONLINE_SETUP
@@ -711,10 +771,10 @@ sealed class SetupWizard : Form {
         if(allUsers)AdminCall("prepare","");
         else ExtractEngine(payload);
         if(cancelRequested)throw new OperationCanceledException();
-        if(!InstalledClient.Unchanged(previous,InstalledClient.Detect()))throw new Exception(T("wrongVersion"));
+        if(!InstalledClient.Unchanged(previous,InstalledClient.Detect()))throw new SetupNotice(T("wrongVersion"));
         CheckPendingAudio();
         string engineLog=Path.Combine(session,"engine.log");
-        string args="/VERYSILENT /SUPPRESSMSGBOXES /SP- /NORESTART /RESTARTEXITCODE=3010 /MANAGED=1 /BWUPDATE="+(UpdateMode?"1":"0")+" /BWRESUME="+(ResumeOnly?"1":"0")+" /CLIENTLANG="+SetupText.Codes[lang]+" /CANCELEVENT="+eventName+" /PROGRESSHWND="+hwnd+" /PROGRESSPID="+Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)+" /LOG="+Quote(engineLog)+
+        string args="/VERYSILENT /SUPPRESSMSGBOXES /SP- /NORESTART /RESTARTEXITCODE=3010 /MANAGED=1 /BWUPDATE="+(UpdateMode?"1":"0")+" /BWRESUME="+(ResumeOnly?"1":"0")+" /LANG="+SetupAdmin.EngineLanguage(SetupText.Codes[lang])+" /CLIENTLANG="+SetupText.Codes[lang]+" /CANCELEVENT="+eventName+" /PROGRESSHWND="+hwnd+" /PROGRESSPID="+Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)+" /LOG="+Quote(engineLog)+
             " /DIR="+Quote(destination)+" /TASKS="+Quote(desktopShortcut?"desktopicon":"")+(allUsers?" /ALLUSERS":" /CURRENTUSER");
         SetStatus(UpdateMode?"updateFiles":"files",180);
 #if SINGLE_SLICE
@@ -742,17 +802,17 @@ sealed class SetupWizard : Form {
                 // No normal file copy, shortcuts or registration can follow.
                 if(exitCode!=7||!EngineReported(engineLog,"BW-RESUME-OK")||
                    !InstalledClient.CleanupFinished(destination))
-                    throw new Exception(T("updateFailure")+"\r\n"+T("recoverHint")+"\r\n"+savedLog);
+                    throw new SetupNotice(T("updateFailure")+"\r\n"+T("recoverHint")+"\r\n"+savedLog);
             }
-            else if(exitCode==33)throw new Exception(T("removalIncomplete")+"\r\n"+savedLog);
+            else if(exitCode==33)throw new SetupNotice(T("removalIncomplete")+"\r\n"+savedLog);
             else if(UpdateMode&&exitCode==32)diagnostic=T("cleanup")+"\r\n"+savedLog;
             else if(exitCode!=0&&exitCode!=3010){
                 if(cancelRequested&&exitCode!=31&&(!UpdateMode||EngineReported(engineLog,"BW-ROLLBACK-OK")))
                     throw new OperationCanceledException();
-                throw new Exception((UpdateMode?T("updateFailure")+"\r\n"+T("recoverHint"):T("occupied"))+" ("+exitCode+")\r\n"+savedLog);
+                throw new SetupNotice((UpdateMode?T("updateFailure")+"\r\n"+T("recoverHint"):T("occupied"))+" ("+exitCode+")\r\n"+savedLog);
             }
             if(!InstalledClient.RemovalRegistered(destination,allUsers))
-                throw new Exception(T("removalIncomplete")+"\r\n"+savedLog);
+                throw new SetupNotice(T("removalIncomplete")+"\r\n"+savedLog);
             restart=exitCode==3010;
         }
         // Commit completed: cancellation must no longer promise to undo files.
@@ -763,7 +823,7 @@ sealed class SetupWizard : Form {
         Directory.CreateDirectory(Path.Combine(data,"logs"));
         string report=Path.Combine(data,"logs","installer-preferences.json");
         int code=RunHelper("setup_preferences.py","--language "+SetupText.Codes[lang]+" --report "+Quote(report));
-        if(code!=0)diagnostic=T("restartApp")+"\r\n"+ReadReport(report);
+        if(code!=0)diagnostic=T("restartApp")+"\r\n"+T("details")+": "+report;
         if(installCable||aliasCable) {try{ConfigureAudio(data);}catch(Exception ex){
             string log=Path.Combine(data,"logs","installer-audio-errors.log");
             File.AppendAllText(log,DateTime.Now.ToString("o")+"\r\n"+ex.ToString()+"\r\n",Encoding.UTF8);
@@ -805,15 +865,15 @@ sealed class SetupWizard : Form {
         }
         catch(Win32Exception ex){if(ex.NativeErrorCode==1223)throw new OperationCanceledException();throw;}
         var pending=adminPipe.BeginWaitForConnection(null,null);var clock=Stopwatch.StartNew();
-        while(!pending.AsyncWaitHandle.WaitOne(100)){if(adminWorker.HasExited||clock.Elapsed.TotalSeconds>35)throw new Exception("Approved setup worker failed to connect");}
+        while(!pending.AsyncWaitHandle.WaitOne(100)){if(adminWorker.HasExited||clock.Elapsed.TotalSeconds>35)throw new SetupNotice(T("workerError"),new Exception("Approved setup worker failed to connect"));}
         adminPipe.EndWaitForConnection(pending);pending.AsyncWaitHandle.Close();uint pid;
-        if(!GetNamedPipeClientProcessId(adminPipe.SafePipeHandle.DangerousGetHandle(),out pid)||pid!=adminWorker.Id)throw new Exception("Unexpected setup worker");
+        if(!GetNamedPipeClientProcessId(adminPipe.SafePipeHandle.DangerousGetHandle(),out pid)||pid!=adminWorker.Id)throw new SetupNotice(T("workerError"),new Exception("Unexpected setup worker"));
         adminReader=new BinaryReader(adminPipe,Encoding.UTF8,true);adminWriter=new BinaryWriter(adminPipe,Encoding.UTF8,true);
-        if(adminReader.ReadString()!=token)throw new Exception("Invalid setup handshake");
+        if(adminReader.ReadString()!=token)throw new SetupNotice(T("workerError"),new Exception("Invalid setup handshake"));
         AdminCall("configure",json.Serialize(new{destination=destination,machine=allUsers,update=UpdateMode,resume=ResumeOnly,cable=installCable,alias=aliasCable,desktop=desktopShortcut,language=SetupText.Codes[lang],cancelEvent=cancelEvent,hwnd=hwnd}));
     }
     int AdminCall(string command,string payload){
-        if(adminWorker==null||adminWorker.HasExited)throw new Exception("Approved setup worker is no longer available");
+        if(adminWorker==null||adminWorker.HasExited)throw new SetupNotice(T("workerError"),new Exception("Approved setup worker is no longer available"));
         adminWriter.Write(command);adminWriter.Write(payload);adminWriter.Flush();
 #if ONLINE_SETUP
         int code=ReadWorkerResult(command);
@@ -829,7 +889,9 @@ sealed class SetupWizard : Form {
 #endif
         }
         string error=adminReader.ReadString();
-        if(error.Length>0)throw new Exception(error);
+        if(error.StartsWith(SetupNotice.Marker,StringComparison.Ordinal))
+            throw new SetupNotice(error.Substring(SetupNotice.Marker.Length));
+        if(error.Length>0)throw new SetupNotice(T("workerError"),new Exception(error));
         if(command=="prepare"&&code==SetupAdmin.ExtractCancelled)throw new OperationCanceledException();
         if(command=="engine")adminLogComplete=ReceiveEngineLog();
         return code;
@@ -949,7 +1011,7 @@ sealed class SetupWizard : Form {
     static void ValidateSlice(string executable,Func<string,string> T){
         var data=new FileInfo(SlicePath(executable));
         if(!data.Exists||data.Length!=SetupPayloadInfo.SliceBytes||
-           (data.Attributes&FileAttributes.ReparsePoint)!=0)throw new Exception(T("missingSlice"));
+           (data.Attributes&FileAttributes.ReparsePoint)!=0)throw new SetupNotice(T("missingSlice"));
     }
     static void CopySlice(string executable,string destinationFile,Func<string,string> T,Func<bool> cancelled,Action<int> report){
 #if !ONLINE_SETUP
@@ -968,7 +1030,7 @@ sealed class SetupWizard : Form {
         using(var hash=SHA256.Create()){
             long total=input.Length,done=0;var buffer=new byte[1048576];
 #endif
-            if(total!=SetupPayloadInfo.SliceBytes)throw new Exception(T("missingSlice"));
+            if(total!=SetupPayloadInfo.SliceBytes)throw new SetupNotice(T("missingSlice"));
             while(done<total){
                 if(cancelled())throw new OperationCanceledException();
 #if ONLINE_SETUP
@@ -981,7 +1043,7 @@ sealed class SetupWizard : Form {
                 report(10+(int)(done*170/total));
             }
             hash.TransformFinalBlock(new byte[0],0,0);
-            if(BitConverter.ToString(hash.Hash).Replace("-","")!=expected)throw new Exception(T("missingSlice"));
+            if(BitConverter.ToString(hash.Hash).Replace("-","")!=expected)throw new SetupNotice(T("missingSlice"));
         }
     }
 #endif
@@ -993,17 +1055,18 @@ sealed class SetupWizard : Form {
     }
     static void ExtractApproved(string output,string target,bool resume,string language,Func<bool> cancelled,Action<int> report){
         int index=Array.IndexOf(SetupText.Codes,language);
-        ExtractPackage(Assembly.GetExecutingAssembly().Location,output,target,resume,key=>SetupText.Get(key,index),cancelled,report);
+        try {ExtractPackage(Assembly.GetExecutingAssembly().Location,output,target,resume,key=>SetupText.Get(key,index),cancelled,report);}
+        catch(InstallerComponentException){throw new SetupNotice(SetupText.Get("integrityError",index));}
     }
     static void ExtractPackage(string executable,string destinationFile,string destination,bool resume,Func<string,string> T,Func<bool> cancelled,Action<int> report) {
         using(var source=File.OpenRead(executable))using(var reader=new BinaryReader(source)){
             long footer=FindPayloadFooter(source,reader);
             source.Position=footer+16;
             long offset=reader.ReadInt64(),length=reader.ReadInt64();byte[] digest=reader.ReadBytes(32);
-            if(offset<4096||length<=0||length>footer||offset!=footer-length)throw new Exception("Installer payload is invalid.");
+            if(offset<4096||length<=0||length>footer||offset!=footer-length)throw new InstallerComponentException("Installer payload is invalid.");
 #if !PREVIEW
             using(var expected=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("engine.sha256")))
-                if(BitConverter.ToString(digest).Replace("-","")!=expected.ReadToEnd().Trim())throw new InvalidDataException("Installer component verification failed");
+                if(BitConverter.ToString(digest).Replace("-","")!=expected.ReadToEnd().Trim())throw new InstallerComponentException("Installer component verification failed");
 #endif
             long temporaryRequired=length+104857600L;
 #if SINGLE_SLICE
@@ -1016,32 +1079,35 @@ sealed class SetupWizard : Form {
             const int engineProgress=180;
 #endif
             if(!resume&&String.Equals(Path.GetPathRoot(destinationFile),Path.GetPathRoot(destination),StringComparison.OrdinalIgnoreCase))temporaryRequired+=RequiredSpace;
-            if(new DriveInfo(Path.GetPathRoot(destinationFile)).AvailableFreeSpace<temporaryRequired)throw new Exception(T("disk"));
+            SetupSpaceException.Require(Path.GetPathRoot(destinationFile),temporaryRequired,T);
             source.Position=offset;long done=0;var buffer=new byte[1048576];
             using(var output=new FileStream(destinationFile,FileMode.CreateNew,FileAccess.Write,FileShare.None))using(var hash=SHA256.Create()){
                 while(done<length){if(cancelled())throw new OperationCanceledException();int n=source.Read(buffer,0,(int)Math.Min(buffer.Length,length-done));if(n==0)throw new EndOfStreamException();output.Write(buffer,0,n);hash.TransformBlock(buffer,0,n,null,0);done+=n;report((int)(done*engineProgress/length));}
-                hash.TransformFinalBlock(new byte[0],0,0);if(!hash.Hash.SequenceEqual(digest))throw new Exception("Installer integrity check failed. Download the installer again.");
+                hash.TransformFinalBlock(new byte[0],0,0);if(!hash.Hash.SequenceEqual(digest))throw new InstallerComponentException("Installer integrity check failed. Download the installer again.");
             }
         }
 #if SINGLE_SLICE
         CopySlice(executable,destinationFile,T,cancelled,report);
 #endif
     }
+    sealed class InstallerComponentException : Exception {
+        internal InstallerComponentException(string detail):base(detail){}
+    }
     static long FindPayloadFooter(Stream source,BinaryReader reader) {
-        if(source.Length<256)throw new Exception("Installer payload is missing.");
+        if(source.Length<256)throw new InstallerComponentException("Installer payload is missing.");
         source.Position=0;
-        if(reader.ReadUInt16()!=0x5a4d)throw new Exception("Invalid executable header.");
+        if(reader.ReadUInt16()!=0x5a4d)throw new InstallerComponentException("Invalid executable header.");
         source.Position=0x3c;long pe=reader.ReadUInt32();
-        if(pe>source.Length-152)throw new Exception("Invalid executable header.");
+        if(pe>source.Length-152)throw new InstallerComponentException("Invalid executable header.");
         source.Position=pe;
-        if(reader.ReadUInt32()!=0x4550)throw new Exception("Invalid executable header.");
+        if(reader.ReadUInt32()!=0x4550)throw new InstallerComponentException("Invalid executable header.");
         source.Position=pe+24;ushort kind=reader.ReadUInt16();
-        if(kind!=0x10b&&kind!=0x20b)throw new Exception("Invalid executable format.");
+        if(kind!=0x10b&&kind!=0x20b)throw new InstallerComponentException("Invalid executable format.");
         source.Position=pe+24+(kind==0x20b?112:96)+32;
         long certificate=reader.ReadUInt32(),certificateSize=reader.ReadUInt32();
         long end=source.Length;
         if(certificate!=0||certificateSize!=0){
-            if(certificate<256||certificateSize<8||certificate+certificateSize!=source.Length)throw new Exception("Invalid signature boundary.");
+            if(certificate<256||certificateSize<8||certificate+certificateSize!=source.Length)throw new InstallerComponentException("Invalid signature boundary.");
             end=certificate;
         }
         // Authenticode appends its certificate after up to seven alignment bytes.
@@ -1054,7 +1120,7 @@ sealed class SetupWizard : Form {
             bool zero=true;for(int i=0;i<padding;i++)if(reader.ReadByte()!=0)zero=false;
             if(zero)return footer;
         }
-        throw new Exception("Installer payload is invalid.");
+        throw new InstallerComponentException("Installer payload is invalid.");
     }
 #if PREVIEW
     static void Assert(bool condition,string message) {if(!condition)throw new Exception(message);}
@@ -1078,7 +1144,7 @@ sealed class SetupWizard : Form {
         Assert(!InstalledClient.Unchanged(user,machine)&&!InstalledClient.Unchanged(null,user)&&!InstalledClient.Unchanged(user,null),"Scope and registration changes");
         Assert(!InstalledClient.Unchanged(user,InstalledClient.Validate(false,root+"x","3.1.3",null,path=>true)),"Folder changes");
         foreach(var entry in new[]{user,machine})using(var w=new SetupWizard(entry)){
-            for(int language=0;language<5;language++){
+            for(int language=0;language<SetupText.Codes.Length;language++){
                 w.page=0;w.lang=language;w.accepted=false;w.Render();
                 Assert(w.UpdateMode&&w.allUsers==entry.Machine&&w.destination==root,"Original scope and directory");
                 Assert(w.current==null&&w.all==null,"No change of scope");
@@ -1086,6 +1152,7 @@ sealed class SetupWizard : Form {
                 w.Navigate(1);Assert(!w.next.Enabled,"License still required");w.agreement.Checked=true;w.Navigate(1);
                 Assert(w.next.Text==w.T("update")&&w.folder.ReadOnly&&w.folder.Text==root,"Update confirmation");
                 Assert(!w.installCable&&!w.aliasCable&&w.cable==null&&w.desktopShortcut==entry.Desktop,"No cable changes");
+                Assert(w.body.Controls.OfType<Label>().Single().Text==w.T("location"),"Keep update confirmation concise");
                 w.Navigate(-1);w.Navigate(1);Assert(w.destination==root,"Keep path after back");
                 w.page=5;w.Render();Assert(w.heading.Text==w.T("updating"),"Update status");
                 w.installed=true;w.page=6;w.Render();Assert(w.heading.Text==w.T("updated"),"Update completion");
@@ -1098,7 +1165,7 @@ sealed class SetupWizard : Form {
     void TestPages() {
         Assert(RequiredSpace>SetupPayloadInfo.PayloadBytes,"Space check must include the full payload and headroom");
         Assert(SetupPayloadInfo.RequiredGB==(RequiredSpace/1000000000.0).ToString("0.0",CultureInfo.InvariantCulture),"Displayed space must match the actual check");
-        for(int l=0;l<5;l++) {
+        for(int l=0;l<SetupText.Codes.Length;l++) {
             lang=l;page=0;allUsers=false;accepted=false;destination=DefaultPath(false);Render();
             Assert(languages.Items.Cast<string>().SequenceEqual(SetupText.Names),"Language names must not include recommendations");
             Assert(body.Controls.OfType<Label>().All(x=>x.Left==languages.Left)&&current.Left==languages.Left,"First page alignment");
@@ -1125,6 +1192,7 @@ sealed class SetupWizard : Form {
                 cable.Checked=true;Assert(cableNotice.Visible==body.Visible&&divider.Top==210,"Checked cable restores notice");
             }
             Assert(cable.Top<folder.Top&&rename.Top<folder.Top&&desktop.Top<folder.Top,"Tasks above folder");
+            Assert(body.Controls.OfType<Label>().Where(c=>c!=cableNotice).Single().Text==T("location"),"No storage estimate on the install page");
             Assert(folder.Bottom<body.Height&&desktop.Bottom<folder.Top,"Combined layout bounds");
             cable.Checked=false;rename.Checked=false;desktop.Checked=true;folder.Text=Path.Combine(DefaultPath(false),"Custom");
             string custom=folder.Text;Navigate(-1);Assert(page==1,"Back to license");Navigate(1);
@@ -1138,8 +1206,8 @@ sealed class SetupWizard : Form {
             }
             installCable=true;aliasCable=true;desktopShortcut=false;
             page=5;Render();
-            Assert(progressText.Top==201&&progressText.Top>progress.Bottom,"Status below progress bar");
-            Assert(!body.Controls.OfType<Label>().Any(x=>x.Text==T("admin")),"No administrator notice during install");
+            Assert(progressText.Bottom<=body.Height&&progressText.Top>progress.Bottom,"Status below progress bar");
+            Assert(body.Controls.OfType<Label>().Single()==progressText,"Only display the current step");
             installed=true;diagnostic="";restart=false;cancelRequested=false;page=6;Render();
             Assert(next.Left==cancel.Left&&!cancel.Visible,"Finish occupies rightmost slot");
             Assert(launch!=null&&launch.Right<=body.Width&&launch.Bottom<=body.Height&&body.Top>=heading.Bottom&&body.Bottom<footer.Top,"Launch checkbox fits below completion title");
@@ -1187,7 +1255,7 @@ sealed class SetupWizard : Form {
             return;
         }
         if(args.Length>0&&args[0]=="--capture") {Directory.CreateDirectory(args[1]);using(var w=new SetupWizard(null)){
-            for(int l=0;l<5;l++) {
+            for(int l=0;l<SetupText.Codes.Length;l++) {
                 for(int p=0;p<3;p++)w.CapturePreview(Path.Combine(args[1],SetupText.Codes[l]+"-"+p+".png"),l,p,false);
                 w.CapturePreview(Path.Combine(args[1],SetupText.Codes[l]+"-cable-off.png"),l,2,false,true,false);
                 w.CapturePreview(Path.Combine(args[1],SetupText.Codes[l]+"-license-disabled.png"),l,1,false,false);
@@ -1198,11 +1266,11 @@ sealed class SetupWizard : Form {
             w.CapturePreview(Path.Combine(args[1],"all-users.png"),1,2,true);
         }return;}
         if(args.Length>0&&args[0]=="--self-test") {
-            foreach(var code in AudioSetupText.Codes)for(int l=0;l<5;l++) {
+            foreach(var code in AudioSetupText.Codes)for(int l=0;l<SetupText.Codes.Length;l++) {
                 string message=AudioSetupText.Format(code,l,"test-log.json");
                 Assert(!String.IsNullOrWhiteSpace(message)&&message.Contains("test-log.json")&&!message.Contains("{path}"),"Audio error localization: "+code);
             }
-            for(int l=0;l<5;l++)Assert(AudioSetupText.Format("unknown-code",l,"log")==AudioSetupText.Format("failed",l,"log"),"Unknown audio code fallback");
+            for(int l=0;l<SetupText.Codes.Length;l++)Assert(AudioSetupText.Format("unknown-code",l,"log")==AudioSetupText.Format("failed",l,"log"),"Unknown audio code fallback");
             foreach(var parent in new[]{@"D:\",@"D:\Tools\앱",@"D:\Folder with spaces\"}) {
                 var expected=Path.Combine(parent,Product);
                 Assert(ProductDestination(parent)==expected,"Browse appends product folder");
@@ -1210,8 +1278,22 @@ sealed class SetupWizard : Form {
                 Assert(ProductDestination(expected+"\\")==expected,"Trailing separator is safe");
             }
             Assert(ProductDestination(@"D:\BLACKWHALE RVCv2 CLIENT")==@"D:\BLACKWHALE RVCv2 CLIENT","Product folder case-insensitive");
-            if(SetupText.Detect("ko-KR")!=1||SetupText.Detect("ja-JP")!=2||SetupText.Detect("zh-Hans")!=3||SetupText.Detect("zh-HK")!=4||SetupText.Detect("fr-FR")!=0||SetupText.Detect(null)!=0)throw new Exception("Language detection failed");
-            foreach(var k in SetupText.Keys)for(int l=0;l<5;l++)if(String.IsNullOrWhiteSpace(SetupText.Get(k,l)))throw new Exception("Missing translation");
+            if(SetupText.Detect("ko-KR")!=1||SetupText.Detect("ja-JP")!=2||SetupText.Detect("zh-Hans")!=3||SetupText.Detect("zh-HK")!=4||SetupText.Detect("es-MX")!=5||SetupText.Detect("pt-PT")!=6||SetupText.Detect("ru")!=7||SetupText.Detect("fr-CA")!=8||SetupText.Detect("de-AT")!=9||SetupText.Detect("nl-NL")!=0||SetupText.Detect(null)!=0)throw new Exception("Language detection failed");
+            Assert(SetupText.Codes.Length==SetupText.Names.Length,"Language picker length");
+            foreach(var code in SetupText.Codes)Assert(SetupText.Codes[SetupText.Detect(code)]==code,"Language detection "+code);
+#if ONLINE_SETUP
+            foreach(var k in OnlineSetup.Keys)for(int l=0;l<SetupText.Codes.Length;l++)
+                Assert(!String.IsNullOrWhiteSpace(OnlineSetup.L(k,l)),"Missing online message "+k);
+#endif
+            foreach(var k in SetupText.Keys)for(int l=0;l<SetupText.Codes.Length;l++)if(String.IsNullOrWhiteSpace(SetupText.Get(k,l)))throw new Exception("Missing translation");
+            for(int l=0;l<SetupText.Codes.Length;l++){
+                Func<string,string> text=key=>SetupText.Get(key,l);
+                SetupSpaceException.Check(@"D:\",2000000,2000000,text);
+                bool warned=false;
+                try{SetupSpaceException.Check(@"D:\",2000001,1000000,text);}
+                catch(SetupSpaceException ex){warned=ex.Message.Contains("D:")&&ex.Message.Contains("2 MB");}
+                Assert(warned,"Only report the missing space on the affected drive");
+            }
             if(!DefaultPath(true).StartsWith(Environment.GetEnvironmentVariable("ProgramW6432"))||!DefaultPath(false).StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))throw new Exception("Scope path failed");
             using(var w=new SetupWizard(null))w.TestPages();TestUpdates();return;
         }

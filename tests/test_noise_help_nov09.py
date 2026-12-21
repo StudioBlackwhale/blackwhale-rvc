@@ -17,6 +17,16 @@ class NoiseHelpTests(unittest.TestCase):
                       'Independent of the noise gate and AI input noise reduction.'),
             'zh_CN': ('与AI输入降噪和输出降噪相互独立。', '与噪声门和AI输入降噪相互独立。'),
             'zh_TW': ('與AI輸入降噪和輸出降噪相互獨立。', '與噪音閘和AI輸入降噪相互獨立。'),
+            'es_ES': ('Es independiente de la reducción de ruido de entrada con IA y de la de salida.',
+                      'Es independiente de la puerta de ruido y de la reducción de ruido de entrada con IA.'),
+            'pt_BR': ('Funciona de forma independente da redução de ruído de entrada por IA e da redução de ruído de saída.',
+                      'Funciona de forma independente do gate de ruído e da redução de ruído de entrada por IA.'),
+            'ru_RU': ('Работает независимо от ИИ-шумоподавления на входе и шумоподавления на выходе.',
+                      'Работает независимо от гейта и ИИ-шумоподавления на входе.'),
+            'fr_FR': ('Indépendant du débruitage IA en entrée et du débruitage en sortie.',
+                      'Indépendant du seuil de bruit et du débruitage IA en entrée.'),
+            'de_DE': ('Unabhängig von der KI-Rauschunterdrückung am Eingang und der Rauschunterdrückung am Ausgang.',
+                      'Unabhängig von Noise Gate und KI-Rauschunterdrückung am Eingang.'),
         }
         fixture = fixtures.ModelSettingsUiTests()
         fixture.setUpClass()

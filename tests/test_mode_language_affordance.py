@@ -33,7 +33,7 @@ class ModeLanguageTests(unittest.TestCase):
         bar = self.w.title_bar
         self.assertEqual(bar.file_button.font().pixelSize(), 14)
         self.assertIn('text-align: right', bar.file_button.styleSheet())
-        for language in range(5):
+        for language in range(len(SUPPORTED_LANGUAGES)):
             self.w.language_combo.setCurrentIndex(language)
             self.app.processEvents()
             observed = []
@@ -85,17 +85,18 @@ class ModeLanguageTests(unittest.TestCase):
                             dialog.language_icon.mapTo(dialog, QPoint()).x())
             form = dialog.language_label.parentWidget().layout().itemAt(0).layout()
             self.assertEqual(dialog.language_label.x(), form.itemAt(1, QFormLayout.ItemRole.LabelRole).widget().x())
-            self.assertEqual(dialog.language_icon.accessibleName(), 'Language')
+            self.assertEqual(dialog.language_icon.accessibleName(), tr('言語'))
             dialog.grab().save(str(self.folder / f'language-{dark}.png'))
         self.assertNotEqual(icons[0], icons[1])
         dialog.language_icon.click()
         self.app.processEvents()
         self.assertTrue(dialog.language_combo.view().isVisible())
         dialog.language_combo.hidePopup()
-        for language in ('ko_KR', 'en_US', 'ja_JP'):
+        for language in (*SUPPORTED_LANGUAGES[1:], 'ja_JP'):
             dialog.language_combo.setCurrentIndex(SUPPORTED_LANGUAGES.index(language))
             self.app.processEvents()
             self.assertEqual(dialog.language_label.text(), tr('言語'))
+            self.assertEqual(dialog.language_icon.accessibleName(), tr('言語'))
         self.assertIn('한국어', [dialog.language_combo.itemText(i) for i in range(dialog.language_combo.count())])
         dialog.reject()
 

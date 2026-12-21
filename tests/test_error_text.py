@@ -1,18 +1,21 @@
 """Library/OS errors reach the user as catalog messages, never raw English text."""
 import ast
 import errno
+import json
+import string
 from pathlib import Path
 import re
 import unittest
 
 import test_model_settings as fixtures
 from tts_runner import _CHINESE_CUE
+from ui_i18n import SUPPORTED_LANGUAGES
 
 ROOT = Path(__file__).resolve().parents[1]
 UI = ROOT / "rvc_ui_layout_prototype"
 JAPANESE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
 KANA = re.compile(r"[\u3040-\u30ff]")
-LANGUAGES = ("ko_KR", "en_US", "zh_CN", "zh_TW")
+LANGUAGES = tuple(code for code in SUPPORTED_LANGUAGES if code != "ja_JP")
 
 
 def leftover_japanese(language, text):
@@ -118,14 +121,12 @@ NOT_UI_TEXT = {
     ("model_settings.py", "サンプリング長"),
     ("realtime_backend.py", "サンプリング長"),
     ("realtime_backend.py", "ステレオ ミキサー"),     # device-name matching token
-    ("ui_i18n.py", "日本語"),                        # native language names
-    ("ui_i18n.py", "简体中文"),
-    ("ui_i18n.py", "繁體中文"),
+    ("installation_defaults.py", "日本語"),                        # native language names
+    ("installation_defaults.py", "简体中文"),
+    ("installation_defaults.py", "繁體中文"),
     # Autonyms in the development speech-language picker stay in their own language.
-    ("text_mode.py", "日本語"),
-    ("text_mode.py", "中文"),
-    ("main_window.py", "未選択 → 出力先未選択 → モニタ"),   # replaced by _update_footer_route
-    ("main_window.py", "{} → 出力先未選択 → モニタ"),
+    ("tts_runner.py", "日本語"),
+    ("tts_runner.py", "中文"),
     # Emitted only with ": path" or "。" appended; those forms are checked above.
     ("error_text.py", "ファイルへのアクセス権限がありません"),
     ("error_text.py", "他のプログラムがファイルを使用中です"),
@@ -171,13 +172,34 @@ class CatalogCoverageTests(unittest.TestCase):
         import ui_i18n
         ui_i18n.set_language("ja_JP")
 
+    def test_desktop_locale_keys_and_format_fields(self):
+        from installation_defaults import LANGUAGES as install_languages
+        self.assertEqual(set(SUPPORTED_LANGUAGES), install_languages)
+        self.assertEqual(len(SUPPORTED_LANGUAGES), 10)
+        folder = ROOT / "i18n" / "locale"
+        reference = json.loads((folder / "en_US.json").read_bytes())["desktop"]
+        formatter = string.Formatter()
+
+        def fields(text):
+            return sorted((name, spec, conv) for _, name, spec, conv in formatter.parse(text)
+                          if name is not None)
+
+        # Japanese uses source strings and a smaller set of reviewed overrides.
+        for language in LANGUAGES:
+            catalog = json.loads((folder / (language + ".json")).read_bytes())["desktop"]
+            self.assertEqual(set(catalog), set(reference), language)
+            for key, value in catalog.items():
+                self.assertTrue(value.strip(), (language, key))
+                self.assertEqual(fields(key), fields(value), (language, key))
+
     def test_every_japanese_ui_literal_has_translations(self):
         import ui_i18n
         missing = []
+        literals = [(path, list(_japanese_literals(path))) for path in sorted(UI.glob("*.py"))]
         for language in LANGUAGES:
             ui_i18n.set_language(language)
-            for path in sorted(UI.glob("*.py")):
-                for line, text, sample in _japanese_literals(path):
+            for path, rows in literals:
+                for line, text, sample in rows:
                     if (path.name, text) in NOT_UI_TEXT:
                         continue
                     # Chinese may legitimately keep the same characters (e.g. 保存).

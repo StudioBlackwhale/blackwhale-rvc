@@ -13,7 +13,10 @@ def read_document(path):
         raw = stream.read(LIMIT + 1)
     if len(raw) > LIMIT:
         raise ValueError('バックアップが大きすぎます。')
-    return json.loads(raw.decode('utf-8-sig'))
+    try:
+        return json.loads(raw.decode('utf-8-sig'))
+    except (ValueError, RecursionError) as exc:
+        raise ValueError('バックアップの形式または値が正しくありません。') from exc
 
 
 def create_snapshot(directory, document, reason, writer):

@@ -85,9 +85,9 @@ class CheckedApplication(QApplication):
             assert window.grab().save(str(scratch / 'narrow-ui.png'))
             assert not window.footer_control_group.geometry().intersects(window.footer_metrics_group.geometry())
             from widgets import AppMessageDialog
-            from ui_i18n import tr, set_language
+            from ui_i18n import tr, set_language, SUPPORTED_LANGUAGES
             from PySide6.QtWidgets import QPushButton
-            for language in ('ko_KR', 'en_US', 'ja_JP', 'zh_CN', 'zh_TW'):
+            for language in SUPPORTED_LANGUAGES:
                 set_language(language)
                 message = tr('「{name}」の登録を削除しますか？\nモデル設定とホットキーも削除されます。モデルファイル自体は削除しません。').format(name='Sample Model')
                 dialog = AppMessageDialog('モデル登録の削除', message, window, confirm=True)

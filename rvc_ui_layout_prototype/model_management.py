@@ -161,6 +161,7 @@ class SnapshotPage(QWidget):
                                 ('output_noise_cancel', '出力ノイズキャンセル'), ('vocoder', 'vocoder')):
                 control = checkbox('')
                 control.setChecked(bool(values.get(field)))
+                control.setProperty('i18n_accessibleName', text)
                 control.setAccessibleName(tr(text))
                 control.setToolTip(flag_tips[field])
                 self.flags[field] = control
@@ -168,8 +169,7 @@ class SnapshotPage(QWidget):
         else:
             for field, text, tip in NOISE_CONTROLS:
                 control = checkbox(text, values.get(field) is True)
-                control.setProperty('i18n_toolTip', tip)
-                control.setToolTip(tr(tip))
+                control.setToolTip(tip)
                 self.flags[field] = control
         if key == 'settings':
             self._section(layout, 'オーディオ')
@@ -284,7 +284,7 @@ class SnapshotEditor(PreparedDialog):
         fields.addWidget(self.name_edit)
         identity.addLayout(fields, 1)
         root.addLayout(identity)
-        self.icon_picker = FilePickerRow('アイコン画像', 'Images (*.png *.jpg *.jpeg *.webp)',
+        self.icon_picker = FilePickerRow('アイコン画像', '画像ファイル (*.png *.jpg *.jpeg *.webp)',
                                          preset.get('icon_path', ''), self, allow_clear=True)
         self.icon_picker.hide()
         self.icon_picker.pathChanged.connect(self.preview_avatar.set_icon)

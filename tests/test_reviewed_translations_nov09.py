@@ -44,16 +44,18 @@ class ReviewedTranslationTests(unittest.TestCase):
         integrated = with_parameter_aliases({'フェード長': INTEGRATED_FADE_TIP})['フェード長']
         for language in SUPPORTED_LANGUAGES:
             set_language(language)
-            self.assertIn('0.50', tr(integrated))
-            self.assertIn('0.04', tr(integrated))
-            self.assertIn('0.15', tr(SEPARATE_HINT))
+            decimal = ',' if language in ('es_ES', 'pt_BR', 'ru_RU', 'fr_FR', 'de_DE') else '.'
+            self.assertIn(f'0{decimal}50', tr(integrated))
+            self.assertIn(f'0{decimal}04', tr(integrated))
+            self.assertIn(f'0{decimal}15', tr(SEPARATE_HINT))
             self.assertIn('Chunk', tr(PARAMETER_ALIASES['サンプリング長さ']))
             self.assertIn('+12', tr(PARAMETER_TOOLTIPS['ピッチ']))
             self.assertIn('DPDFNet', tr('RVC変換前のマイク入力をAIでノイズ除去します。\nノイズゲート・出力ノイズ除去とは別の機能です。それぞれ個別に有効・無効を切り替えます。'))
 
     def test_only_future_numeric_hint_describes_waiting_for_future_audio(self):
         terms = {'ja_JP': '待つ', 'ko_KR': '기다려야', 'en_US': 'Waiting',
-                 'zh_CN': '等待', 'zh_TW': '等待'}
+                 'zh_CN': '等待', 'zh_TW': '等待', 'es_ES': 'espera', 'pt_BR': 'espera',
+                 'ru_RU': 'ожидания', 'fr_FR': 'attente', 'de_DE': 'Wartezeit'}
         for language in SUPPORTED_LANGUAGES:
             set_language(language)
             past = tr('指定した秒数分の過去の音声を変換時に参照します。')
@@ -116,7 +118,7 @@ class ReviewedTranslationTests(unittest.TestCase):
             if source:
                 tracked.append((widget, source))
         self.assertGreater(len(tracked), 30)
-        for index in (1, 2, 3, 4, 0):
+        for index in (*range(1, len(SUPPORTED_LANGUAGES)), 0):
             w.on_language_changed(index, persist=False)
             for widget, source in tracked:
                 with self.subTest(language=SUPPORTED_LANGUAGES[index], widget=widget.objectName(), source=source):

@@ -11,6 +11,8 @@ from unittest.mock import MagicMock, patch
 
 import test_model_settings as fixtures  # sets up the import path and offscreen Qt
 
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QPushButton
 
 from configs import compute_backend as cb
@@ -303,6 +305,36 @@ class DialogTests(unittest.TestCase):
         self.choose(dialog, cb.CUDA)
         self.assertTrue(dialog.fp32_hint.isVisible())
 
+    def test_cuda_rows_align_and_labels_toggle_their_own_checkboxes(self):
+        self.addCleanup(ui_i18n.set_language, ui_i18n.language)
+        for language in ui_i18n.SUPPORTED_LANGUAGES:
+            with self.subTest(language=language):
+                ui_i18n.set_language(language)
+                cb.save_preference(self.data, cb.Preference(cb.CPU, None, False))
+                dialog = self.dialog([NVIDIA])
+                self.choose(dialog, cb.CUDA)
+                self.assertEqual(dialog.dpdfnet_cuda_label.font(), dialog.fp32_label.font())
+                self.assertEqual(dialog.dpdfnet_cuda_label.x(), dialog.fp32_label.x())
+                self.assertEqual(dialog.dpdfnet_cuda_check.x(), dialog.fp32_check.x())
+                self.assertEqual(dialog.dpdfnet_cuda_hint.x(), dialog.fp32_hint.x())
+                for name in ('fp32', 'dpdfnet_cuda'):
+                    label = getattr(dialog, name + '_label')
+                    check = getattr(dialog, name + '_check')
+                    hint = getattr(dialog, name + '_hint')
+                    self.assertIs(label.buddy(), check)
+                    self.assertEqual(label.text(), check.accessibleName())
+                    self.assertEqual(label.toolTip(), hint.text())
+                    self.assertEqual(check.toolTip(), hint.text())
+                    self.assertGreaterEqual(label.width(), label.sizeHint().width())
+                    self.assertGreaterEqual(hint.height(), hint.heightForWidth(hint.width()))
+                    self.assertLess(label.geometry().right(), check.x())
+                    self.assertLess(check.geometry().bottom(), hint.y())
+                    QTest.mouseClick(label, Qt.LeftButton)
+                    self.assertTrue(check.isChecked())
+                    QTest.mouseClick(check, Qt.LeftButton)
+                    self.assertFalse(check.isChecked())
+                dialog.close()
+
     def test_dpdfnet_cuda_is_opt_in_and_preserved_for_non_cuda_modes(self):
         dialog = self.dialog([NVIDIA, RADEON])
         check = dialog.dpdfnet_cuda_check
@@ -316,6 +348,7 @@ class DialogTests(unittest.TestCase):
         for mode in (cb.WINDOWS_ML, cb.CPU):
             self.choose(dialog, mode)
             self.assertFalse(check.isVisible())
+            self.assertFalse(dialog.dpdfnet_cuda_label.isVisible())
             self.assertFalse(dialog.dpdfnet_cuda_hint.isVisible())
             self.assertTrue(dialog.value().dpdfnet_cuda)
         with self.confirm(True):

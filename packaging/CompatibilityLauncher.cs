@@ -39,7 +39,7 @@ internal static class CompatibilityLauncher
         }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, "Blackwhale RVCv2 Client");
+            MessageBox.Show(LauncherText.Failure(error), "Blackwhale RVCv2 Client");
             return 1;
         }
     }

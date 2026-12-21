@@ -118,7 +118,9 @@ class RemovalRepairTests(unittest.TestCase):
 
     def test_inno_messages_have_all_supported_translations(self):
         messages = set(re.findall(r"CustomMessage\('(\w+)'\)", ENGINE))
-        for language in ('english', 'korean', 'japanese'):
+        for language in ('english', 'korean', 'japanese', 'zh_CN', 'zh_TW',
+                         'es_ES', 'pt_BR', 'ru_RU', 'fr_FR', 'de_DE'):
+            self.assertIn('Name: "' + language + '"; MessagesFile:', ENGINE)
             entries = set(re.findall(r'(?m)^' + language + r'\.(\w+)=.+$', ENGINE))
             self.assertFalse(messages - entries, (language, messages - entries))
         self.assertNotRegex(ENGINE.split('[Code]', 1)[1], '[가-힣]')

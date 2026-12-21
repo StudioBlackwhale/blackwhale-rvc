@@ -46,8 +46,11 @@ def catalog():
 
 def localized_message(code, language, report_path):
     messages = catalog()
-    language = language if language in messages['failed'] else 'en_US'
-    text = messages.get(code if code != 'log' else 'failed', messages['failed'])[language]
+    if not isinstance(language, str) or language not in messages['failed']:
+        language = 'en_US'
+    if not isinstance(code, str) or code == 'log':
+        code = 'failed'
+    text = messages.get(code, messages['failed'])[language]
     return text + '\n' + messages['log'][language].format(path=report_path)
 
 

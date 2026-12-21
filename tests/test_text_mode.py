@@ -70,6 +70,58 @@ class BundledTextModeTests(unittest.TestCase):
         self.assertAlmostEqual(request['expression'], .7)
         self.assertTrue(Path(output).name.startswith('Chatterbox Multilingual_'))
 
+    def test_chatterbox_languages_are_native_and_pass_unchanged_to_worker(self):
+        from text_mode import CHATTERBOX_LANGUAGE_TIP
+        from tts_runner import speech_segments
+        panel = self.open_panel()
+        combo = panel.controls['language'][1]
+        supported = set('ar da de el en es fi fr he hi it ja ko ms nl no pl pt ru sv sw tr zh'.split())
+        self.assertEqual(combo.count(), len(supported) + 1)
+        self.assertEqual([combo.itemData(i) for i in range(5)], list(LANGUAGE_KEYS))
+        self.assertEqual({combo.itemData(i) for i in range(1, combo.count())}, supported)
+        labels = [combo.itemText(i) for i in range(1, combo.count())]
+        self.assertEqual(len(set(labels)), 23)
+        self.assertIn('Español', labels)
+        self.assertEqual(combo.currentData(), 'auto')
+        panel.editor.setPlainText('Hello! こんにちは。\n한글 문장입니다.')
+        with patch('text_mode.runtime_paths') as paths, \
+                patch.object(self.window.file_conversion, 'start', return_value=False) as start:
+            for i in range(1, combo.count()):
+                language = combo.itemData(i)
+                combo.setCurrentIndex(i)
+                panel.make_take.click()
+                paths.assert_called_with('chatterbox', language)
+                request, _ = start.call_args.args[0][0]
+                self.assertEqual(request['language'], language)
+                self.assertEqual([lang for lang, _ in speech_segments(request, 85)], [language] * 2)
+            self.assertEqual(start.call_count, 23)
+        combo.setCurrentIndex(combo.findData('es'))
+        for locale in SUPPORTED_LANGUAGES:
+            set_language(locale)
+            retranslate_tree(self.window)
+            self.assertEqual(combo.itemText(0), tr('自動検出'))
+            self.assertEqual(combo.toolTip(), tr(CHATTERBOX_LANGUAGE_TIP))
+            self.assertEqual([combo.itemText(i) for i in range(1, combo.count())], labels)
+            self.assertEqual(panel.request()['language'], 'es')
+
+    def test_chatterbox_only_choices_do_not_leak_to_other_engines(self):
+        panel = self.open_panel(development=True)
+        combo = panel.controls['language'][1]
+        combo.setCurrentIndex(combo.findData('tr'))
+        for engine, selection in [(0, 'ko'), (1, 'en'), (3, 'ja')]:
+            panel.engine.setCurrentIndex(engine)
+            self.assertEqual([combo.itemData(i) for i in range(combo.count())], list(LANGUAGE_KEYS))
+            self.assertEqual(panel.request()['language'], 'auto')
+            combo.setCurrentIndex(combo.findData(selection))
+            panel.engine.setCurrentIndex(2)
+            self.assertEqual(panel.request()['language'], 'tr')
+            panel.engine.setCurrentIndex(engine)
+            self.assertEqual(panel.request()['language'], selection)
+        panel.engine.setCurrentIndex(2)
+        self.assertTrue(self.window.enter_file_mode())
+        self.assertTrue(self.window.enter_text_mode())
+        self.assertEqual(panel.request()['language'], 'tr')
+
     def test_release_missing_bundle_shows_localized_reinstall_without_starting_worker(self):
         import tts_bridge
         panel = self.open_panel()

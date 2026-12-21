@@ -59,12 +59,12 @@ foreach($name in @('LICENSE','COPYRIGHT-NOTICE.txt','build_package.ps1')){
 }
 New-Item -ItemType Directory -Path "$source\packaging\addon" -Force|Out-Null
 New-Item -ItemType Directory -Path "$source\packaging\online" -Force|Out-Null
-foreach($name in @('COPYRIGHT-NOTICE.txt','ui_smoke_checks.py','Launcher.cs',
+foreach($name in @('COPYRIGHT-NOTICE.txt','ui_smoke_checks.py','Launcher.cs','LauncherText.cs',
                    'payload_manifest.py','verify_dpdfnet_runtime.py','runtime-pins.json',
                    'verify_installed.py','verify_runtime_origin.py','runtime-314.lock',
                    'runtime-314-chatterbox.lock','chatterbox-weights.json','chatterbox-japanese.json','stage_native.py','native-components.json',
                    'upgrade_migration.py','legacy-releases.json','build_upgrade_inputs.py','build_setup_archive.py',
-                   'installer.iss','SetupAdmin.cs','SetupWizard.cs','UninstallWizard.cs',
+                   'installer.iss','zh_CN.isl','zh_TW.isl','SetupAdmin.cs','SetupWizard.cs','UninstallWizard.cs',
                    'OnlineSetup.cs','online\Catalog.cs','online\Runner.cs','online\Storage.cs',
                    'online\WebTransfer.cs','online\OnlineBuild.ps1','online\pack_release.py',
                    'build_setup_wizard.ps1','build_launcher.ps1','compile_installer.ps1',

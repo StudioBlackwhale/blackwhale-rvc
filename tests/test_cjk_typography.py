@@ -28,7 +28,9 @@ class CjkTypographyTests(unittest.TestCase):
         root = ui_i18n.LOCALE_ROOT
         reference = json.loads((root/'ko_KR.json').read_text(encoding='utf-8'))['desktop']
         fields = lambda t: sorted(n for _,n,_,_ in string.Formatter().parse(t) if n is not None)
-        for locale in ('zh_CN','zh_TW'):
+        for locale in ui_i18n.SUPPORTED_LANGUAGES:
+            if locale == 'ja_JP':  # The source language uses literal keys and selected help overrides.
+                continue
             data = json.loads((root/(locale+'.json')).read_text(encoding='utf-8'))['desktop']
             self.assertEqual(set(reference), set(data))
             for key,value in data.items():
@@ -81,11 +83,14 @@ class CjkTypographyTests(unittest.TestCase):
         before=main_window.UI_STATE_PATH.read_bytes()
         dialog=ProgramSettingsDialog(self.window); self.addCleanup(dialog.deleteLater)
         controller=self.window.backend_controller; controller.reset_mock()
+        self.assertEqual(ui_i18n.SUPPORTED_LANGUAGES, (
+            'ja_JP', 'ko_KR', 'en_US', 'zh_CN', 'zh_TW', 'es_ES', 'pt_BR', 'ru_RU', 'fr_FR', 'de_DE',
+        ))
         for i,locale in enumerate(ui_i18n.SUPPORTED_LANGUAGES):
             dialog.language_combo.setCurrentIndex(i)
             self.app.processEvents()
             self.assertEqual(ui_i18n.language,locale)
-            self.assertEqual(dialog.language_combo.count(),5)
+            self.assertEqual(dialog.language_combo.count(), len(ui_i18n.SUPPORTED_LANGUAGES))
             self.assertEqual(self.window.save_settings_button.font().family(),ui_i18n.font_family())
             self.assertEqual(self.app.font().hintingPreference(),QFont.PreferVerticalHinting)
         self.assertEqual(main_window.UI_STATE_PATH.read_bytes(),before)
@@ -94,13 +99,13 @@ class CjkTypographyTests(unittest.TestCase):
             dialog.reject()
         self.assertEqual(ui_i18n.language,'ko_KR')
 
-    def test_chinese_save_and_restart_selection(self):
-        for index in (3,4):
+    def test_save_and_restart_selection_in_every_language(self):
+        for index, locale in enumerate(ui_i18n.SUPPORTED_LANGUAGES):
             dialog=ProgramSettingsDialog(self.window); self.addCleanup(dialog.deleteLater)
             dialog.language_combo.setCurrentIndex(index)
             dialog.accept()
             saved=json.loads(main_window.UI_STATE_PATH.read_text(encoding='utf-8'))
-            self.assertEqual(saved['language'],ui_i18n.SUPPORTED_LANGUAGES[index])
+            self.assertEqual(saved['language'], locale)
             self.assertEqual(ui_i18n.set_language(saved['language']),saved['language'])
 
     def test_font_tuning_keeps_size_weight(self):
@@ -128,7 +133,14 @@ class CjkTypographyTests(unittest.TestCase):
         from PySide6.QtWidgets import QLineEdit
         dialog=ProgramSettingsDialog(self.window); self.addCleanup(dialog.deleteLater)
         dialog.tabs.setCurrentIndex(3); dialog.show()
-        for index,expected in [(1,'단축키 입력'),(0,'キーを入力'),(3,'按下快捷键'),(4,'按下快捷鍵')]:
+        placeholders = {
+            'ja_JP': 'キーを入力', 'ko_KR': '단축키 입력', 'en_US': 'Press shortcut',
+            'zh_CN': '按下快捷键', 'zh_TW': '按下快捷鍵', 'es_ES': 'Pulsa el atajo',
+            'pt_BR': 'Pressione o atalho', 'ru_RU': 'Нажмите клавиши',
+            'fr_FR': 'Tapez le raccourci', 'de_DE': 'Tastenkürzel drücken',
+        }
+        for index, locale in enumerate(ui_i18n.SUPPORTED_LANGUAGES):
+            expected = placeholders[locale]
             dialog.language_combo.setCurrentIndex(index); self.app.processEvents()
             for editor in dialog.shortcut_editors.values():
                 inner=editor.findChild(QLineEdit)

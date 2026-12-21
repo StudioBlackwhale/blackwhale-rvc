@@ -8,6 +8,7 @@ Copy-Item -LiteralPath "$root\source\rvc_ui_layout_prototype\app_icon.ico" -Dest
 Copy-Item -LiteralPath "$root\source\rvc_ui_layout_prototype\app_icon_outlined.ico" -Destination "$payload\rvc_ui_layout_prototype\app_icon_outlined.ico"
 Copy-Item -LiteralPath "$PSScriptRoot\COPYRIGHT-NOTICE.txt" -Destination "$payload\COPYRIGHT-NOTICE.txt"
 Copy-Item -LiteralPath "$PSScriptRoot\vendor_hash.iss" -Destination "$probe\vendor_hash.iss"
+Copy-Item -LiteralPath "$PSScriptRoot\zh_CN.isl","$PSScriptRoot\zh_TW.isl" -Destination $probe
 [IO.File]::WriteAllText("$payload\.env",'new environment')
 [IO.File]::WriteAllText("$payload\configs\config.json",'{"preserve":false}')
 [IO.File]::WriteAllText("$payload\configs\config.py",'# fixture')

@@ -53,7 +53,8 @@ class HelpThemeTests(unittest.TestCase):
                     if key == 'プロセス数':
                         self.assertIn('Harvest', tr(tips[key]))
                     elif key == 'フェード長':
-                        self.assertIn('0.04', tr(tips[key]))
+                        comma = language in ('es_ES', 'pt_BR', 'ru_RU', 'fr_FR', 'de_DE')
+                        self.assertIn('0,04' if comma else '0.04', tr(tips[key]))
                     else:
                         self.assertIn(tr(PARAMETER_ALIASES[key]), tr(tips[key]))
                     if language != 'ja_JP':

@@ -10,7 +10,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QListView, QToolButton
 import file_dialog_style
 import theme_manager
-from ui_i18n import set_language
+from ui_i18n import SUPPORTED_LANGUAGES, set_language, tr
 
 
 class FileUiPolishTests(unittest.TestCase):
@@ -30,6 +30,28 @@ class FileUiPolishTests(unittest.TestCase):
         file_dialog_style.prepare_file_dialog(d)
         self.addCleanup(d.close)
         return d
+
+    def test_picker_labels_follow_language_and_file_mode(self):
+        d = self.dialog()
+        self.addCleanup(set_language, 'ja_JP')
+        for language in SUPPORTED_LANGUAGES:
+            set_language(language)
+            for mode, accept, expected in ((QFileDialog.ExistingFile, QFileDialog.AcceptOpen, '開く'),
+                                           (QFileDialog.AnyFile, QFileDialog.AcceptSave, '保存'),
+                                           (QFileDialog.Directory, QFileDialog.AcceptOpen, '選択')):
+                with self.subTest(language=language, mode=mode):
+                    d.setAcceptMode(accept)
+                    d.setFileMode(mode)
+                    d.retranslate()
+                    name = 'フォルダー：' if mode == QFileDialog.Directory else 'ファイル名：'
+                    for role, source in ((QFileDialog.LookIn, '場所：'), (QFileDialog.FileName, name),
+                                         (QFileDialog.FileType, 'ファイルの種類：'),
+                                         (QFileDialog.Accept, expected), (QFileDialog.Reject, 'キャンセル')):
+                        text = d.labelText(role)
+                        self.assertEqual(text, tr(source))
+                        self.assertNotRegex(text, r'[&()]')
+                        if language != 'en_US':
+                            self.assertNotIn(text, ('Look in:', 'File name:', 'Files of type:', 'Directory:'))
 
     def test_actions_have_the_same_menu_geometry(self):
         for b in (self.window.file_add_button,self.window.file_remove_button,

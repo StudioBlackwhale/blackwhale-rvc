@@ -28,7 +28,7 @@ class GeneralSettingsSpacingTests(unittest.TestCase):
         page = self.dialog.tabs.widget(0)
         return QRect(widget.mapTo(page, QPoint()), widget.size())
 
-    def test_equal_centres_and_alignment_in_twenty_layouts(self):
+    def test_equal_centres_and_alignment_in_all_languages(self):
         dialog = self.dialog
         controls = (
             ('language_icon', 'language_combo'),
@@ -69,6 +69,8 @@ class GeneralSettingsSpacingTests(unittest.TestCase):
                                 rect = self.rect(widget)
                                 self.assertLessEqual(abs(rect.center().y() - centres[-1]), 1, name)
                                 self.assertTrue(field_rect.contains(rect), name)
+                                if name.endswith('_radio'):
+                                    self.assertGreaterEqual(rect.width(), widget.sizeHint().width(), name)
                         self.assertEqual([b-a for a,b in zip(centres, centres[1:])], [50]*8)
                         self.assertEqual(len(set(labels_x)), 1)
                         self.assertEqual(len(set(fields_x)), 1)

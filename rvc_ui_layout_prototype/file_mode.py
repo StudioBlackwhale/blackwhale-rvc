@@ -217,8 +217,12 @@ class FileList(QListWidget):
         self.refresh_theme()
         empty = self.editable and self.count() == 0
         self.viewport().setCursor(Qt.PointingHandCursor if empty else Qt.ArrowCursor)
-        self.setToolTip(tr('クリックしてファイルを追加、またはここにドラッグ＆ドロップ') if empty else '')
-        self.setAccessibleName(tr('ファイル追加') if empty else tr('ファイル'))
+        tip = 'クリックしてファイルを追加、またはここにドラッグ＆ドロップ' if empty else ''
+        name = 'ファイル追加' if empty else 'ファイル'
+        self.setProperty('i18n_toolTip', tip)
+        self.setToolTip(tr(tip))
+        self.setProperty('i18n_accessibleName', name)
+        self.setAccessibleName(tr(name))
         self.viewport().update()
 
     def paintEvent(self, event):
@@ -611,8 +615,7 @@ class FileModeActions:
         for key, text, tip in NOISE_CONTROLS:
             control = checkbox(text, False)
             control.setObjectName('file_' + key)
-            control.setProperty('i18n_toolTip', tip)
-            control.setToolTip(tr(tip))
+            control.setToolTip(tip)
             self.file_noise_checks[key] = control
             noise_row.addWidget(control)
         noise_row.addStretch(1)
@@ -642,6 +645,7 @@ class FileModeActions:
         self.file_algorithm_combo.setFixedHeight(28)
         self.file_algorithm_combo.setStyleSheet('QComboBox { padding-right: 4px; }')
         self.file_algorithm_combo.setProperty('matchPopupWidth', True)
+        self.file_algorithm_combo.setProperty('i18n_accessibleName', 'アルゴリズム')
         self.file_algorithm_combo.setAccessibleName(tr('アルゴリズム'))
         tip = ALGORITHM_TOOLTIP
         self.file_algorithm_combo.setProperty('i18n_toolTip', tip)

@@ -41,7 +41,8 @@ $forbidden=@($manifest|Where-Object {
   $_.path -match '(^|/)(rvc-build\.json|BlackwhaleRVC-Dev\.exe|presets\.json|ui_state\.json|settings-restore-journal\.json)$|^(tests|\.git|before|profiles|recordings|docs/measurements|assets/weights|assets/indices)/'
 })
 if($forbidden.Count){throw 'Private content found in payload.'}
-foreach($locale in @('zh_CN','zh_TW')){
+$installerLanguages=@('en_US','ko_KR','ja_JP','zh_CN','zh_TW','es_ES','pt_BR','ru_RU','fr_FR','de_DE')
+foreach($locale in $installerLanguages){
   if(-not $lookup.ContainsKey("i18n/locale/$locale.json")){throw "Missing locale: $locale"}
 }
 $file=Get-Item -LiteralPath $installer
@@ -68,7 +69,7 @@ $record=[ordered]@{
   actual_model_switch_listening_test=$false;full_installer_install_uninstall_test=$false
   development_user_data_isolation_implemented=$true
   installer_copyright=$copyright;copyright_notice_verified=$true
-  single_window_installer=$true;scope_options=@('current_user','all_users');installer_languages=@('en_US','ko_KR','ja_JP','zh_CN','zh_TW')
+  single_window_installer=$true;scope_options=@('current_user','all_users');installer_languages=$installerLanguages
   installer_engine_sha256=$wrapper.engine_sha256;installer_cancel_rollback_tested=$wrapper.cancel_rolls_back;all_users_elevation_tested=$false
 }
 $record|ConvertTo-Json -Depth 5|Set-Content "$root\records\release-verification.json" -Encoding utf8

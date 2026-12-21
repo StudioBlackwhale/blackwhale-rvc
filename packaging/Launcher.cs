@@ -93,9 +93,7 @@ internal static class Launcher
             if (args.Length == 0) running = new Mutex(false, "BlackwhaleRVCv2Client");
             if (!UpgradeReady(root))
             {
-                string message = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko"
-                    ? "4.0 업데이트 완료를 확인할 수 없습니다. 설치가 끝난 뒤 다시 실행하세요. 설치가 중단됐다면 복구 폴더를 보존하세요."
-                    : "The 4.0 upgrade is incomplete or cannot be verified. Wait for setup to finish. If interrupted, keep the recovery folder.";
+                string message = LauncherText.Get(LauncherText.Problem.Upgrade);
                 message += Environment.NewLine + root + ".upgrade-4.0";
                 if (args.Length == 0) MessageBox.Show(message, "Blackwhale RVCv2 Client", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 else { try { Console.Error.WriteLine(message); } catch {} }
@@ -135,7 +133,7 @@ internal static class Launcher
         }
         catch (Exception error)
         {
-            if(args.Length==0)MessageBox.Show(error.Message, "Blackwhale RVCv2 Client", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if(args.Length==0)MessageBox.Show(LauncherText.Failure(error), "Blackwhale RVCv2 Client", MessageBoxButtons.OK, MessageBoxIcon.Error);
             else { try { Console.Error.WriteLine(error.ToString()); } catch {} }
             return 1;
         }

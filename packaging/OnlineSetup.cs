@@ -146,16 +146,6 @@ static class OnlineSetup
         }
         return volumes;
     }
-    internal static string Space(string destination,bool machine,bool resume,int lang) {
-        try {
-            var file=ReadCatalog().packages[0].files[0];
-            bool media=Media(file)!=null;
-            var bytes=Required(destination,machine,resume,file,media);
-            var needs=bytes.Select(p=>p.Key.TrimEnd('\\')+" "+(Math.Ceiling(p.Value/100000000.0)/10).ToString("0.0",CultureInfo.InvariantCulture)+" GB");
-            string space=String.Join("   ",needs);
-            return media?String.Format(L("offlineSize",lang),space):String.Format(L("onlineSize",lang),Size(),space);
-        } catch { return L("checkPath",lang); }
-    }
     internal static string FormatSize(long bytes) {
         if(bytes<1000000)return bytes.ToString("N0",CultureInfo.InvariantCulture)+" B";
         if(bytes<1000000000)return (bytes/1000000.0).ToString("0.00",CultureInfo.InvariantCulture)+" MB";
@@ -167,14 +157,17 @@ static class OnlineSetup
         Action<string,long> report,CancellationToken token) {
         if(workerInput!=null)throw new InvalidOperationException();
         token.ThrowIfCancellationRequested();
-        var plan=ReadCatalog();
+        Catalog plan;
+        try {plan=ReadCatalog();}
+        catch(InvalidDataException){throw DownloadError.InvalidCatalog();}
+        catch(ArgumentException){throw DownloadError.InvalidCatalog();}
+        catch(InvalidOperationException){throw DownloadError.InvalidCatalog();}
         var file=plan.packages[0].files[0];
         string[] media=Media(file);
         var volumes=Required(destination,machine,resume,file,media!=null);
         foreach(var volume in volumes) {
             token.ThrowIfCancellationRequested();
-            if(new DriveInfo(volume.Key).AvailableFreeSpace<volume.Value)
-                throw new IOException(SetupText.Get("disk",lang));
+            SetupSpaceException.Require(volume.Key,volume.Value,key=>SetupText.Get(key,lang));
         }
         if(media!=null) {
             report(L("media",lang),0);
@@ -217,21 +210,19 @@ static class OnlineSetup
     }
 
     static readonly Dictionary<string,string[]> Strings=new Dictionary<string,string[]> {
-        {"onlineSize",new[]{"Download {0}    •    Space required  {1}","다운로드 {0}    ·    필요 공간  {1}","ダウンロード {0}    ·    必要容量  {1}","下载 {0}    ·    所需空间  {1}","下載 {0}    ·    所需空間  {1}"}},
-        {"offlineSize",new[]{"Space required  {0}","필요 공간  {0}","必要容量  {0}","所需空间  {0}","所需空間  {0}"}},
-        {"checkPath",new[]{"Check your installation and temporary folders.","설치 경로와 임시 폴더를 확인하세요.","インストール先と一時フォルダーを確認してください。","请检查安装和临时文件夹。","請檢查安裝和暫存資料夾。"}},
-        {"prepare",new[]{"Preparing installation files","설치 파일 준비 중","インストールファイルの準備中","正在准备安装文件","正在準備安裝檔案"}},
-        {"transfer",new[]{"Downloading installation data","설치 데이터 다운로드 중","インストールデータをダウンロード中","正在下载安装数据","正在下載安裝資料"}},
-        {"verify",new[]{"Verifying installation data","설치 데이터 확인 중","インストールデータを確認中","正在验证安装数据","正在驗證安裝資料"}},
-        {"media",new[]{"Using local installation data","로컬 설치 데이터 사용 중","ローカルのインストールデータを使用中","正在使用本地安装数据","正在使用本機安裝資料"}},
-        {"retry",new[]{"Retry","다시 시도","再試行","重试","重試"}},
-        {"reconnect",new[]{"Reconnecting","다시 연결 중","再接続中","正在重新连接","正在重新連線"}},
-        {"paused",new[]{"Setup files could not be prepared","설치 파일을 준비하지 못했습니다","インストールファイルを準備できませんでした","无法准备安装文件","無法準備安裝檔案"}},
-        {"stopped",new[]{"Open this setup again to resume the download.","이 설치 프로그램을 다시 열면 중단한 부분부터 이어받을 수 있습니다.","再度セットアップを実行するとダウンロードを再開できます。","再次打开此安装程序即可继续下载。","再次開啟這個安裝程式即可繼續下載。"}},
-        {"closeClient",new[]{"Close RVC and retry. Setup will reuse the downloaded data.","RVC를 종료한 뒤 다시 시도하세요. 받은 데이터는 그대로 사용합니다.","RVC を終了して再試行してください。取得済みのデータを再利用します。","请关闭 RVC 后重试。将重新使用已下载的数据。","請關閉 RVC 後重試。將重複使用已下載的資料。"}},
-        {"recover",new[]{"Check connection and disk space, then retry. Setup will reuse saved data.","네트워크와 여유 공간을 확인하고 다시 시도하세요. 받은 데이터는 이어서 사용합니다.","接続と空き容量を確認し、再試行してください。保存済みのデータを再利用します。","请检查网络和磁盘空间后重试。将重复使用已保存的数据。","請檢查網路和磁碟空間後重試。將重複使用已儲存的資料。"}},
-        {"cached",new[]{"Ready to install","설치 준비 완료","インストールの準備完了","准备安装","準備安裝"}}
+        {"prepare",new[]{"Preparing installation files","설치 파일 준비 중","インストールファイルの準備中","正在准备安装文件","正在準備安裝檔案","Preparando los archivos de instalación","Preparando os arquivos de instalação","Подготовка установочных файлов","Préparation des fichiers d’installation","Installationsdateien werden vorbereitet"}},
+        {"transfer",new[]{"Downloading installation data","설치 데이터 다운로드 중","インストールデータをダウンロード中","正在下载安装数据","正在下載安裝資料","Descargando los datos de instalación","Baixando os dados de instalação","Загрузка установочных данных","Téléchargement des données d’installation","Installationsdaten werden heruntergeladen"}},
+        {"verify",new[]{"Verifying installation data","설치 데이터 확인 중","インストールデータを確認中","正在验证安装数据","正在驗證安裝資料","Verificando los datos de instalación","Verificando os dados de instalação","Проверка установочных данных","Vérification des données d’installation","Installationsdaten werden geprüft"}},
+        {"media",new[]{"Using local installation data","로컬 설치 데이터 사용 중","ローカルのインストールデータを使用中","正在使用本地安装数据","正在使用本機安裝資料","Usando los datos de instalación locales","Usando os dados de instalação locais","Используются локальные установочные данные","Utilisation des données d’installation locales","Lokale Installationsdaten werden verwendet"}},
+        {"retry",new[]{"Retry","다시 시도","再試行","重试","重試","Reintentar","Tentar novamente","Повторить","Réessayer","Erneut versuchen"}},
+        {"reconnect",new[]{"Reconnecting","다시 연결 중","再接続中","正在重新连接","正在重新連線","Reconectando","Reconectando","Повторное подключение","Reconnexion","Verbindung wird wiederhergestellt"}},
+        {"paused",new[]{"Setup files could not be prepared","설치 파일을 준비하지 못했습니다","インストールファイルを準備できませんでした","无法准备安装文件","無法準備安裝檔案","No se pudieron preparar los archivos","Falha ao preparar os arquivos de instalação","Не удалось подготовить файлы установки","Échec de la préparation des fichiers","Vorbereitung der Dateien fehlgeschlagen"}},
+        {"stopped",new[]{"Open this setup again to resume the download.","이 설치 프로그램을 다시 열면 중단한 부분부터 이어받을 수 있습니다.","再度セットアップを実行するとダウンロードを再開できます。","再次打开此安装程序即可继续下载。","再次開啟這個安裝程式即可繼續下載。","Vuelve a abrir este instalador para reanudar la descarga.","Abra este instalador novamente para retomar o download.","Снова откройте этот установщик, чтобы продолжить загрузку.","Rouvrez ce programme d’installation pour reprendre le téléchargement.","Öffnen Sie dieses Installationsprogramm erneut, um den Download fortzusetzen."}},
+        {"closeClient",new[]{"Close RVC and retry. Setup will reuse the downloaded data.","RVC를 종료한 뒤 다시 시도하세요. 받은 데이터는 그대로 사용합니다.","RVC を終了して再試行してください。取得済みのデータを再利用します。","请关闭 RVC 后重试。将重新使用已下载的数据。","請關閉 RVC 後重試。將重複使用已下載的資料。","Cierra RVC y vuelve a intentarlo. Se reutilizarán los datos descargados.","Feche o RVC e tente novamente. Os dados baixados serão reutilizados.","Закройте RVC и повторите попытку. Загруженные данные будут использованы повторно.","Fermez RVC et réessayez. Les données téléchargées seront réutilisées.","Schließen Sie RVC und versuchen Sie es erneut. Bereits geladene Daten werden weiterverwendet."}},
+        {"recover",new[]{"Check connection and disk space, then retry. Setup will reuse saved data.","네트워크와 여유 공간을 확인하고 다시 시도하세요. 받은 데이터는 이어서 사용합니다.","接続と空き容量を確認し、再試行してください。保存済みのデータを再利用します。","请检查网络和磁盘空间后重试。将重复使用已保存的数据。","請檢查網路和磁碟空間後重試。將重複使用已儲存的資料。","Revisa la conexión y el espacio en disco y vuelve a intentarlo. Se reutilizarán los datos guardados.","Verifique a conexão e o espaço em disco e tente novamente. Os dados salvos serão reutilizados.","Проверьте сеть и место на диске. Повторите попытку, чтобы продолжить загрузку.","Vérifiez la connexion et l’espace disque, puis réessayez. Les données enregistrées seront réutilisées.","Prüfen Sie Netzwerk und Speicherplatz. Der Download wird beim nächsten Versuch fortgesetzt."}},
+        {"cached",new[]{"Ready to install","설치 준비 완료","インストールの準備完了","准备安装","準備安裝","Todo listo para instalar","Tudo pronto para instalar","Всё готово к установке","Prêt pour l’installation","Bereit zur Installation"}}
     };
+    internal static IEnumerable<string> Keys {get{return Strings.Keys;}}
     internal static string L(string name,int language){return Strings[name][language];}
 }
 #endif

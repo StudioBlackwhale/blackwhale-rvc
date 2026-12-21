@@ -4,7 +4,6 @@ Keep QFileDialog's navigation/selection implementation. Never change OS settings
 move the pointer, scrape Explorer history, or depend on private Windows pin databases.
 """
 import os
-import re
 import math
 
 from PySide6.QtCore import QDir, QEvent, QObject, QPointF, QRect, QRectF, QSize, QStandardPaths, Qt, QTimer, QUrl
@@ -367,10 +366,12 @@ class FileDialogStyle(QObject):
                       '選択' if self.dialog.fileMode() == QFileDialog.Directory else '開く')
             self.dialog.setLabelText(QFileDialog.Accept, tr(accept))
             self.dialog.setLabelText(QFileDialog.Reject, tr('キャンセル'))
-            for role in (QFileDialog.LookIn, QFileDialog.FileName, QFileDialog.FileType):
-                text = self.dialog.labelText(role)
-                text = re.sub(r'\s*\(&?[A-Za-z]\)', '', text).replace('&', '')
-                self.dialog.setLabelText(role, text)
+            # Some qtbase catalogs omit the field labels or their mnemonics.
+            # Use stable, accelerator-free sources even after a language change.
+            self.dialog.setLabelText(QFileDialog.LookIn, tr('場所：'))
+            name = 'フォルダー：' if self.dialog.fileMode() == QFileDialog.Directory else 'ファイル名：'
+            self.dialog.setLabelText(QFileDialog.FileName, tr(name))
+            self.dialog.setLabelText(QFileDialog.FileType, tr('ファイルの種類：'))
             if sidebar:
                 model = sidebar.model()
                 for row in range(model.rowCount()):

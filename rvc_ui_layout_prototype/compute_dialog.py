@@ -122,6 +122,37 @@ def _cuda_names():
     return [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())]
 
 
+class _CheckLabel(QLabel):
+    """Keep the option text clickable when the checkbox occupies its own column."""
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.buddy().click()
+            event.accept()
+        else:
+            super().mouseReleaseEvent(event)
+
+
+def _add_cuda_option(form, title, description, checked):
+    check = checkbox('', checked)
+    check.setFixedSize(24, 28)
+    label = _CheckLabel(title)
+    label.setCursor(Qt.PointingHandCursor)
+    label.setBuddy(check)
+    check.setAccessibleName(label.text())
+    for control in (label, check):
+        control.setToolTip(description)
+    hint = settings_detail_hint(description)
+    form.addRow(label, check)
+    form.addRow(hint)
+    return label, check, hint
+
+
 class ComputeDialog(QDialog):
     def __init__(self, root, data_dir, parent=None, adapters=None):
         super().__init__(parent)
@@ -145,21 +176,17 @@ class ComputeDialog(QDialog):
                 background: #F7F8FA; color: #63738B; border-color: #DFE4EC;
             }
         ''')
-        self.setMinimumSize(520, 330)
+        self.setMinimumWidth(520)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(14)
-        options = QVBoxLayout()
-        options.setContentsMargins(0, 0, 0, 0)
-        options.setSpacing(4)
-        layout.addLayout(options)
         form = QFormLayout()
         form.setContentsMargins(0, 0, 0, 0)
         form.setHorizontalSpacing(18)
         form.setVerticalSpacing(SETTINGS_ROW_SPACING)
         form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        options.addLayout(form)
+        layout.addLayout(form)
 
         self.mode_combo = combo_box([tr(text) for _, text in MODE_LABELS], expand=True)
         enabled = self._winml_available and bool(
@@ -177,25 +204,14 @@ class ComputeDialog(QDialog):
         self.gpu_label.setBuddy(self.gpu_combo)
         form.addRow(self.gpu_label, self.gpu_combo)
 
-        self.fp32_check = checkbox('')
-        self.fp32_check.setFixedSize(24, 28)
-        self.fp32_check.setAccessibleName(tr('FP32を強制'))
-        self.fp32_check.setChecked(self._initial.force_fp32)
-        self.fp32_label = QLabel('FP32を強制')
-        self.fp32_label.setBuddy(self.fp32_check)
-        fp32_help = '半精度（FP16）を使わず、常に単精度（FP32）で計算します。処理時間とGPUメモリ使用量が増える場合があります。'
-        for control in (self.fp32_label, self.fp32_check):
-            control.setToolTip(fp32_help)
-        form.addRow(self.fp32_label, self.fp32_check)
-        self.fp32_hint = settings_detail_hint(fp32_help)
-        options.addWidget(self.fp32_hint)
-
-        self.dpdfnet_cuda_check = checkbox('AI入力ノイズ除去にCUDAを使用', self._initial.dpdfnet_cuda)
-        denoise_help = 'リアルタイム変換とファイル変換に適用されます。CUDAが使えない場合はCPUを使用します。'
-        self.dpdfnet_cuda_check.setToolTip(denoise_help)
-        self.dpdfnet_cuda_hint = settings_detail_hint(denoise_help)
-        options.addWidget(self.dpdfnet_cuda_check)
-        options.addWidget(self.dpdfnet_cuda_hint)
+        self.fp32_label, self.fp32_check, self.fp32_hint = _add_cuda_option(
+            form, 'FP32を強制',
+            '半精度（FP16）を使わず、常に単精度（FP32）で計算します。処理時間とGPUメモリ使用量が増える場合があります。',
+            self._initial.force_fp32)
+        self.dpdfnet_cuda_label, self.dpdfnet_cuda_check, self.dpdfnet_cuda_hint = _add_cuda_option(
+            form, 'AI入力ノイズ除去にCUDAを使用',
+            'リアルタイム変換とファイル変換に適用されます。CUDAが使えない場合はCPUを使用します。',
+            self._initial.dpdfnet_cuda)
 
         self.hint = QLabel('')
         self.hint.setObjectName('SettingsHint')
@@ -325,7 +341,7 @@ class ComputeDialog(QDialog):
             control.setEnabled(choosable)
         # Keep both preferences while switching to a backend where they cannot apply.
         for control in (self.fp32_label, self.fp32_check, self.fp32_hint,
-                        self.dpdfnet_cuda_check, self.dpdfnet_cuda_hint):
+                        self.dpdfnet_cuda_label, self.dpdfnet_cuda_check, self.dpdfnet_cuda_hint):
             control.setVisible(backend == compute_backend.CUDA)
         if backend == compute_backend.WINDOWS_ML:
             provider = PROVIDER_NAMES.get(self._winml_vendor())
@@ -335,6 +351,9 @@ class ComputeDialog(QDialog):
             self.hint.setText(provider + ' · ' + tr(WINML_HINT) if provider else tr(WINML_RECOVERY))
         else:
             self.hint.setText(tr('変更は再起動後に適用されます。'))
+        # New rows and wrapped explanations may need more room after a backend switch.
+        if self.isVisible():
+            self.resize(self.size().expandedTo(self.sizeHint()))
 
     def value(self):
         # Auto can currently resolve to CPU while a saved GPU is disconnected.

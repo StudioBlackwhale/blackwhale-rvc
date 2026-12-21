@@ -20,7 +20,7 @@ class AudioSetupLocalizationTests(unittest.TestCase):
             if lang!='ja_JP':
                 self.assertNotEqual(translated,key)
 
-    def test_all_codes_have_all_five_languages_and_no_raw_details(self):
+    def test_all_codes_have_all_supported_languages_and_no_raw_details(self):
         for code, texts in errors.catalog().items():
             self.assertEqual(set(texts), set(ui_i18n.SUPPORTED_LANGUAGES))
             for language in texts:
@@ -28,7 +28,16 @@ class AudioSetupLocalizationTests(unittest.TestCase):
                 self.assertNotIn('SECRET', message)
                 self.assertNotIn('{path}', message)
                 self.assertIn('audio-setup.json', message)
-                self.assertTrue(texts[language])
+                self.assertTrue(texts[language].strip())
+                expected = errors.catalog()['failed' if code == 'log' else code][language]
+                self.assertEqual(message, expected + '\n' + errors.catalog()['log'][language].format(path='audio-setup.json'))
+                if language != 'en_US':
+                    self.assertNotEqual(texts[language], texts['en_US'])
+
+    def test_malformed_code_and_language_use_safe_fallback(self):
+        for code in ('log', None, {'code': 'raw'}, ['raw']):
+            message = errors.report_message({'error_code': code, 'error': 'raw'}, [], 'check.json')
+            self.assertEqual(message, errors.localized_message('failed', 'en_US', 'check.json'))
 
     def test_typed_codes_keep_existing_exception_types_and_details(self):
         with self.assertRaises(ValueError) as caught:

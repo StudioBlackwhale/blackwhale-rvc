@@ -9,12 +9,24 @@ import threading
 LANGUAGES = {'ko': 'Korean', 'en': 'English', 'ja': 'Japanese', 'zh': 'Chinese'}
 MELO_LANGUAGES = {'ko': 'KR', 'en': 'EN', 'ja': 'JP', 'zh': 'ZH'}
 MELO_ENGLISH = ('EN-Default', 'EN-US', 'EN-BR', 'EN_INDIA', 'EN-AU')
-# Only the four languages installed in this client. Consume URLs as a unit so
+
+# Keep the original choices in their existing order. Speech IDs are separate
+# from the application locale and use the engine's ISO codes without regions.
+BASIC_LANGUAGES = {'auto': '自動検出', 'ko': '한국어', 'en': 'English', 'ja': '日本語', 'zh': '中文'}
+CHATTERBOX_LANGUAGES = {
+    **BASIC_LANGUAGES,
+    'es': 'Español', 'pt': 'Português', 'ru': 'Русский', 'fr': 'Français', 'de': 'Deutsch',
+    'ar': 'العربية', 'da': 'Dansk', 'el': 'Ελληνικά', 'fi': 'Suomi', 'he': 'עברית',
+    'hi': 'हिन्दी', 'it': 'Italiano', 'ms': 'Bahasa Melayu', 'nl': 'Nederlands',
+    'no': 'Norsk', 'pl': 'Polski', 'sv': 'Svenska', 'sw': 'Kiswahili', 'tr': 'Türkçe',
+}
+
+# Auto-detection covers only ko/en/ja/zh. Consume URLs as a unit so
 # a query string cannot trigger a language switch. Include the closing quote
 # in the preceding sentence, even when the period comes before the quote.
 _BOUNDARY = re.compile(
     r'''(?P<url>(?i:https?://|www\.)[^\s。！？"“”‘’「」『』（）]*[\w/#%=-])'''
-    r'''|(?:[。！？!?]+|\.(?=["'”’」』）)\]\s]|$))["'”’」』）)\]]*''')
+    r'''|(?:[。！？!?؟।]+|\.(?=["'”’」』）)\]\s]|$))["'”’」』）)\]]*''')
 _HAN = r'[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]'
 # A short Han heading has no kana of its own. Only borrow the next sentence's
 # language at the start of a line, and keep clear Chinese cues in Chinese.
@@ -88,7 +100,7 @@ def _phrase_cut(text, limit):
         if 0 < token.start() < edge < token.end():
             edge = token.start()
             break
-    breaks = list(re.finditer(r'[\s,，、;；]', text[:edge]))
+    breaks = list(re.finditer(r'[\s,，、;；،؛]', text[:edge]))
     return breaks[-1].end() if breaks and breaks[-1].end() >= limit // 3 else edge
 
 

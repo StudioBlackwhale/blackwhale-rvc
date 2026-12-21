@@ -60,7 +60,7 @@ if ($AutoUpgrade) { $extra += '/define:AUTO_UPGRADE' }
 if ($online.Count) {
     if (!$Preview -and (!$Output -or (Test-Path -LiteralPath $Output))) { throw 'Use a new output file for online setup.' }
     $catalogPath = New-BlackwhaleOnlineCatalog -Options $online -Scratch $Scratch -Slice $Slice -SliceBytes $sliceBytes -SliceHash $sliceHash
-    $extra += @('/define:ONLINE_SETUP', '/codepage:65001', '/reference:System.IO.Compression.dll',
+    $extra += @('/define:ONLINE_SETUP', '/reference:System.IO.Compression.dll',
         "/resource:$catalogPath,download.json", "$PSScriptRoot\OnlineSetup.cs",
         "$PSScriptRoot\online\Catalog.cs", "$PSScriptRoot\online\Storage.cs",
         "$PSScriptRoot\online\WebTransfer.cs", "$PSScriptRoot\online\Runner.cs")
@@ -68,7 +68,7 @@ if ($online.Count) {
 # The approved worker is compiled directly into the wrapper. Only the final
 # overlay-bearing setup image is launched via UAC and signed by the release build.
 $stub = Join-Path $work $(if ($Preview) {'SetupPreview.exe'} else {'SetupStub.exe'})
-$arguments = @('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$stub",
+$arguments = @('/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+',"/out:$stub",
     "/win32icon:$source\rvc_ui_layout_prototype\app_icon_outlined.ico", "/win32manifest:$PSScriptRoot\launcher.manifest",
     '/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Core.dll','/reference:System.Web.Extensions.dll',
     "/resource:$work\engine.sha256,engine.sha256", "/resource:$work\vendor-files.json,vendor-files.json",

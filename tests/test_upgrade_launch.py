@@ -42,7 +42,8 @@ class UpgradeLaunchTests(unittest.TestCase):
         subprocess.run([compiler, '/nologo', '/codepage:65001', '/define:BLACKWHALE_UNIFIED',
                         '/target:winexe', '/platform:x64', '/reference:System.Windows.Forms.dll',
                         '/reference:System.Runtime.Serialization.dll', '/out:BlackwhaleRVC.exe',
-                        ROOT / 'packaging/Launcher.cs'], cwd=cls.app, check=True, timeout=60,
+                        ROOT / 'packaging/Launcher.cs', ROOT / 'packaging/LauncherText.cs'],
+                       cwd=cls.app, check=True, timeout=60,
                        creationflags=subprocess.CREATE_NO_WINDOW)
 
     def setUp(self):
@@ -53,8 +54,22 @@ class UpgradeLaunchTests(unittest.TestCase):
         # Exit 73 proves Python actually ran. No app.py, user data or installed runtime is used.
         result = subprocess.run([self.app / 'BlackwhaleRVC.exe', '-I', '-B', '-S', '-c',
                                  'raise SystemExit(73)'], cwd=self.app.parent,
+                                env=dict(os.environ, LOCALAPPDATA=str(self.folder / 'local')),
                                 capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertEqual(result.returncode, expected, result.stderr)
+        return result.stderr
+
+    def test_update_warning_uses_saved_language_then_install_language(self):
+        marker = self.app / 'install-language.json'
+        marker.write_text(json.dumps({'language': 'de_DE'}), encoding='utf-8-sig')
+        self.addCleanup(marker.unlink)
+        saved = self.folder / 'local' / 'NewRVCv2 Realtime Client' / 'ui_state.json'
+        saved.parent.mkdir(parents=True)
+        saved.write_text(json.dumps({'language': 'es_ES', 'other': [True, None]}), encoding='utf-8')
+        self.assertIn(b'carpeta', self.run_probe(31))
+        for invalid in ('{', 'null', '{"language":"not_supported"}'):
+            saved.write_text(invalid, encoding='utf-8')
+            self.assertIn(b'Wiederherstellungsordner', self.run_probe(31))
 
     def record(self, phase, root=None):
         value = dict(root=str(root or self.app), phase=phase, attempt='a' * 24,

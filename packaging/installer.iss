@@ -55,28 +55,77 @@ DisableDirPage=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "zh_CN"; MessagesFile: "zh_CN.isl"
+Name: "zh_TW"; MessagesFile: "zh_TW.isl"
+Name: "es_ES"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "pt_BR"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "ru_RU"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "fr_FR"; MessagesFile: "compiler:Languages\French.isl"
+Name: "de_DE"; MessagesFile: "compiler:Languages\German.isl"
 
 [CustomMessages]
 english.ExistingInstall=Setup cannot safely use this folder. Check the installed version, location and installation scope.
 korean.ExistingInstall=기존 설치를 덮어쓸 수 없습니다. 기존 파일은 보존하고 설치 버전과 폴더를 확인하세요.
 japanese.ExistingInstall=既存のインストールは上書きできません。バージョンとフォルダーを確認してください。
+es_ES.ExistingInstall=No se puede usar esta carpeta de forma segura. Comprueba la versión instalada, la ubicación y el ámbito de instalación.
+pt_BR.ExistingInstall=Não é seguro usar esta pasta. Confira a versão instalada, o local e o escopo da instalação.
+ru_RU.ExistingInstall=Нельзя безопасно использовать эту папку. Проверьте версию, путь и область установки.
+fr_FR.ExistingInstall=Ce dossier ne peut pas être utilisé en toute sécurité. Vérifiez la version installée, l’emplacement et le périmètre d’installation.
+de_DE.ExistingInstall=Dieser Ordner kann nicht sicher verwendet werden. Prüfen Sie Version, Pfad und Installationsbereich.
+zh_CN.ExistingInstall=无法安全使用此文件夹。请检查已安装的版本、位置和安装范围。
+zh_TW.ExistingInstall=無法安全使用此資料夾。請檢查已安裝的版本、位置和安裝範圍。
 #ifdef AutoUpgrade
 english.UpgradeLabel=Update to 4.0
 korean.UpgradeLabel=4.0으로 업데이트
 japanese.UpgradeLabel=4.0 に更新
+es_ES.UpgradeLabel=Actualizar a 4.0
+pt_BR.UpgradeLabel=Atualizar para 4.0
+ru_RU.UpgradeLabel=Обновление до 4.0
+fr_FR.UpgradeLabel=Mise à jour vers la version 4.0
+de_DE.UpgradeLabel=Update auf 4.0
+zh_CN.UpgradeLabel=更新至 4.0
+zh_TW.UpgradeLabel=更新至 4.0
 english.InstalledVersion=Version 4.0 is already registered. Setup will not overwrite it.
 korean.InstalledVersion=4.0이 이미 설치되어 있어 덮어쓰지 않습니다.
 japanese.InstalledVersion=4.0 は既にインストールされているため上書きしません。
+es_ES.InstalledVersion=La versión 4.0 ya está registrada. No se sobrescribirá.
+pt_BR.InstalledVersion=A versão 4.0 já está registrada e não será substituída.
+ru_RU.InstalledVersion=Версия 4.0 уже зарегистрирована и не будет перезаписана.
+fr_FR.InstalledVersion=La version 4.0 est déjà enregistrée. Elle ne sera pas remplacée.
+de_DE.InstalledVersion=Version 4.0 ist bereits registriert und wird nicht überschrieben.
+zh_CN.InstalledVersion=已注册 4.0 版，不会将其覆盖。
+zh_TW.InstalledVersion=已登錄 4.0 版，系統不會覆寫。
 english.PendingDriver=Launch the existing client to finish pending audio setup before updating.
 korean.PendingDriver=기존 프로그램을 실행해 보류된 오디오 설정을 마친 뒤 업데이트하세요.
 japanese.PendingDriver=更新前に既存のアプリを起動し、保留中のオーディオ設定を完了してください。
+es_ES.PendingDriver=Abre el cliente instalado para terminar de configurar el audio antes de actualizar.
+pt_BR.PendingDriver=Abra o cliente instalado para concluir a configuração de áudio antes de atualizar.
+ru_RU.PendingDriver=Перед обновлением запустите установленный клиент, чтобы завершить настройку звука.
+fr_FR.PendingDriver=Avant la mise à jour, lancez le client installé pour terminer la configuration audio.
+de_DE.PendingDriver=Starten Sie vor dem Update den installierten Client, um die Audioeinrichtung abzuschließen.
+zh_CN.PendingDriver=请先启动现有客户端，完成音频设置后再更新。
+zh_TW.PendingDriver=請先啟動現有用戶端，完成音訊設定後再更新。
 english.CleanupPending=Version 4.0 is installed. Some files from the previous version could not be removed. Keep the recovery folder.
 korean.CleanupPending=4.0 설치를 완료했습니다. 이전 버전의 일부 파일을 지우지 못했습니다. 복구 폴더를 보존해 주세요.
 japanese.CleanupPending=4.0 をインストールしました。古いファイルの一部を削除できませんでした。復旧フォルダーを保持してください。
+es_ES.CleanupPending=Se instaló la versión 4.0. No se pudieron eliminar algunos archivos de la versión anterior. Conserva la carpeta de recuperación.
+pt_BR.CleanupPending=A versão 4.0 foi instalada. Alguns arquivos da versão anterior não foram removidos. Mantenha a pasta de recuperação.
+ru_RU.CleanupPending=Версия 4.0 установлена. Некоторые файлы предыдущей версии не удалось удалить. Сохраните папку восстановления.
+fr_FR.CleanupPending=La version 4.0 est installée. Certains fichiers de l’ancienne version n’ont pas pu être supprimés. Conservez le dossier de récupération.
+de_DE.CleanupPending=Version 4.0 ist installiert. Einige Dateien der Vorgängerversion konnten nicht entfernt werden. Behalten Sie den Wiederherstellungsordner.
+zh_CN.CleanupPending=已安装 4.0 版。无法删除旧版本的部分文件，请保留恢复文件夹。
+zh_TW.CleanupPending=已安裝 4.0 版。無法刪除舊版的部分檔案，請保留復原資料夾。
 #endif
 english.UninstallBlocked=Remove the Chatterbox add-on first. If an update was interrupted, rerun the same installer to finish recovery before removing the client.
 korean.UninstallBlocked=Chatterbox 추가팩을 먼저 제거하세요. 업데이트가 중단됐다면 같은 설치 파일로 복구를 마친 뒤 본체를 제거하세요.
 japanese.UninstallBlocked=Chatterbox アドオンを先に削除してください。更新が中断された場合は同じインストーラーで復旧後に削除してください。
+es_ES.UninstallBlocked=Desinstala primero el complemento Chatterbox. Si se interrumpió una actualización, vuelve a ejecutar el mismo instalador para completar la recuperación antes de desinstalar el cliente.
+pt_BR.UninstallBlocked=Remova primeiro o complemento Chatterbox. Se uma atualização foi interrompida, execute o mesmo instalador novamente para concluir a recuperação antes de remover o cliente.
+ru_RU.UninstallBlocked=Сначала удалите дополнение Chatterbox. Если обновление было прервано, перед удалением клиента снова запустите тот же установщик, чтобы завершить восстановление.
+fr_FR.UninstallBlocked=Désinstallez d’abord le module Chatterbox. Si une mise à jour a été interrompue, relancez le même programme d’installation pour terminer la récupération avant de désinstaller le client.
+de_DE.UninstallBlocked=Entfernen Sie zuerst das Chatterbox-Zusatzpaket. Bei einem unterbrochenen Update schließen Sie die Wiederherstellung mit demselben Installationsprogramm ab, bevor Sie den Client entfernen.
+zh_CN.UninstallBlocked=请先移除 Chatterbox 扩展包。如果更新曾中断，请再次运行同一安装程序完成恢复后再卸载客户端。
+zh_TW.UninstallBlocked=請先移除 Chatterbox 擴充套件。若更新曾中斷，請再次執行同一安裝程式完成復原後，再解除安裝用戶端。
 english.VirtualAudio=Virtual audio
 english.CableTask=Set up VB-CABLE if missing. Keep existing device names.
 english.DesktopTask=Create a desktop shortcut
@@ -86,67 +135,228 @@ korean.CableTask=VB-CABLE이 없으면 설정합니다. 기존 장치 이름은 
 korean.DesktopTask=바탕 화면에 바로가기 만들기
 korean.OpenClient=Blackwhale RVCv2 Client 실행
 japanese.VirtualAudio=仮想オーディオ
+es_ES.VirtualAudio=Audio virtual
+pt_BR.VirtualAudio=Áudio virtual
+ru_RU.VirtualAudio=Виртуальный звук
+fr_FR.VirtualAudio=Audio virtuel
+de_DE.VirtualAudio=Virtuelles Audio
+zh_CN.VirtualAudio=虚拟音频
+zh_TW.VirtualAudio=虛擬音訊
 japanese.CableTask=VB-CABLE がない場合に設定します。現在のデバイス名は変更しません。
+es_ES.CableTask=Configurar VB-CABLE si falta. Mantener los nombres actuales de los dispositivos.
+pt_BR.CableTask=Configurar o VB-CABLE se necessário. Manter os nomes dos dispositivos.
+ru_RU.CableTask=Настроить VB-CABLE, если он отсутствует. Сохранить имена устройств.
+fr_FR.CableTask=Configurer VB-CABLE s’il est absent. Conserver les noms des périphériques.
+de_DE.CableTask=VB-CABLE bei Bedarf einrichten. Gerätenamen beibehalten.
+zh_CN.CableTask=如未安装 VB-CABLE 则进行设置，保留现有设备名称。
+zh_TW.CableTask=若未安裝 VB-CABLE 則進行設定，保留現有裝置名稱。
 japanese.DesktopTask=デスクトップにショートカットを作成
+es_ES.DesktopTask=Crear un acceso directo en el escritorio
+pt_BR.DesktopTask=Criar um atalho na área de trabalho
+ru_RU.DesktopTask=Создать ярлык на рабочем столе
+fr_FR.DesktopTask=Créer un raccourci sur le Bureau
+de_DE.DesktopTask=Desktopverknüpfung erstellen
+zh_CN.DesktopTask=创建桌面快捷方式
+zh_TW.DesktopTask=建立桌面捷徑
 japanese.OpenClient=Blackwhale RVCv2 Client を起動
+es_ES.OpenClient=Abrir Blackwhale RVCv2 Client
+pt_BR.OpenClient=Abrir o Blackwhale RVCv2 Client
+ru_RU.OpenClient=Запустить Blackwhale RVCv2 Client
+fr_FR.OpenClient=Ouvrir Blackwhale RVCv2 Client
+de_DE.OpenClient=Blackwhale RVCv2 Client öffnen
+zh_CN.OpenClient=打开 Blackwhale RVCv2 Client
+zh_TW.OpenClient=開啟 Blackwhale RVCv2 Client
 
 english.CableCheck=Check for VB-CABLE. Use official Blackwhale Setup to install a new driver.
 korean.CableCheck=VB-CABLE을 확인합니다. 새 드라이버가 필요하면 공식 Blackwhale 설치 프로그램을 사용하세요.
 japanese.CableCheck=VB-CABLE を確認します。新規導入には公式 Blackwhale セットアップを使用してください。
+es_ES.CableCheck=Comprobar VB-CABLE. Para instalar un controlador nuevo, usa el instalador oficial de Blackwhale.
+pt_BR.CableCheck=Verificar o VB-CABLE. Use o instalador oficial do Blackwhale para instalar um novo driver.
+ru_RU.CableCheck=Проверить VB-CABLE. Для установки драйвера используйте официальный установщик Blackwhale.
+fr_FR.CableCheck=Vérifier VB-CABLE. Pour un nouveau pilote, utilisez le programme d’installation officiel de Blackwhale.
+de_DE.CableCheck=VB-CABLE prüfen. Neue Treiber mit dem offiziellen Blackwhale-Installationsprogramm installieren.
+zh_CN.CableCheck=检查 VB-CABLE。如需新驱动程序，请使用 Blackwhale 官方安装程序。
+zh_TW.CableCheck=檢查 VB-CABLE。如需新驅動程式，請使用 Blackwhale 官方安裝程式。
 english.CableUseSetup=VB-CABLE is missing. Install the driver from VB-Audio before using virtual audio.
 korean.CableUseSetup=VB-CABLE이 없습니다. 가상 오디오를 사용하려면 VB-Audio의 드라이버를 설치하세요.
 japanese.CableUseSetup=VB-CABLE がありません。仮想オーディオを使うには VB-Audio のドライバーをインストールしてください。
+es_ES.CableUseSetup=Falta VB-CABLE. Instala el controlador de VB-Audio antes de usar el audio virtual.
+pt_BR.CableUseSetup=O VB-CABLE não foi encontrado. Instale o driver da VB-Audio antes de usar o áudio virtual.
+ru_RU.CableUseSetup=VB-CABLE не найден. Для виртуального звука установите драйвер от VB-Audio.
+fr_FR.CableUseSetup=VB-CABLE est absent. Installez le pilote de VB-Audio avant d’utiliser l’audio virtuel.
+de_DE.CableUseSetup=VB-CABLE fehlt. Installieren Sie vor der Verwendung von virtuellem Audio den Treiber von VB-Audio.
+zh_CN.CableUseSetup=缺少 VB-CABLE。请先安装 VB-Audio 提供的驱动程序再使用虚拟音频。
+zh_TW.CableUseSetup=缺少 VB-CABLE。請先安裝 VB-Audio 提供的驅動程式再使用虛擬音訊。
 english.CableInvalid=VB-CABLE verification failed. The driver was not installed.
 korean.CableInvalid=VB-CABLE 파일 검증에 실패해 드라이버를 설치하지 않았습니다.
 japanese.CableInvalid=VB-CABLE のファイルを検証できなかったため、ドライバーをインストールしませんでした。
+es_ES.CableInvalid=No se pudo verificar VB-CABLE. El controlador no se instaló.
+pt_BR.CableInvalid=Não foi possível verificar o VB-CABLE. O driver não foi instalado.
+ru_RU.CableInvalid=Не удалось проверить VB-CABLE. Драйвер не установлен.
+fr_FR.CableInvalid=Échec de la vérification de VB-CABLE. Le pilote n’a pas été installé.
+de_DE.CableInvalid=VB-CABLE konnte nicht überprüft werden. Der Treiber wurde nicht installiert.
+zh_CN.CableInvalid=VB-CABLE 验证失败，未安装驱动程序。
+zh_TW.CableInvalid=VB-CABLE 驗證失敗，未安裝驅動程式。
 english.AudioPending=The client is installed. Audio detection will run again on the next launch.
 korean.AudioPending=클라이언트가 설치되었습니다. 다음 실행 시 오디오 장치를 다시 확인합니다.
 japanese.AudioPending=クライアントをインストールしました。次回起動時にオーディオデバイスを再確認します。
+es_ES.AudioPending=Se instaló el cliente. Al volver a abrirlo, se intentará detectar los dispositivos de audio de nuevo.
+pt_BR.AudioPending=O cliente foi instalado. Os dispositivos de áudio serão detectados novamente na próxima inicialização.
+ru_RU.AudioPending=Клиент установлен. Поиск аудиоустройств повторится при следующем запуске.
+fr_FR.AudioPending=Le client est installé. La détection des périphériques audio reprendra au prochain lancement.
+de_DE.AudioPending=Der Client ist installiert. Beim nächsten Start wird erneut nach Audiogeräten gesucht.
+zh_CN.AudioPending=客户端已安装。下次启动时将重新检测音频设备。
+zh_TW.AudioPending=用戶端已安裝。下次啟動時會重新偵測音訊裝置。
 english.AudioDetect=Audio device detection failed. No driver was installed or removed.
 korean.AudioDetect=장치를 확인하지 못했습니다. 드라이버를 설치하거나 제거하지 않았습니다.
 japanese.AudioDetect=デバイスを検出できませんでした。ドライバーの追加や削除は行っていません。
+es_ES.AudioDetect=No se detectaron los dispositivos de audio. No se instaló ni quitó ningún controlador.
+pt_BR.AudioDetect=Falha ao detectar dispositivos de áudio. Nenhum driver foi instalado ou removido.
+ru_RU.AudioDetect=Ошибка поиска аудиоустройств. Драйверы не устанавливались и не удалялись.
+fr_FR.AudioDetect=Échec de la détection des périphériques audio. Aucun pilote n’a été installé ou supprimé.
+de_DE.AudioDetect=Audiogeräte konnten nicht erkannt werden. Es wurden keine Treiber installiert oder entfernt.
+zh_CN.AudioDetect=音频设备检测失败。未安装或移除任何驱动程序。
+zh_TW.AudioDetect=音訊裝置偵測失敗。未安裝或移除任何驅動程式。
 english.AudioDefaults=Could not save the default audio devices. The driver was not installed.
 korean.AudioDefaults=기본 오디오 장치를 기록하지 못해 드라이버를 설치하지 않았습니다.
 japanese.AudioDefaults=既定のオーディオデバイスを保存できなかったため、ドライバーをインストールしませんでした。
+es_ES.AudioDefaults=No se pudieron guardar los dispositivos de audio predeterminados. El controlador no se instaló.
+pt_BR.AudioDefaults=Não foi possível salvar os dispositivos de áudio padrão. O driver não foi instalado.
+ru_RU.AudioDefaults=Не удалось сохранить сведения об аудиоустройствах по умолчанию. Драйвер не установлен.
+fr_FR.AudioDefaults=Impossible d’enregistrer les périphériques audio par défaut. Le pilote n’a pas été installé.
+de_DE.AudioDefaults=Die Standardaudiogeräte konnten nicht gespeichert werden. Der Treiber wurde nicht installiert.
+zh_CN.AudioDefaults=无法保存默认音频设备，未安装驱动程序。
+zh_TW.AudioDefaults=無法儲存預設音訊裝置，未安裝驅動程式。
 english.CableCancelled=VB-CABLE setup was cancelled or could not start.
 korean.CableCancelled=VB-CABLE 설치를 취소했거나 시작하지 못했습니다.
 japanese.CableCancelled=VB-CABLE のインストールがキャンセルされたか開始できませんでした。
+es_ES.CableCancelled=La instalación de VB-CABLE se canceló o no se pudo iniciar.
+pt_BR.CableCancelled=A instalação do VB-CABLE foi cancelada ou não pôde ser iniciada.
+ru_RU.CableCancelled=Установка VB-CABLE отменена или не запустилась.
+fr_FR.CableCancelled=L’installation de VB-CABLE a été annulée ou n’a pas pu démarrer.
+de_DE.CableCancelled=Die Installation von VB-CABLE wurde abgebrochen oder konnte nicht gestartet werden.
+zh_CN.CableCancelled=VB-CABLE 安装已取消或无法启动。
+zh_TW.CableCancelled=VB-CABLE 安裝已取消或無法啟動。
 english.CableRestart=Restart Windows and launch the client to detect VB-CABLE again.
 korean.CableRestart=Windows를 재시작하고 프로그램을 실행해 VB-CABLE을 다시 감지하세요.
 japanese.CableRestart=Windows を再起動し、クライアントを開いて VB-CABLE を再検出してください。
+es_ES.CableRestart=Reinicia Windows y abre el cliente para volver a detectar VB-CABLE.
+pt_BR.CableRestart=Reinicie o Windows e abra o cliente para detectar o VB-CABLE novamente.
+ru_RU.CableRestart=Перезапустите Windows и запустите клиент, чтобы снова обнаружить VB-CABLE.
+fr_FR.CableRestart=Redémarrez Windows et lancez le client pour détecter à nouveau VB-CABLE.
+de_DE.CableRestart=Starten Sie Windows neu und öffnen Sie den Client, um VB-CABLE erneut zu erkennen.
+zh_CN.CableRestart=请重启 Windows 并启动客户端以重新检测 VB-CABLE。
+zh_TW.CableRestart=請重新啟動 Windows，再開啟用戶端以重新偵測 VB-CABLE。
 english.AudioRestore=Default audio device restoration is incomplete. The saved settings were retained.
 korean.AudioRestore=기본 오디오 장치 복원이 끝나지 않아 원래 설정을 보존했습니다.
 japanese.AudioRestore=既定のオーディオデバイスの復元が完了していないため、元の設定を保持しました。
+es_ES.AudioRestore=No se terminaron de restaurar los dispositivos de audio predeterminados. Se mantuvo la configuración guardada.
+pt_BR.AudioRestore=A restauração dos dispositivos de áudio padrão está incompleta. As configurações salvas foram mantidas.
+ru_RU.AudioRestore=Восстановление аудиоустройств по умолчанию не завершено. Сохранённые настройки не изменены.
+fr_FR.AudioRestore=Restauration incomplète des périphériques audio par défaut. Les paramètres enregistrés sont conservés.
+de_DE.AudioRestore=Die Standardaudiogeräte wurden nicht vollständig wiederhergestellt. Die gespeicherten Einstellungen bleiben erhalten.
+zh_CN.AudioRestore=默认音频设备尚未完全恢复，已保留保存的设置。
+zh_TW.AudioRestore=預設音訊裝置尚未完全還原，已保留儲存的設定。
 english.CableVerify=Restart Windows after installing a driver. For existing devices, check that VB-CABLE is enabled in Sound settings.
 korean.CableVerify=VB-CABLE 장치가 준비되지 않았습니다. 새 드라이버 설치 후에는 재부팅하고, 기존 장치는 Windows 소리 설정에서 활성화 여부를 확인하세요.
 japanese.CableVerify=ドライバーのインストール後は Windows を再起動してください。既存のデバイスはサウンド設定で VB-CABLE が有効か確認してください。
+es_ES.CableVerify=Si instalaste el controlador, reinicia Windows. Si el dispositivo ya estaba instalado, verifica que VB-CABLE esté habilitado en la configuración de sonido.
+pt_BR.CableVerify=Reinicie o Windows após instalar o driver. Se o dispositivo já estava instalado, verifique se o VB-CABLE está ativado nas configurações de som.
+ru_RU.CableVerify=После установки драйвера перезапустите Windows. Для существующих устройств проверьте, включён ли VB-CABLE в параметрах звука.
+fr_FR.CableVerify=Après l’installation d’un pilote, redémarrez Windows. Pour les périphériques existants, vérifiez que VB-CABLE est activé dans les paramètres audio.
+de_DE.CableVerify=Starten Sie Windows nach der Treiberinstallation neu. Prüfen Sie bei vorhandenen Geräten, ob VB-CABLE in den Soundeinstellungen aktiviert ist.
+zh_CN.CableVerify=安装驱动程序后请重启 Windows。对于现有设备，请检查声音设置中是否已启用 VB-CABLE。
+zh_TW.CableVerify=安裝驅動程式後請重新啟動 Windows。若裝置已存在，請確認音效設定中已啟用 VB-CABLE。
 english.RemoveTitle=Uninstall Blackwhale RVCv2
 korean.RemoveTitle=Blackwhale RVCv2 제거
 japanese.RemoveTitle=Blackwhale RVCv2 のアンインストール
+es_ES.RemoveTitle=Desinstalar Blackwhale RVCv2
+pt_BR.RemoveTitle=Desinstalar o Blackwhale RVCv2
+ru_RU.RemoveTitle=Удаление Blackwhale RVCv2
+fr_FR.RemoveTitle=Désinstaller Blackwhale RVCv2
+de_DE.RemoveTitle=Blackwhale RVCv2 deinstallieren
+zh_CN.RemoveTitle=卸载 Blackwhale RVCv2
+zh_TW.RemoveTitle=解除安裝 Blackwhale RVCv2
 english.RemoveInfo=Uninstall the client. The VB-CABLE driver, your models and recordings will be kept.
 korean.RemoveInfo=프로그램을 제거합니다. VB-CABLE 드라이버와 사용자 모델·녹음 파일은 유지합니다.
 japanese.RemoveInfo=クライアントを削除します。VB-CABLE ドライバー、ユーザーのモデルと録音は保持します。
+es_ES.RemoveInfo=Se desinstalará el cliente. Se conservarán el controlador VB-CABLE, tus modelos y las grabaciones.
+pt_BR.RemoveInfo=O cliente será removido. O driver VB-CABLE, seus modelos e as gravações serão mantidos.
+ru_RU.RemoveInfo=Клиент будет удалён. Драйвер VB-CABLE, ваши модели и записи сохранятся.
+fr_FR.RemoveInfo=Le client sera désinstallé. Le pilote VB-CABLE, vos modèles et vos enregistrements seront conservés.
+de_DE.RemoveInfo=Der Client wird deinstalliert. Der VB-CABLE-Treiber, Ihre Modelle und Aufnahmen bleiben erhalten.
+zh_CN.RemoveInfo=将卸载客户端。VB-CABLE 驱动程序、模型和录音将保留。
+zh_TW.RemoveInfo=將解除安裝用戶端，並保留 VB-CABLE 驅動程式、模型和錄音。
 english.RemoveExtra=Also delete settings, presets, logs, caches and recovery history
 korean.RemoveExtra=설정·프리셋·로그·캐시·복구 기록도 삭제
 japanese.RemoveExtra=設定、プリセット、ログ、キャッシュ、復旧履歴も削除する
+es_ES.RemoveExtra=Eliminar también configuración, preajustes, registros, cachés e historial de recuperación
+pt_BR.RemoveExtra=Excluir também configurações, predefinições, logs, caches e histórico de recuperação
+ru_RU.RemoveExtra=Также удалить настройки, пресеты, журналы, кеш и историю восстановления
+fr_FR.RemoveExtra=Supprimer aussi paramètres, préréglages, journaux, caches et historique de récupération
+de_DE.RemoveExtra=Auch Einstellungen, Presets, Protokolle, Caches und Wiederherstellungsverlauf löschen
+zh_CN.RemoveExtra=同时删除设置、预设、日志、缓存和恢复历史记录
+zh_TW.RemoveExtra=一併刪除設定、預設組、記錄、快取和復原歷程
 english.KeepProfiles=All-users installations keep individual user profiles.
 korean.KeepProfiles=전체 사용자 설치에서는 각 사용자 프로필을 보존합니다.
 japanese.KeepProfiles=すべてのユーザー向けのインストールでは、各ユーザープロファイルを保持します。
+es_ES.KeepProfiles=Las instalaciones para todos los usuarios conservan cada perfil.
+pt_BR.KeepProfiles=Instalações para todos os usuários mantêm cada perfil.
+ru_RU.KeepProfiles=При установке для всех пользователей профили сохраняются.
+fr_FR.KeepProfiles=L’installation pour tous les utilisateurs conserve chaque profil.
+de_DE.KeepProfiles=Bei einer Installation für alle Benutzer bleiben die Profile erhalten.
+zh_CN.KeepProfiles=为所有用户安装时保留各个用户的个人配置。
+zh_TW.KeepProfiles=為所有使用者安裝時，會保留各使用者的個人設定。
 english.RemoveProceed=Continue
 korean.RemoveProceed=계속
 japanese.RemoveProceed=続行
+es_ES.RemoveProceed=Continuar
+pt_BR.RemoveProceed=Continuar
+ru_RU.RemoveProceed=Продолжить
+fr_FR.RemoveProceed=Continuer
+de_DE.RemoveProceed=Weiter
+zh_CN.RemoveProceed=继续
+zh_TW.RemoveProceed=繼續
 english.RemoveCancel=Cancel
 korean.RemoveCancel=취소
 japanese.RemoveCancel=キャンセル
+es_ES.RemoveCancel=Cancelar
+pt_BR.RemoveCancel=Cancelar
+ru_RU.RemoveCancel=Отмена
+fr_FR.RemoveCancel=Annuler
+de_DE.RemoveCancel=Abbrechen
+zh_CN.RemoveCancel=取消
+zh_TW.RemoveCancel=取消
 english.CleanStartFailed=Could not start settings cleanup. Uninstallation stopped.
 korean.CleanStartFailed=설정 정리를 시작하지 못했습니다. 제거를 중단합니다.
 japanese.CleanStartFailed=設定の削除を開始できなかったため、アンインストールを中止しました。
+es_ES.CleanStartFailed=No se pudo iniciar la limpieza de la configuración. Desinstalación detenida.
+pt_BR.CleanStartFailed=Não foi possível iniciar a limpeza das configurações. A desinstalação foi interrompida.
+ru_RU.CleanStartFailed=Не удалось запустить очистку настроек. Удаление остановлено.
+fr_FR.CleanStartFailed=Impossible de démarrer le nettoyage des paramètres. Désinstallation interrompue.
+de_DE.CleanStartFailed=Die Bereinigung der Einstellungen konnte nicht gestartet werden. Die Deinstallation wurde abgebrochen.
+zh_CN.CleanStartFailed=无法启动设置清理，已停止卸载。
+zh_TW.CleanStartFailed=無法啟動設定清理，已停止解除安裝。
 english.CleanFailed=Could not clean up settings. Close RVC and check file permissions. Clear the option to uninstall only the program.
 korean.CleanFailed=설정 정리를 완료하지 못했습니다. 실행 중인 RVC와 파일 접근 권한을 확인하세요. 정리 항목을 해제하면 프로그램만 제거할 수 있습니다.
 japanese.CleanFailed=設定を削除できませんでした。RVC を終了し、ファイルのアクセス権を確認してください。チェックを外すとアプリのみ削除できます。
+es_ES.CleanFailed=No se pudo eliminar la configuración. Cierra RVC y revisa los permisos de los archivos. Desmarca la opción para desinstalar solo el programa.
+pt_BR.CleanFailed=Não foi possível limpar as configurações. Feche o RVC e verifique as permissões dos arquivos. Desmarque a opção para desinstalar apenas o programa.
+ru_RU.CleanFailed=Не удалось удалить настройки. Закройте RVC и проверьте права доступа к файлам. Чтобы удалить только программу, снимите флажок.
+fr_FR.CleanFailed=Impossible de supprimer les paramètres. Fermez RVC et vérifiez les autorisations des fichiers. Décochez l’option pour désinstaller uniquement le programme.
+de_DE.CleanFailed=Einstellungen konnten nicht gelöscht werden. Schließen Sie RVC und prüfen Sie die Dateiberechtigungen. Deaktivieren Sie die Option, um nur das Programm zu entfernen.
+zh_CN.CleanFailed=无法清理设置。请关闭 RVC 并检查文件权限。如只需卸载程序，请取消勾选清理选项。
+zh_TW.CleanFailed=無法清理設定。請關閉 RVC 並檢查檔案權限。若只需解除安裝程式，請取消勾選清理選項。
 english.RemovalRegistration=Removal registration could not be verified. Keep the setup log and any recovery files.
 korean.RemovalRegistration=제거 프로그램 등록을 확인하지 못했습니다. 설치 로그와 복구 파일을 보존하세요.
 japanese.RemovalRegistration=アンインストール情報を確認できませんでした。セットアップログと復旧ファイルを保持してください。
+es_ES.RemovalRegistration=No se pudo verificar el registro del desinstalador. Conserva el registro de instalación y los archivos de recuperación.
+pt_BR.RemovalRegistration=Não foi possível verificar o registro do desinstalador. Mantenha o log de instalação e os arquivos de recuperação.
+ru_RU.RemovalRegistration=Не удалось проверить регистрацию программы удаления. Сохраните журнал установки и файлы восстановления.
+fr_FR.RemovalRegistration=Impossible de vérifier l’enregistrement du programme de désinstallation. Conservez le journal d’installation et les fichiers de récupération.
+de_DE.RemovalRegistration=Die Registrierung des Deinstallationsprogramms konnte nicht überprüft werden. Behalten Sie das Installationsprotokoll und die Wiederherstellungsdateien.
+zh_CN.RemovalRegistration=无法验证卸载程序的注册信息。请保留安装日志和恢复文件。
+zh_TW.RemovalRegistration=無法驗證解除安裝程式的登錄資訊。請保留安裝記錄和復原檔案。
 
 [Tasks]
 Name: "vbcable"; Description: "{code:CableTaskText}"; GroupDescription: "{cm:VirtualAudio}"
@@ -946,9 +1156,16 @@ begin
     // Leave language, profile paths, device names and drivers unchanged.
     if MigrationRoot <> '' then Exit;
 #endif
-    Language := ExpandConstant('{param:CLIENTLANG|en_US}');
+    Language := ExpandConstant('{param:CLIENTLANG|}');
+    if Language = '' then begin
+      Language := ActiveLanguage;
+      if Language = 'korean' then Language := 'ko_KR'
+      else if Language = 'japanese' then Language := 'ja_JP';
+    end;
     if (Language <> 'en_US') and (Language <> 'ko_KR') and (Language <> 'ja_JP') and
-       (Language <> 'zh_CN') and (Language <> 'zh_TW') then Language := 'en_US';
+       (Language <> 'zh_CN') and (Language <> 'zh_TW') and (Language <> 'es_ES') and
+       (Language <> 'pt_BR') and (Language <> 'ru_RU') and (Language <> 'fr_FR') and
+       (Language <> 'de_DE') then Language := 'en_US';
     SaveStringToFile(ExpandConstant('{app}\install-language.json'),
       '{"language":"' + Language + '"}', False);
     if not IsAdminInstallMode then
@@ -1026,31 +1243,31 @@ begin
       end;
     Exit;
   end;
-  Form := CreateCustomForm(ScaleX(500), ScaleY(175), False, False);
+  Form := CreateCustomForm(ScaleX(660), ScaleY(180), False, False);
   try
     Form.Caption := CustomMessage('RemoveTitle');
     Info := TNewStaticText.Create(Form);
     Info.Parent := Form;
-    Info.SetBounds(ScaleX(16), ScaleY(16), ScaleX(468), ScaleY(50));
+    Info.SetBounds(ScaleX(16), ScaleY(16), ScaleX(628), ScaleY(50));
     Info.AutoSize := False;
     Info.WordWrap := True;
     Info.Caption := CustomMessage('RemoveInfo');
     Check := TNewCheckBox.Create(Form);
     Check.Parent := Form;
-    Check.SetBounds(ScaleX(16), ScaleY(72), ScaleX(468), ScaleY(28));
+    Check.SetBounds(ScaleX(16), ScaleY(72), ScaleX(628), ScaleY(38));
     Check.Caption := CustomMessage('RemoveExtra');
     Check.Checked := False;
     Check.Enabled := not IsAdminInstallMode;
     if IsAdminInstallMode then Check.Caption := CustomMessage('KeepProfiles');
     Proceed := TNewButton.Create(Form);
     Proceed.Parent := Form;
-    Proceed.SetBounds(ScaleX(288), ScaleY(124), ScaleX(90), ScaleY(28));
+    Proceed.SetBounds(ScaleX(406), ScaleY(132), ScaleX(110), ScaleY(28));
     Proceed.Caption := CustomMessage('RemoveProceed');
     Proceed.ModalResult := mrOk;
     Proceed.Default := False;
     Cancel := TNewButton.Create(Form);
     Cancel.Parent := Form;
-    Cancel.SetBounds(ScaleX(390), ScaleY(124), ScaleX(90), ScaleY(28));
+    Cancel.SetBounds(ScaleX(530), ScaleY(132), ScaleX(110), ScaleY(28));
     Cancel.Caption := CustomMessage('RemoveCancel');
     Cancel.ModalResult := mrCancel;
     Cancel.Cancel := True;

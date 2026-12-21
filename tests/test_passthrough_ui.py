@@ -30,7 +30,7 @@ class PassthroughButtonTests(unittest.TestCase):
         self.app.processEvents()
 
     def test_button_matches_model_add_button_and_sits_at_list_top_right(self):
-        for language in (0, 1, 2, 3, 4):
+        for language in range(self.window.language_combo.count()):
             self.show(language)
             button = self.window.passthrough_button
             add = self.window.import_model_button
@@ -135,7 +135,7 @@ class PassthroughButtonTests(unittest.TestCase):
         self.assertEqual(w.footer_status_label.text(), "読込中・パススルー")
         w.passthrough_button.setChecked(False)
         self.assertEqual(w.footer_status_label.text(), "読込中")
-        for language in range(5):
+        for language in range(w.language_combo.count()):
             self.show(language)
             w.resize(1180, 761)
             self.app.processEvents()

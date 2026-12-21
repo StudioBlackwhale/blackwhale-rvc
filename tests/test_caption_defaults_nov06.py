@@ -148,7 +148,7 @@ class CaptionDefaultsTests(unittest.TestCase):
             expected = 'Blackwhale RVCv2 Client' + (f' [DEV v{tokens.APP_VERSION} Py{sys.version_info.major}.{sys.version_info.minor}]' if development else '')
             self.assertEqual(tokens.WINDOW_TITLE, expected)
             self.assertEqual(tokens.REALTIME_TITLE, tokens.FILE_TITLE)
-            for language in range(5):
+            for language in range(self.w.language_combo.count()):
                 self.w.language_combo.setCurrentIndex(language)
                 self.w.setWindowTitle(expected)
                 self.w.resize(1020, 840)

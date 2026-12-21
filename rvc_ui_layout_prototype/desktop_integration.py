@@ -176,7 +176,7 @@ class TrayController(QObject):
         self.convert_action.setText(tr("変換停止" if convert.isChecked() else "変換開始"))
         self.convert_action.setEnabled(can_interact and convert.isEnabled())
         self.status_action.setText(self.window.footer_status_label.text())
-        self.status_action.setToolTip(getattr(self.window, "_processing_reason", ""))
+        self.status_action.setToolTip(tr(getattr(self.window, "_processing_reason", "") or ""))
         for action, name, text in ((self.output_action, "output_button", "出力"),
                                    (self.monitor_action, "monitor_button", "モニタ")):
             control = getattr(self.window.footer_mode_switch, name)
