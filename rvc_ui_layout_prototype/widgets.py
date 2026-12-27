@@ -4,7 +4,7 @@ from pathlib import Path
 from button_feedback import CheckIconEngine, button_feedback_style
 from press_feedback import PressFeedback
 from numeric_fields import IntegerField, DecimalField
-from window_presentation import PreparedDialog as QDialog
+from window_presentation import PreparedDialog as QDialog, dialog_height_limit
 from ui_i18n import (LocalLabel as QLabel, LocalButton as QPushButton,
                      LocalCheckBox as QCheckBox, LocalRadioButton as QRadioButton,
                      LocalizedText, tr, retranslate_tree, font_family)
@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QStyle,
+    QStyleOptionComboBox,
     QVBoxLayout,
     QWidget,
 )
@@ -39,7 +40,7 @@ from design_tokens import (
     BORDER_2,
     CARD,
     CARD_2,
-    DANGER,
+    ERROR_TEXT,
     FIELD,
     FONT_FAMILY,
     PRIMARY,
@@ -617,8 +618,35 @@ class MaterialComboBox(QComboBox):
         self._arrow_label.raise_()
 
 
-def combo_box(items=None, fixed_width=None, popup_width=None, expand=False):
-    item = MaterialComboBox()
+class AudioDeviceComboBox(MaterialComboBox):
+    def initStyleOption(self, option):
+        super().initStyleOption(option)
+        # Only elide the painted label. Preserve the full endpoint and any
+        # trailing host or device number used to distinguish duplicate names.
+        if option.currentText:
+            rect = self.style().subControlRect(QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, self)
+            available = max(0, rect.width() - 4)
+            text = option.currentText
+            if option.fontMetrics.horizontalAdvance(text) > available:
+                # Input and output share the visible driver selector. The
+                # monitor can use a different host, so keep its own suffix.
+                host = self.property("visibleAudioHost")
+                if host and (self.currentData() or {}).get("missing"):
+                    text = text.removesuffix(f" [{host}]")
+                option.currentText = option.fontMetrics.elidedText(text, Qt.ElideMiddle, available)
+
+    def hover_description(self):
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        if option.currentText != self.currentText():
+            return self.currentText() + "\n" + self.toolTip()
+        return self.toolTip()
+
+
+def combo_box(items=None, fixed_width=None, popup_width=None, expand=False, *, audio_device=False):
+    item = AudioDeviceComboBox() if audio_device else MaterialComboBox()
+    if audio_device:
+        item.view().setTextElideMode(Qt.ElideMiddle)
     item.setObjectName("MaterialComboBox")
     item.setProperty("comboKind", "MaterialComboBox")
     item.setFixedHeight(36)
@@ -984,6 +1012,29 @@ def radio(text, checked=False):
     return DotRadioButton(text, checked)
 
 
+def _paint_round_toggle(button):
+    painter = QPainter(button)
+    painter.setRenderHint(QPainter.Antialiasing)
+    if not button.isEnabled():
+        painter.setOpacity(0.52)
+
+    y = (button.height() - button.INDICATOR_SIZE) // 2
+    indicator_rect = QRectF(1, y + 1, button.INDICATOR_SIZE - 2, button.INDICATOR_SIZE - 2)
+    circle_color = QColor(PRIMARY if button.isChecked() else BORDER_2)
+    painter.setPen(QPen(circle_color, 1))
+    painter.setBrush(Qt.NoBrush)
+    painter.drawEllipse(indicator_rect)
+
+    if button.isChecked():
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(PRIMARY))
+        painter.drawEllipse(QRectF(4, y + 4, 8, 8))
+
+    painter.setPen(QColor(TEXT_SECONDARY))
+    text_x = button.INDICATOR_SIZE + button.TEXT_GAP
+    painter.drawText(text_x, 0, button.width() - text_x, button.height(), Qt.AlignLeft | Qt.AlignVCenter, button.text())
+
+
 class RoundCheckBox(QCheckBox):
     INDICATOR_SIZE = 16
     TEXT_GAP = 8
@@ -1000,26 +1051,7 @@ class RoundCheckBox(QCheckBox):
         return QSize(width, max(22, super().sizeHint().height()))
 
     def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        if not self.isEnabled():
-            painter.setOpacity(0.52)
-
-        y = (self.height() - self.INDICATOR_SIZE) // 2
-        indicator_rect = QRectF(1, y + 1, self.INDICATOR_SIZE - 2, self.INDICATOR_SIZE - 2)
-        circle_color = QColor(PRIMARY if self.isChecked() else BORDER_2)
-        painter.setPen(QPen(circle_color, 1))
-        painter.setBrush(Qt.NoBrush)
-        painter.drawEllipse(indicator_rect)
-
-        if self.isChecked():
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(PRIMARY))
-            painter.drawEllipse(QRectF(4, y + 4, 8, 8))
-
-        painter.setPen(QColor(TEXT_SECONDARY))
-        text_x = self.INDICATOR_SIZE + self.TEXT_GAP
-        painter.drawText(text_x, 0, self.width() - text_x, self.height(), Qt.AlignLeft | Qt.AlignVCenter, self.text())
+        _paint_round_toggle(self)
 
 
 class SquareCheckBox(QCheckBox):
@@ -1076,26 +1108,7 @@ class DotRadioButton(QRadioButton):
         return QSize(width, max(22, super().sizeHint().height()))
 
     def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        if not self.isEnabled():
-            painter.setOpacity(0.52)
-
-        y = (self.height() - self.INDICATOR_SIZE) // 2
-        indicator_rect = QRectF(1, y + 1, self.INDICATOR_SIZE - 2, self.INDICATOR_SIZE - 2)
-        circle_color = QColor(PRIMARY if self.isChecked() else BORDER_2)
-        painter.setPen(QPen(circle_color, 1))
-        painter.setBrush(Qt.NoBrush)
-        painter.drawEllipse(indicator_rect)
-
-        if self.isChecked():
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(PRIMARY))
-            painter.drawEllipse(QRectF(4, y + 4, 8, 8))
-
-        painter.setPen(QColor(TEXT_SECONDARY))
-        text_x = self.INDICATOR_SIZE + self.TEXT_GAP
-        painter.drawText(text_x, 0, self.width() - text_x, self.height(), Qt.AlignLeft | Qt.AlignVCenter, self.text())
+        _paint_round_toggle(self)
 
 
 class MaterialSlider(QSlider):
@@ -1330,7 +1343,7 @@ class FooterGainSlider(MaterialSlider):
     def schedule_close(self):
         if not self._close_queued:
             self._close_queued = True
-            QTimer.singleShot(0, self._close_if_idle)
+            QTimer.singleShot(0, self, self._close_if_idle)
 
     def _close_if_idle(self):
         self._close_queued = False
@@ -1649,7 +1662,9 @@ class LinkedSliderRow(QWidget):
     def set_value(self, value):
         # A programmatic restore must use the requested value, not the previous
         # spinbox value. In particular 0 -> 0.01 is a real lookahead/default change.
-        slider_value = max(0, min(self.steps, int(round((float(value) - self.minimum) / self.step))))
+        # Bound finite legacy values before scaling so a small step cannot overflow.
+        bounded = max(self.minimum, min(self.maximum, float(value)))
+        slider_value = max(0, min(self.steps, int(round((bounded - self.minimum) / self.step))))
         actual_value = self._slider_to_value(slider_value)
         with QSignalBlocker(self.slider), QSignalBlocker(self.value_box):
             self.slider.setValue(slider_value)
@@ -2128,7 +2143,7 @@ class FilePickerRow(QWidget):
             tip = self.full_path or 'ファイルを選択'
             self.display.setProperty('i18n_toolTip', tip)
             self.display.setToolTip(tr(tip))
-        self.choose_button.setText('削除' if self.allow_clear and self.full_path else '選択')
+        self.choose_button.setText('解除' if self.allow_clear and self.full_path else '選択')
         self.choose_button.setToolTip('画像の指定だけを解除します。元の画像ファイルは削除しません。'
                                       if self.allow_clear and self.full_path else 'ファイルを選択')
         if self.unlink_button is not None:
@@ -2139,7 +2154,7 @@ class FilePickerRow(QWidget):
         if not self.allow_clear or not self.full_path:
             self.choose_file()
         elif AppMessageDialog('画像の指定を解除',
-                'このモデルの画像の指定を解除しますか？元の画像ファイルは削除しません。', self, confirm=True).exec():
+                'このモデルの画像の指定を解除しますか？元の画像ファイルは削除しません。', self, confirm=True, confirm_text='解除').exec():
             self.set_path('')
 
     def eventFilter(self, obj, event):
@@ -2186,6 +2201,10 @@ class AppMessageDialog(QDialog):
             QPushButton {{ background: {PRIMARY}; border: 1px solid {PRIMARY}; border-radius: 18px; color: {WHITE}; font-size: 13px; font-weight: 800; min-width: 140px; min-height: 36px; max-width: 140px; max-height: 36px; padding: 0 16px; }}
             QPushButton:hover {{ background: {PRIMARY_LIGHT}; border-color: {PRIMARY_LIGHT}; }}
             QPushButton:pressed {{ background: {PRIMARY_PRESSED}; border-color: {PRIMARY_PRESSED}; }}
+            QPushButton#CancelAction {{ background: {CARD}; border-color: {BORDER_2}; color: {TEXT}; }}
+            QPushButton#CancelAction:hover {{ background: {FIELD}; border-color: {PRIMARY}; }}
+            QPushButton#CancelAction:pressed {{ background: {PURPLE_DARK}; }}
+            QPushButton:focus {{ border: 2px solid {PRIMARY_LIGHT}; }}
             """
         )
         root = QVBoxLayout(self)
@@ -2217,6 +2236,7 @@ class AppMessageDialog(QDialog):
         footer.addStretch(1)
         if confirm:
             cancel_button = QPushButton("キャンセル")
+            cancel_button.setObjectName("CancelAction")
             cancel_button.setCursor(Qt.PointingHandCursor)
             cancel_button.clicked.connect(self.reject)
             footer.addWidget(cancel_button)
@@ -2244,7 +2264,9 @@ class ModelPresetDialog(QDialog):
         self.edits = {}
         self.setModal(True)
         self.setWindowTitle("モデルプリセットを追加" if mode == "add" else "モデルプリセットを編集")
-        self.setFixedSize(680, 560) if mode == "add" else self.setFixedSize(760, 600)
+        height = min(508, dialog_height_limit(self))
+        self._compact = height < 508
+        self.setFixedSize(680 if mode == "add" else 760, height)
         self.setObjectName("ModelPresetDialog")
         self.setStyleSheet(self._style_sheet())
         self._build()
@@ -2269,7 +2291,7 @@ class ModelPresetDialog(QDialog):
             QPushButton#DialogPrimary:pressed:enabled {{ background: {PRIMARY_PRESSED}; border-color: {PRIMARY_PRESSED}; }}
             QPushButton#DialogOutlined {{ background: {CARD}; border: 1px solid {BORDER_2}; color: {TEXT}; }}
             QPushButton#DialogOutlined:disabled {{ background: {FIELD}; border-color: {BORDER}; color: {TEXT_MUTED}; }}
-            QPushButton#DialogDanger {{ background: transparent; border: 1px solid transparent; color: {DANGER}; min-width: 80px; }}
+            QPushButton#DialogDanger {{ background: transparent; border: 1px solid transparent; color: {ERROR_TEXT}; min-width: 80px; }}
             {button_feedback_style()}
         """
 
@@ -2277,12 +2299,13 @@ class ModelPresetDialog(QDialog):
         field_label = QLabel("モデル名")
         field_label.setObjectName("DialogFieldLabel")
         parent_layout.addWidget(field_label)
+        parent_layout.addSpacing(4)
         edit = QLineEdit()
         edit.setPlaceholderText("例: my_rvc_model")
         edit.setText(self.preset.get("name", ""))
         edit.setToolTip('表示名と画像は実時間・ファイル変換で共通です。モデルファイルは変更しません。')
         parent_layout.addWidget(edit)
-        parent_layout.addSpacing(12)
+        parent_layout.addSpacing(8 if self._compact else 12)
         self.edits["name"] = edit
 
     def _make_file_picker(self, parent_layout, key, label_text, file_filter):
@@ -2290,6 +2313,7 @@ class ModelPresetDialog(QDialog):
         picker = FilePickerRow(label_text, file_filter, self.preset.get(key, ""),
                                allow_clear=key == "icon_path", editable=self.mode == "add",
                                unlink_tip=unlink_tip)
+        picker.layout().setSpacing(4)
         if key == "icon_path" and hasattr(self, "preview_avatar"):
             picker.pathChanged.connect(self.preview_avatar.set_icon)
             self.preview_avatar.setCursor(Qt.PointingHandCursor)
@@ -2297,7 +2321,7 @@ class ModelPresetDialog(QDialog):
             self.preview_avatar.setProperty('i18n_toolTip', 'クリックして画像を選択・変更')
             self.preview_avatar.installEventFilter(picker)
         parent_layout.addWidget(picker)
-        parent_layout.addSpacing(12)
+        parent_layout.addSpacing(8 if self._compact else 12)
         self.edits[key] = picker
 
     def data(self):
@@ -2354,10 +2378,11 @@ class ModelPresetDialog(QDialog):
 
     def _build(self):
         root = QVBoxLayout(self)
-        root.setContentsMargins(34, 28, 34, 28)
+        inset = 12 if self._compact else 28
+        root.setContentsMargins(34, inset, 34, inset)
         root.setSpacing(0)
         header = QVBoxLayout()
-        header.setSpacing(6)
+        header.setSpacing(3 if self._compact else 6)
         title = QLabel("モデルプリセットを追加" if self.mode == "add" else "モデルプリセットを編集")
         title.setObjectName("DialogTitle")
         subtitle = QLabel("モデル名と .pth ファイルは必須です。画像と .index ファイルは任意です。")
@@ -2365,7 +2390,7 @@ class ModelPresetDialog(QDialog):
         header.addWidget(title)
         header.addWidget(subtitle)
         root.addLayout(header)
-        root.addSpacing(22)
+        root.addSpacing(9 if self._compact else 22)
         body = QHBoxLayout() if self.mode == "edit" else QVBoxLayout()
         body.setSpacing(28 if self.mode == "edit" else 0)
         if self.mode == "edit":
@@ -2375,21 +2400,38 @@ class ModelPresetDialog(QDialog):
             body.addLayout(fields, 1)
         else:
             fields = body
+        fields.setSpacing(0)
         self._make_name_field(fields)
         self._make_file_picker(fields, "icon_path", "アイコン画像", "画像ファイル (*.png *.jpg *.jpeg *.webp)")
         self._make_file_picker(fields, "model_path", "モデルファイル (.pth)", "モデルファイル (*.pth)")
         self._make_file_picker(fields, "index_path", "インデックスファイル (.index)", "インデックスファイル (*.index)")
-        root.addLayout(body)
-        root.addStretch(1)
+        if self.mode == "edit":
+            fields.addStretch(1)
+        if self._compact:
+            # Keep the name and file pickers scrollable with the actions always visible.
+            body.setContentsMargins(0, 0, 0, 0)
+            form = QWidget()
+            form.setLayout(body)
+            scroll = QScrollArea()
+            scroll.setFrameShape(QFrame.NoFrame)
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(form)
+            scroll.setStyleSheet(
+                f"QScrollArea, QScrollArea > QWidget > QWidget {{ background: {CARD}; }}"
+                "QLineEdit, QPushButton#DialogOutlined { min-height: 32px; }")
+            root.addWidget(scroll, 1)
+        else:
+            root.addLayout(body)
+            root.addStretch(1)
         divider = QFrame()
         divider.setObjectName("DialogDivider")
         divider.setFixedHeight(1)
         root.addWidget(divider)
         footer = QHBoxLayout()
-        footer.setContentsMargins(0, 16, 0, 0)
+        footer.setContentsMargins(0, 8 if self._compact else 16, 0, 0)
         footer.setSpacing(12)
         footer_frame = QFrame()
-        footer_frame.setFixedHeight(72)
+        footer_frame.setFixedHeight(48 if self._compact else 72)
         footer_frame.setLayout(footer)
         if self.mode == "edit":
             delete_btn = QPushButton("削除")
@@ -2402,12 +2444,13 @@ class ModelPresetDialog(QDialog):
         ok_btn.setObjectName("DialogPrimary")
         ok_btn.setToolTip('追加' if self.mode == 'add' else '保存')
         ok_btn.clicked.connect(self.accept)
-        footer.addWidget(ok_btn)
         cancel_btn = QPushButton("キャンセル")
         cancel_btn.setObjectName("DialogOutlined")
         cancel_btn.setToolTip('この編集を破棄して閉じます。')
         cancel_btn.clicked.connect(self.reject)
         footer.addWidget(cancel_btn)
+        footer.addWidget(ok_btn)
+        self.setTabOrder(cancel_btn, ok_btn)
         root.addWidget(footer_frame)
 
 

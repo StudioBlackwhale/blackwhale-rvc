@@ -350,7 +350,7 @@ class ChromeWindow(QMainWindow):
         if self._toggle_pending:
             return
         self._toggle_pending = True
-        QTimer.singleShot(0, self._toggle_maximized_once)
+        QTimer.singleShot(0, self, self._toggle_maximized_once)
 
     def _toggle_maximized_once(self):
         try:
@@ -408,7 +408,7 @@ class ChromeWindow(QMainWindow):
         super().changeEvent(event)
         if event.type() == QEvent.WindowStateChange and hasattr(self, 'title_bar'):
             self.title_bar.maximize.update()
-            QTimer.singleShot(0, self._update_corner_mask)
+            QTimer.singleShot(0, self, self._update_corner_mask)
 
     nativePointerLeftClient = Signal()
 

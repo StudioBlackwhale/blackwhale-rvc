@@ -94,6 +94,47 @@ class DialogTests(unittest.TestCase):
         return patch.object(compute_dialog.AppMessageDialog, "exec",
                             lambda dialog: QDialog.Accepted if accepted else QDialog.Rejected)
 
+    def test_cpu_runtime_disables_cuda_and_preserves_other_gpu_choices(self):
+        lib = self.root / "runtime/Lib/site-packages/torch/lib"
+        lib.mkdir(parents=True)
+        (lib / "torch_cpu.dll").touch()
+        with patch.object(compute_dialog, "_cuda_names", side_effect=AssertionError("probed CUDA")):
+            dialog = self.dialog([NVIDIA, NVIDIA, INTEL, RADEON])
+        index = dialog._mode_index(cb.CUDA)
+        self.assertFalse(dialog.mode_combo.model().item(index).isEnabled())
+        self.assertEqual(dialog.mode_combo.itemData(index, Qt.ToolTipRole), ui_i18n.tr(compute_dialog.NO_CUDA_HINT))
+        self.assertFalse(dialog.dpdfnet_cuda_check.isVisible())
+        self.assertFalse(dialog.fp32_check.isVisible())
+        self.assertEqual([label for label, _ in dialog._gpu_choices()], [INTEL.name, RADEON.name])
+        self.assertEqual(dialog._backend(), cb.WINDOWS_ML)
+        self.choose(dialog, cb.CPU)
+        self.choose(dialog, cb.AUTO)
+        self.assertEqual(dialog._backend(), cb.WINDOWS_ML)
+        self.assertFalse(dialog._needs_restart())
+        plain = self.dialog([NVIDIA])
+        self.assertEqual(plain._backend(), cb.CPU)
+        self.assertFalse(plain.gpu_combo.isVisible())
+        self.assertFalse(plain.dpdfnet_cuda_check.isVisible())
+        self.assertIn("CUDA", plain.mode_combo.toolTip())
+
+    def test_cpu_runtime_allows_recovery_from_saved_cuda_without_resetting_flags(self):
+        lib = self.root / "runtime/Lib/site-packages/torch/lib"
+        lib.mkdir(parents=True)
+        (lib / "torch_cpu.dll").touch()
+        saved = cb.Preference(cb.CUDA, {"name": NVIDIA.name, "ordinal": 0}, True, True)
+        cb.save_preference(self.data, saved)
+        dialog = self.dialog([NVIDIA])
+        self.assertFalse(dialog.fp32_check.isVisible())
+        self.assertFalse(dialog.dpdfnet_cuda_check.isVisible())
+        self.assertFalse(dialog.gpu_combo.isEnabled())
+        self.assertEqual(dialog.value(), saved)
+        self.assertIn("CUDA", dialog.hint.text())
+        self.choose(dialog, cb.AUTO)
+        self.assertEqual(dialog.value(), cb.Preference(cb.AUTO, None, True, True))
+        self.assertEqual(dialog._backend(), cb.CPU)
+        dialog.reject()
+        self.assertEqual(cb.load_preference(self.data), saved)
+
     def test_windows_ml_offered_without_a_second_runtime(self):
         for gpu in (RADEON, INTEL):
             with self.subTest(gpu=gpu.name):
@@ -460,7 +501,7 @@ class DialogTests(unittest.TestCase):
                     compute_dialog.SAVE_RESTART, "再起動",
                     "処理方式", "使用するGPU", "FP32を強制", "変更", "変更は再起動後に適用されます。",
                     entry.COMPUTE_FALLBACK_MESSAGE, compute_dialog.CPU_RECOVERY, compute_dialog.WINML_RECOVERY,
-                    cb.UNSUPPORTED_WINML, cb.UNAVAILABLE, compute_dialog.AUTO_HINT, compute_dialog.WINML_HINT,
+                    cb.UNSUPPORTED_WINML, cb.UNAVAILABLE, compute_dialog.AUTO_HINT, compute_dialog.NO_CUDA_HINT, compute_dialog.WINML_HINT,
                     '処理デバイスエラー', '使用不可', 'アルゴリズムを選択',
                     'AI入力ノイズ除去にCUDAを使用',
                     'リアルタイム変換とファイル変換に適用されます。CUDAが使えない場合はCPUを使用します。',

@@ -168,7 +168,8 @@ class UiRefinementTests(unittest.TestCase):
             QTest.mouseClick(picker.display,Qt.LeftButton)
             choose.return_value.exec.assert_called_once()
             choose.return_value.deleteLater.assert_called_once()
-        self.assertEqual(picker.choose_button.text(),tr('削除'))
+        self.assertEqual(picker.choose_button.text(),tr('解除'))
+        self.assertIn(tr('画像の指定だけを解除します。元の画像ファイルは削除しません。'), picker.choose_button.toolTip())
         with patch('widgets.QFileDialog') as choose:
             choose.return_value.selectedFiles.return_value = [str(path)]
             QTest.mouseClick(dialog.preview_avatar,Qt.LeftButton)

@@ -7,15 +7,15 @@ from unittest.mock import MagicMock
 import numpy as np
 
 import test_model_settings as fixtures
-from test_output_fanout import FanoutTests
+import test_output_fanout as fanout_tests
 import realtime_backend as backend
 
 
 class GainBackendTests(unittest.TestCase):
     """Reuses the fan-out fixture: _process_rvc_block returns input + 1 on two channels."""
 
-    setUp = FanoutTests.setUp
-    process = FanoutTests.process
+    setUp = fanout_tests.FanoutTests.setUp
+    process = fanout_tests.FanoutTests.process
 
     def test_settings_default_to_unity_and_are_bounded(self):
         self.assertEqual(self.settings.input_gain_db, 0.0)

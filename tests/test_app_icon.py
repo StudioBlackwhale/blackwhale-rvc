@@ -35,11 +35,12 @@ class AppIconTests(unittest.TestCase):
             for size in (16, 24, 32, 48, 64, 128, 256):
                 self.assertFalse(icon.pixmap(size, size).isNull())
 
-    def test_startup_sets_icon_before_constructing_window(self):
+    def _start_with_platform(self, platform):
         spec = importlib.util.spec_from_file_location("icon_test_app", ROOT / "rvc_ui_layout_prototype" / "app.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         application = MagicMock()
+        application.platformName.return_value = platform
         application.exec.return_value = 0
 
         def create_window():
@@ -53,8 +54,15 @@ class AppIconTests(unittest.TestCase):
             module, "MainWindow", side_effect=create_window
         ), patch.object(module, "SingleInstance"), patch.object(module, "TrayController"), patch.object(
             module, "set_window_identity"
-        ):
+        ) as identity:
             self.assertEqual(module.main(), 0)
+        return identity
+
+    def test_startup_sets_icon_before_constructing_window(self):
+        self._start_with_platform("windows").assert_called_once()
+
+    def test_offscreen_startup_does_not_register_a_synthetic_handle(self):
+        self._start_with_platform("offscreen").assert_not_called()
 
     def test_new_windows_inherit_application_icon(self):
         from PySide6.QtWidgets import QApplication, QWidget

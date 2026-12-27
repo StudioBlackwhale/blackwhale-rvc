@@ -101,7 +101,7 @@ class RoutingGuardTests(unittest.TestCase):
                 e.function = "im"
                 e.restrict_routes(state)
                 e.monitor_output = Mock()
-                e.monitor_output.feed.side_effect = lambda audio: e.restrict_routes(dict(state, **edit))
+                e.monitor_output.feed.side_effect = lambda audio, **timing: e.restrict_routes(dict(state, **edit))
                 np.testing.assert_array_equal(self.audio(), 0)
                 e.monitor_output.feed.assert_called_once()
 

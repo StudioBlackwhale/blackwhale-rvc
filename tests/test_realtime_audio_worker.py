@@ -19,7 +19,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from rvc_ui_layout_prototype.realtime_audio_worker import RealtimeAudioWorker
+if __package__:
+    from .realtime_audio_worker import RealtimeAudioWorker
+else:
+    from realtime_audio_worker import RealtimeAudioWorker
 from rvc_ui_layout_prototype import realtime_backend
 
 

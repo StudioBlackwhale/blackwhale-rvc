@@ -143,6 +143,7 @@ class FileDialogLocationTests(unittest.TestCase):
         self.paste_location('"' + str(self.child) + '"')
         self.assertEqual(Path(self.dialog.directory().path()), self.child)
         self.assertEqual(self.edit.text(), QDir.toNativeSeparators(str(self.child)))
+        self.assertEqual(self.edit.toolTip(), self.edit.text())
         self.paste_location('..', Qt.Key_D)
         self.assertEqual(Path(self.dialog.directory().path()), self.root)
 
@@ -161,7 +162,10 @@ class FileDialogLocationTests(unittest.TestCase):
         self.paste_location(str(self.child / 'missing'))
         self.assertEqual(Path(self.dialog.directory().path()), self.root)
         self.assertTrue(self.edit.hasSelectedText())
+        self.assertTrue(self.edit.toolTip())
+        self.assertNotEqual(self.edit.toolTip(), self.edit.text())
         self.paste_location(str(self.child))
+        self.assertEqual(self.edit.toolTip(), self.edit.text())
         self.assertEqual(Path(self.dialog.directory().path()), self.child)
 
     def test_existing_history_arrow_and_back_still_update_address(self):

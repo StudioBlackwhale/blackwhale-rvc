@@ -28,6 +28,28 @@ class SettingsWorkAreaTests(unittest.TestCase):
         for _ in range(4):
             self.app.processEvents()
 
+    def test_audio_settings_fit_narrow_work_area(self):
+        for code in ui_i18n.SUPPORTED_LANGUAGES:
+            ui_i18n.set_language(code)
+            dlg = ProgramSettingsDialog(self.fixture.window)
+            self.addCleanup(dlg.deleteLater)
+            dlg.tabs.setCurrentIndex(1)
+            dlg.show()
+            self.settle()
+            dlg._fit_work_area(QRect(0, 0, 400, 400))
+            self.settle()
+            page = dlg.tabs.currentWidget()
+            self.assertIsInstance(page, QScrollArea)
+            self.assertEqual(page.horizontalScrollBar().maximum(), 0, code)
+            for option in (dlg.sample_model_rate_radio, dlg.sample_device_rate_radio):
+                self.assertGreaterEqual(option.width(), option.sizeHint().width(), code)
+            page.ensureWidgetVisible(dlg.monitor_delay_spin)
+            self.settle()
+            for field in (dlg.monitor_delay_spin, dlg.monitor_delay_slider):
+                pos = field.mapTo(page.viewport(), QPoint())
+                self.assertTrue(page.viewport().rect().contains(QRect(pos, field.size())), code)
+            dlg.hide()
+
     def test_short_work_area_preserves_tabs_and_footer(self):
         dialog = ProgramSettingsDialog(self.fixture.window)
         self.addCleanup(dialog.deleteLater)

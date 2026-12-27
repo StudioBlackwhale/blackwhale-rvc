@@ -34,6 +34,72 @@ class EngineRefreshTests(unittest.TestCase):
         self.assertEqual([c[0] for c in self.audio.mock_calls][:4],
                          ['_terminate', '_initialize', 'query_devices', 'query_hostapis'])
 
+    def test_detached_stream_still_owns_the_driver_until_close_returns(self):
+        entered, release = threading.Event(), threading.Event()
+        stream = self.engine.stream = MagicMock()
+
+        def close():
+            entered.set()
+            release.wait(5)
+
+        stream.close.side_effect = close
+        worker = threading.Thread(target=self.engine.stop)
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(3))
+            self.assertIsNone(self.engine.stream)
+            self.assertTrue(self.engine._closing_stream)
+            # The other stopper must not clear the original owner's guard.
+            self.engine.stop()
+            self.assertFalse(self.engine.begin_operation())
+            with self.assertRaises(backend.BackendError):
+                self.engine.update_devices(reset=True)
+            self.audio._terminate.assert_not_called()
+        finally:
+            release.set()
+            worker.join(3)
+        self.assertFalse(worker.is_alive())
+        stream.close.assert_called_once_with()
+        self.assertFalse(self.engine._closing_stream)
+        self.engine.update_devices(reset=True)
+        self.audio._terminate.assert_called_once_with()
+        self.assertTrue(self.engine.begin_operation())
+
+    def test_stop_blocks_reentry_for_monitor_and_filter_and_model_release(self):
+        for phase in ("monitor", "enhancer", "model"):
+            with self.subTest(phase=phase):
+                self.audio.reset_mock()
+                self.engine.monitor_output = MagicMock()
+                observations = []
+
+                def reenter():
+                    observations.append(self.engine.begin_operation())
+                    try:
+                        self.engine.update_devices(reset=True)
+                    except backend.BackendError:
+                        observations.append("blocked")
+
+                if phase == "monitor":
+                    self.engine.monitor_output.close.side_effect = reenter
+                    self.engine.stop()
+                elif phase == "enhancer":
+                    with patch.object(self.engine, "_close_input_enhancer", side_effect=reenter):
+                        self.engine.stop()
+                else:
+                    with patch.object(self.engine, "_release_model_resources", side_effect=reenter):
+                        self.engine.release()
+                self.assertEqual(observations, [False, "blocked"])
+                self.audio._terminate.assert_not_called()
+                self.assertFalse(self.engine._closing_stream)
+                self.assertTrue(self.engine.begin_operation())
+
+    def test_teardown_guard_is_released_after_an_exception(self):
+        with patch.object(self.engine, "_close_input_enhancer", side_effect=RuntimeError("filter")):
+            with self.assertRaisesRegex(RuntimeError, "filter"):
+                self.engine.stop()
+        self.assertFalse(self.engine._closing_stream)
+        self.assertTrue(self.engine.begin_operation())
+
     def test_live_stream_or_closing_worker_blocks_reset(self):
         for field, value in [('stream', object()), ('monitor_output', object()), ('_closing_stream', True)]:
             with self.subTest(field=field):

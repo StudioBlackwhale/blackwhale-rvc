@@ -54,11 +54,11 @@ if($fixtures -ne $root){
     if($LASTEXITCODE -gt 7){throw "Fixture copy failed for $relative"}
   }
 }
-foreach($name in @('LICENSE','COPYRIGHT-NOTICE.txt','build_package.ps1')){
+foreach($name in @('LICENSE','COPYRIGHT-NOTICE.txt','build_package.ps1','environment-observed.txt')){
   Copy-Item -LiteralPath "$root\$name" -Destination "$source\$name"
 }
 New-Item -ItemType Directory -Path "$source\packaging\addon" -Force|Out-Null
-New-Item -ItemType Directory -Path "$source\packaging\online" -Force|Out-Null
+New-Item -ItemType Directory -Path "$source\packaging\online\automatic" -Force|Out-Null
 foreach($name in @('COPYRIGHT-NOTICE.txt','ui_smoke_checks.py','Launcher.cs','LauncherText.cs',
                    'payload_manifest.py','verify_dpdfnet_runtime.py','runtime-pins.json',
                    'verify_installed.py','verify_runtime_origin.py','runtime-314.lock',
@@ -73,6 +73,9 @@ foreach($name in @('COPYRIGHT-NOTICE.txt','ui_smoke_checks.py','Launcher.cs','La
                    'trim_cuda_runtime.py','prepare_qt_runtime.py','verify_reviewed_runtime.py','reviewed-runtime.json',
                    'runtime-314-cpu.lock','runtime-314-chatterbox-cpu.lock','prepare_cpu_torch.py',
                    'prepare_msvc_runtime.py','msvc-runtime.json','prepare_faiss_runtime.py','prepare_numba.py',
+                   'online\automatic\join_setup.py','online\automatic\verify_auto_setup.py',
+                   'online\automatic\ReadFacts.cs','online\automatic\SetupDisplay.cs',
+                   'online\automatic\build_auto_setup.ps1','verify_updated_release.ps1','release_evidence.ps1',
                    'source_delivery.py','verify_source_archive.py','check_portaudio.py','prepare_stage_cli.py')){
   Copy-Item -LiteralPath "$root\packaging\$name" -Destination "$source\packaging\$name"
 }

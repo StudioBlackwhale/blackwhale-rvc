@@ -109,7 +109,7 @@ def _run(app):
             state = json.loads(UI_STATE_PATH.read_text(encoding="utf-8-sig"))
             if isinstance(state, dict):
                 set_language(state.get("language", "ja_JP"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             pass
         font = app.font()
         font.setFamily(font_family())
@@ -132,10 +132,12 @@ def _run(app):
                 os.environ[compute_backend.ENV_BLOCKED] = compute_backend.UNAVAILABLE
                 os.environ[compute_backend.ENV_ACTUAL] = 'unavailable'
         window = MainWindow()
-        try:
-            set_window_identity(window.winId(), Path(CURRENT_DIR).parent)
-        except OSError:
-            logging.getLogger(__name__).exception("Could not set taskbar window identity")
+        # Offscreen Qt supplies a synthetic window ID, not an HWND.
+        if app.platformName() == "windows":
+            try:
+                set_window_identity(window.winId(), Path(CURRENT_DIR).parent)
+            except OSError:
+                logging.getLogger(__name__).exception("Could not set taskbar window identity")
         tray = TrayController(window)
         instance.restore_requested.connect(tray.restore)
         window.show()

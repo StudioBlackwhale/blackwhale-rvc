@@ -1,6 +1,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtCore import QEvent, QTimer, QSignalBlocker, QPoint
 import json
+import math
 import os
 import tempfile
 import uuid
@@ -12,11 +13,7 @@ from configs import compute_backend
 
 from PySide6.QtWidgets import (
     QApplication,
-    QAbstractButton,
-    QAbstractSpinBox,
-    QComboBox,
     QFileDialog,
-    QLineEdit,
     QButtonGroup,
     QFrame,
     QGridLayout,
@@ -24,9 +21,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QScrollArea,
-    QScrollBar,
     QSizePolicy,
-    QSlider,
     QStyle,
     QStyleOptionComboBox,
     QVBoxLayout,
@@ -51,7 +46,6 @@ from design_tokens import (
     FONT_FAMILY,
     GENERAL_RATIO,
     MODEL_PRESET_H,
-    MODEL_WORKSPACE_H,
     PAGE_PADDING,
     PERFORMANCE_RATIO,
     PRIMARY,
@@ -84,7 +78,6 @@ from widgets import (
     FooterGainSlider,
     ModelPresetDialog,
     avatar,
-    badge,
     button,
     card,
     checkbox,
@@ -94,7 +87,6 @@ from widgets import (
     radio,
     round_checkbox,
     slider_row,
-    status_bar,
     popup_menu_style,
     RoundedMenu,
     route_toggle_style,
@@ -104,8 +96,9 @@ from device_selection import match_device
 from model_settings import (encode_settings, restore_settings, snapshot, factory_settings, factory_parameters,
                             migrate_parameters, GENERAL_PARAMETER_ROWS, PERFORMANCE_PARAMETER_ROWS)
 from rvc_ui_layout_prototype.realtime_timing import (
-    FADE_KEY, LOOKAHEAD_KEY, legacy_config_parameters, timing_seconds,
+    FADE_KEY, LOOKAHEAD_KEY, legacy_config_parameters,
 )
+from rvc_ui_layout_prototype.realtime_timing import monitor_delay_ms
 from rvc_ui_layout_prototype.monitor_output import MONITOR_DB_RANGE, monitor_db_to_volume, monitor_volume_to_db
 from button_feedback import SaveFeedbackButton, button_feedback_style
 from program_actions import ProgramActions
@@ -130,7 +123,8 @@ from typography import tune_font
 
 MAIN_CARD_W = UiMetrics.model_card_width_wide
 RIGHT_CARD_W = UiMetrics.side_card_width_wide
-MAIN_CARD_H = BOTTOM_ROW_H
+# The five 34 px rows, the heading, gaps and insets occupy 262 logical pixels.
+MAIN_CARD_H = BOTTOM_ROW_H - 28
 PERFORMANCE_LIFT = LinkedSliderRow.ROW_HEIGHT + 6
 MAIN_GRID_GAP = UiMetrics.card_gap
 PRESET_COLUMN_W = MAIN_CARD_W
@@ -234,6 +228,34 @@ def _write_json_unchecked(path: Path, value) -> None:
             pass
 
 
+def _validate_startup_settings(value):
+    """Check fields consumed before the window opens. Keep optional and legacy keys."""
+    if isinstance(value, list):
+        seen = set()
+        for item in value:
+            identifier = item.get("id") if isinstance(item, dict) else None
+            if not isinstance(identifier, str) or not identifier.strip() or identifier in seen:
+                raise ValueError("Missing or duplicate model ID")
+            seen.add(identifier)
+            for key in ("name", "model_path", "index_path", "icon_path"):
+                if item.get(key) is not None and not isinstance(item[key], str):
+                    raise ValueError(f"Invalid model field: {key}")
+        return
+    for key in ("audio_host", "audio_input", "audio_output", "audio_monitor", "audio_monitor_host", "algorithm"):
+        if value.get(key) is not None and not isinstance(value[key], str):
+            raise ValueError(f"Invalid UI field: {key}")
+    # Older clients also used numeric strings. Validate without rewriting them.
+    params = migrate_parameters(value.get("parameters", {}))
+    if not isinstance(params, dict):
+        raise ValueError("Invalid parameters")
+    for key in factory_parameters().keys() & params.keys():
+        if not math.isfinite(float(params[key])):
+            raise ValueError(f"Invalid slider value: {key}")
+    for key, default in factory_settings().items():
+        if isinstance(default, float) and key in value and not math.isfinite(float(value[key])):
+            raise ValueError(f"Invalid setting: {key}")
+
+
 def _load_json_with_migration(path: Path, legacy_path: Path, default):
     source = path if path.exists() else legacy_path if not PROFILE.development and legacy_path.exists() else None
     if source is None:
@@ -242,9 +264,8 @@ def _load_json_with_migration(path: Path, legacy_path: Path, default):
         value = json.loads(source.read_text(encoding="utf-8-sig"))
         if not isinstance(value, type(default)):
             raise ValueError("Unexpected settings format")
-        if isinstance(default, list) and any(not isinstance(item, dict) for item in value):
-            raise ValueError("Invalid preset record")
-    except (ValueError, OSError) as exc:
+        _validate_startup_settings(value)
+    except (ValueError, TypeError, OverflowError, RecursionError, OSError) as exc:
         # Even a temporary read failure must not turn the source into defaults.
         backup = source.with_name(source.name + ".recovery-" + datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
         if path.resolve() not in _BLOCKED_SETTINGS:
@@ -366,9 +387,9 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
                                           for key, value in self.program_preferences['shortcuts'].items()])
         self.hotkeys.set_paused(not self.program_preferences['hotkeys_enabled'])
         self._update_hotkey_status()
-        QTimer.singleShot(100, self._startup_actions)
+        QTimer.singleShot(100, self, self._startup_actions)
         if _BLOCKED_SETTINGS:
-            QTimer.singleShot(0, self._show_settings_recovery_warning)
+            QTimer.singleShot(0, self, self._show_settings_recovery_warning)
 
     def _show_settings_recovery_warning(self):
         paths = "\n".join(str(path) for path in _BLOCKED_SETTINGS)
@@ -467,11 +488,16 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             return {}
         try:
             data = json.loads(legacy_path.read_text(encoding="utf-8-sig"))
-        except (ValueError, OSError):
-            return {}
-        if not isinstance(data, dict):
+            if not isinstance(data, dict):
+                return {}
+            state = MainWindow._legacy_audio_defaults(data)
+            _validate_startup_settings(state)
+            return state
+        except (ValueError, TypeError, OverflowError, RecursionError, OSError):
             return {}
 
+    @staticmethod
+    def _legacy_audio_defaults(data):
         sample_rate_mode = "device" if data.get("sr_type") == "sr_device" else "model"
         defaults = factory_parameters()
         return {
@@ -532,43 +558,6 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         AppMessageDialog("保存できませんでした", "トレイ設定を保存できませんでした。元の設定を維持します。", self).exec()
         return False
 
-    def _legacy_realtime_config_from_state(self, state):
-        parameters = state.get("parameters") if isinstance(state, dict) else {}
-        if not isinstance(parameters, dict):
-            parameters = {}
-        fade_time, lookahead_time = timing_seconds(parameters)
-        return {
-            "pth_path": state.get("model_path", ""),
-            "index_path": state.get("index_path", ""),
-            "sg_hostapi": state.get("audio_host", ""),
-            "sg_wasapi_exclusive": bool(state.get("wasapi_exclusive")),
-            "sg_input_device": state.get("audio_input", ""),
-            "sg_output_device": state.get("audio_output", ""),
-            "sr_type": "sr_device" if state.get("sample_rate_mode") == "device" else "sr_model",
-            "threhold": float(parameters.get("ノイズゲート", -60)),
-            "pitch": float(parameters.get("ピッチ", 0)),
-            "formant": float(parameters.get("音色", parameters.get("声の太さ", 0.0))),
-            "rms_mix_rate": float(parameters.get("音量バランス", parameters.get("モデル音量", 1.0))),
-            "index_rate": float(parameters.get("Index使用率", 0.0)),
-            "block_time": float(parameters.get("サンプリング長さ", parameters.get("サンプリング長", 0.5))),
-            # The explicit pair is authoritative. The sum is diagnostic legacy
-            # metadata only: old engines cannot represent every independent pair.
-            "timing_version": 2,
-            "fade_time": fade_time,
-            "lookahead_time": lookahead_time,
-            "crossfade_length": round(fade_time + lookahead_time, 2),
-            "extra_time": float(parameters.get("追加推論時間", 2.5)),
-            "n_cpu": float(parameters.get("プロセス数", 4)),
-            "use_jit": False,
-            "use_pv": bool(state.get("vocoder")),
-            "f0method": state.get("algorithm") or "rmvpe",
-            "I_noise_reduce": bool(state.get("dpdfnet_enabled", False)),
-            "O_noise_reduce": bool(state.get("output_noise_cancel")),
-        }
-
-    def _save_legacy_realtime_config(self, state):
-        del state
-
     def _sync_sample_presets(self):
         """Add bundled samples missing from the model list (new install, update, old backup)."""
         if PRESETS_PATH.resolve() in _BLOCKED_SETTINGS:
@@ -620,16 +609,6 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             return None  # Never arm another voice when the last selection disappeared.
         return visible[0].get("id") if visible else None
 
-    def _set_combo_text_if_present(self, combo, text):
-        """Select an item by its exact text only; never guess a near match."""
-        if combo is None or text in (None, ""):
-            return False
-        index = combo.findText(str(text))
-        if index < 0:
-            return False
-        combo.setCurrentIndex(index)
-        return True
-
     def _set_combo_device_if_present(self, combo, device_index, device_name, host_name=None):
         if combo is None:
             return False
@@ -646,6 +625,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
                 data = {"name": device_name, "index": None,
                         "hostapi_name": host_name or "", "missing": True}
                 combo.insertItem(0, self._missing_device_text(data), data)
+                combo.setItemData(0, combo.itemText(0), Qt.ToolTipRole)
                 combo.setCurrentIndex(0)
             return False
 
@@ -813,7 +793,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         for spin, key in ((self.input_volume_spin, "input_gain_db"), (self.output_volume_spin, "output_gain_db")):
             try:
                 spin.setValue(round(min(30.0, max(-30.0, float(state.get(key, 0.0))))))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 spin.setValue(0)
         if hasattr(self, "footer_mode_switch"):
             self.footer_mode_switch.set_mode(self.output_mode, animated=False)
@@ -962,6 +942,11 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
                 font-weight: 900;
                 padding: 0 12px;
             }}
+            QFrame#preset_column QPushButton#import_model_button,
+            QFrame#preset_column QPushButton#passthrough_button,
+            QFrame#preset_column QPushButton#save_settings_button,
+            QFrame#preset_column QPushButton#restore_settings_button,
+            QPushButton[compactAction="true"] {{ padding: 0 4px; }}
             QFrame#preset_column QPushButton#import_model_button {{ background: {PRIMARY}; border: 1px solid {PRIMARY}; color: {WHITE}; }}
             QFrame#preset_column QPushButton#import_model_button:hover:enabled {{ background: {PRIMARY_LIGHT}; border-color: {PRIMARY_LIGHT}; }}
             QFrame#preset_column QPushButton#import_model_button:pressed:enabled {{ background: {PRIMARY_PRESSED}; border-color: {PRIMARY_PRESSED}; }}
@@ -1059,104 +1044,6 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         self.update_current_model()
         self._sync_runtime_state()
 
-    def _vertical_divider(self):
-        divider = QFrame()
-        divider.setObjectName("Divider")
-        divider.setFixedSize(1, 220)
-        divider.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        return divider
-
-    def _model_workspace_panel(self):
-        frame = QFrame()
-        frame.setObjectName("model_workspace_panel")
-        frame.setFixedHeight(MODEL_WORKSPACE_H)
-        frame.setMaximumHeight(MODEL_WORKSPACE_H)
-        frame.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-
-        layout = QHBoxLayout(frame)
-        layout.setContentsMargins(22, 18, 22, 18)
-        layout.setSpacing(28)
-
-        avatar_col = QWidget()
-        avatar_layout = QVBoxLayout(avatar_col)
-        avatar_layout.setContentsMargins(0, 0, 0, 0)
-        avatar_layout.setSpacing(8)
-        self.current_avatar = avatar(116)
-        self.current_avatar.setObjectName("current_avatar")
-        self.image_select_button = button("画像", "MutedOutlined", fixed_width=116, fixed_height=30)
-        self.image_select_button.setObjectName("image_select_button")
-        avatar_layout.addWidget(self.current_avatar, 0, Qt.AlignHCenter)
-        avatar_layout.addWidget(self.image_select_button, 0, Qt.AlignHCenter)
-        layout.addWidget(avatar_col, 0, Qt.AlignVCenter)
-
-        info_widget = QWidget()
-        info_layout = QVBoxLayout(info_widget)
-        info_layout.setContentsMargins(0, 0, 0, 0)
-        info_layout.setSpacing(8)
-        title_row = QHBoxLayout()
-        title_row.setContentsMargins(0, 0, 0, 0)
-        title_row.setSpacing(12)
-        self.current_name_label = QLineEdit(tr("未選択"))
-        self.current_name_label.setObjectName("current_model_name")
-        self.current_name_label.setFixedSize(280, 42)
-        self.current_name_label.setReadOnly(True)
-        self.current_name_label.setFrame(False)
-        self.current_name_label.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self.current_badge = badge("未設定")
-        self.current_badge.setObjectName("current_model_badge")
-        title_row.addWidget(self.current_name_label)
-        title_row.addWidget(self.current_badge, 0, Qt.AlignVCenter)
-        title_row.addStretch(1)
-        info_layout.addLayout(title_row)
-
-        tag_row = QHBoxLayout()
-        tag_row.setContentsMargins(0, 0, 0, 0)
-        tag_row.setSpacing(6)
-        for text in ["f0", "48k", "rmvpe", "索引なし"]:
-            tag_row.addWidget(label(text, "PresetTag", Qt.AlignCenter), 0, Qt.AlignLeft)
-        tag_row.addStretch(1)
-        info_layout.addLayout(tag_row)
-
-        mini_row = QHBoxLayout()
-        mini_row.setContentsMargins(0, 8, 0, 0)
-        mini_row.setSpacing(8)
-        for value, name in [("+17", "ピッチ"), ("0.30", "Index"), ("1.00", "音量"), ("-60", "ノイズゲート")]:
-            box = card("SmallCard")
-            box.setFixedSize(58, 62)
-            box_layout = QVBoxLayout(box)
-            box_layout.setContentsMargins(0, 7, 0, 6)
-            box_layout.setSpacing(2)
-            box_layout.addWidget(label(value, "ValueText", Qt.AlignCenter))
-            box_layout.addWidget(label(name, "Muted", Qt.AlignCenter))
-            mini_row.addWidget(box)
-        mini_row.addStretch(1)
-        info_layout.addLayout(mini_row)
-        layout.addWidget(info_widget, 1, Qt.AlignVCenter)
-
-        action_panel = QWidget()
-        action_panel.setObjectName("current_action_panel")
-        action_panel.setFixedWidth(310)
-        panel = QVBoxLayout(action_panel)
-        panel.setContentsMargins(0, 0, 0, 0)
-        panel.setSpacing(10)
-        self.start_button = button("▶  変換開始", "Primary", fixed_width=310, fixed_height=44)
-        self.start_button.setObjectName("start_button")
-        self.stop_button = button("■  変換停止", fixed_width=310, fixed_height=42)
-        self.stop_button.setObjectName("stop_button")
-        self.reset_button = button("↻  設定を初期化", "MutedOutlined", fixed_width=310, fixed_height=42)
-        self.reset_button.setObjectName("reset_button")
-        panel.addWidget(self.start_button)
-        panel.addWidget(self.stop_button)
-        panel.addWidget(self.reset_button)
-        self.status_bar_widget = status_bar()
-        self.status_bar_widget.setFixedSize(310, 34)
-        panel.addWidget(self.status_bar_widget)
-        layout.addWidget(action_panel, 0, Qt.AlignVCenter)
-
-        self.refresh_preset_area()
-        self.update_current_model()
-        return frame
-
     def _workspace_preset_column(self):
         column = QFrame()
         column.setObjectName("preset_column")
@@ -1209,7 +1096,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         self.preset_layout.setVerticalSpacing(PRESET_GRID_V_GAP)
         self.preset_layout.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         self.preset_scroll = VerticalPresetScrollArea()
-        self.preset_scroll.setFixedSize(self.preset_scroll_w, PRESET_SCROLL_H)
+        self.preset_scroll.setFixedSize(self.preset_scroll_w, getattr(self, "_preset_view_height", PRESET_SCROLL_H))
         self.preset_scroll.setWidget(self.preset_container)
         self.preset_container.setAutoFillBackground(False)
         self.preset_scroll.viewport().setAutoFillBackground(False)
@@ -1225,6 +1112,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         actions.setContentsMargins(0, 0, 0, 0)
         actions.setSpacing(8)
         self.import_model_button = button("モデル追加", "Primary", fixed_height=32)
+        self.import_model_button.setToolTip("RVC モデルの表示名、アイコン、.pth、.index を設定します。")
         self.save_settings_button = SaveFeedbackButton()
         self.save_settings_button.setEnabled(False)
         self.save_settings_button.setToolTip("現在の設定をこのモデルに保存")
@@ -1322,21 +1210,6 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         AppMessageDialog("モデル登録の削除",
                          "変換中のモデルは削除できません。変換を停止してから削除してください。", self).exec()
 
-    def _hide_samples_instead_of_delete(self, preset):
-        message = tr("「{name}」はサンプルモデルのため削除できません。非表示にしますか？\n"
-                     "設定の「モデル」でいつでも再表示できます。サンプルモデルのホットキーは解除されます。"
-                     ).format(name=preset.get("name", ""))
-        dialog = AppMessageDialog("サンプルモデルの非表示", message, self, confirm=True)
-        dialog.setFixedWidth(480)
-        if not dialog.exec():
-            return
-        try:
-            self.apply_program_preferences(dict(self.program_preferences, show_sample_models=False),
-                                           self.close_to_tray, self.language,
-                                           self.wasapi_exclusive_check.isChecked())
-        except (OSError, ValueError) as exc:
-            AppMessageDialog("保存できませんでした", describe_error(exc), self).exec()
-
     def delete_selected_preset(self, model_id=None):
         preset = self._target_preset(model_id)
         if not preset or is_sample(preset):
@@ -1344,9 +1217,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         if self._preset_in_use(preset["id"]):
             self._refuse_delete_in_use()
             return
-        # Only abbreviate the name. The scope of deletion must remain visible.
-        name = " ".join(preset.get("name", "").splitlines())
-        shown = self.fontMetrics().elidedText(name, Qt.ElideMiddle, 260)
+        shown = self._confirmation_name(preset)
         message = tr("「{name}」の登録を削除しますか？\nモデル設定とホットキーも削除されます。モデルファイル自体は削除しません。").format(name=shown)
         dialog = AppMessageDialog("モデル登録の削除", message, self, confirm=True, confirm_text="削除")
         dialog.setFixedWidth(480)
@@ -1392,8 +1263,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         if preset.get("hotkey"):
             # Confirm that its shortcut will be inactive while hidden.
             message = tr("「{name}」を非表示にしますか？\n設定の「モデル」でいつでも再表示できます。ホットキーは非表示の間だけ無効になり、割り当ては保持されます。"
-                         ).format(name=preset.get("name", ""))
-            dialog = AppMessageDialog("モデルの非表示", message, self, confirm=True)
+                         ).format(name=self._confirmation_name(preset))
+            dialog = AppMessageDialog("モデルの非表示", message, self, confirm=True, confirm_text="非表示")
             dialog.setFixedWidth(480)
             if not dialog.exec():
                 return
@@ -1460,22 +1331,6 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
                 return True
         return super().eventFilter(watched, event)
 
-    def _should_clear_preset_selection(self, widget):
-        if self.selected_preset_id is None:
-            return False
-        if widget.window() is not self:
-            return False
-
-        ignored_types = (QAbstractButton, QComboBox, QLineEdit, QAbstractSpinBox, QSlider, QScrollBar)
-        current = widget
-        while current is not None:
-            if isinstance(current, PresetCard):
-                return False
-            if isinstance(current, ignored_types):
-                return False
-            current = current.parentWidget()
-        return True
-
     def _sync_preset_selection(self):
         # Keep the mouse event's receiver alive and parented throughout a click.
         cards = [self.preset_layout.itemAt(i).widget() for i in range(self.preset_layout.count())]
@@ -1505,15 +1360,28 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             card_widget.customContextMenuRequested.connect(
                 lambda pos, identifier=preset["id"], card=card_widget: self.show_model_menu(identifier, card.mapToGlobal(pos)))
             self.preset_layout.addWidget(card_widget, index // columns, index % columns)
-        rows = max(1, (len(visible) + columns - 1) // columns)
+        self._fit_preset_cards()
+        self._set_edit_enabled(self._selected_preset() is not None)
+
+    def _preset_tile_height(self):
+        viewport = getattr(self, "_preset_view_height", PRESET_SCROLL_H)
+        return min(PresetCard.CARD_HEIGHT, (viewport - PRESET_GRID_V_GAP) // 2)
+
+    def _fit_preset_cards(self):
+        columns = self.preset_columns
+        count = self.preset_layout.count()
+        rows = max(1, (count + columns - 1) // columns)
+        card_h = self._preset_tile_height()
+        for index in range(count):
+            self.preset_layout.itemAt(index).widget().fit_height(card_h)
         self.preset_layout.setContentsMargins(self.preset_grid_margin_x, PRESET_GRID_MARGIN_Y, self.preset_grid_margin_x, PRESET_GRID_MARGIN_Y)
         self.preset_layout.setHorizontalSpacing(self.preset_grid_h_gap)
         grid_width = columns * PresetCard.CARD_WIDTH + max(0, columns - 1) * self.preset_grid_h_gap
         content_width = max(self.preset_scroll_w, grid_width + self.preset_grid_margin_x * 2)
-        content_height = rows * PresetCard.CARD_HEIGHT + max(0, rows - 1) * PRESET_GRID_V_GAP + PRESET_GRID_MARGIN_Y * 2
+        content_height = rows * card_h + max(0, rows - 1) * PRESET_GRID_V_GAP + PRESET_GRID_MARGIN_Y * 2
         self.preset_container.setFixedSize(content_width, max(1, content_height))
         if hasattr(self, "preset_scroll"):
-            self.preset_scroll.setFixedSize(self.preset_scroll_w, PRESET_SCROLL_H)
+            self.preset_scroll.setFixedSize(self.preset_scroll_w, getattr(self, "_preset_view_height", PRESET_SCROLL_H))
             self.preset_scroll.updateGeometry()
             parent_layout = self.preset_scroll.parentWidget().layout() if self.preset_scroll.parentWidget() else None
             if parent_layout is not None:
@@ -1521,7 +1389,6 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
                 parent_layout.activate()
         self.preset_container.adjustSize()
         self.preset_container.updateGeometry()
-        self._set_edit_enabled(self._selected_preset() is not None)
 
     def reorder_presets(self, source_id, target_id, after):
         ids = [item.get("id") for item in self.presets]
@@ -1724,6 +1591,11 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         for item in (self.save_settings_button, self.restore_settings_button):
             item.setCursor(Qt.PointingHandCursor if item.isEnabled() else Qt.ArrowCursor)
 
+    def _confirmation_name(self, preset):
+        # Preserve the beginning and suffix, leaving room for the actual question.
+        name = " ".join((preset.get("name") or preset["id"]).splitlines())
+        return self.fontMetrics().elidedText(name, Qt.ElideMiddle, 260)
+
     def _target_preset(self, model_id=None):
         identifier = model_id if isinstance(model_id, str) else self.selected_preset_id
         return next((p for p in self.presets if p.get("id") == identifier), None)
@@ -1732,17 +1604,28 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         menu = RoundedMenu(self)
         menu.setStyleSheet(popup_menu_style())
         menu.setMinimumWidth(160)
-        for title, callback in (
-                ("設定をエクスポート", self.on_export_settings_clicked),
-                ("設定をインポート", self.on_import_settings_clicked),
-                ("切り替えショートカットを設定", self.open_hotkey_dialog),
-                ("サンプリング長さの推奨", self.open_block_recommendation),
-                ("編集", self.open_edit_model_dialog),
-                ("複製", self.duplicate_model), ("非表示", self.hide_model),
-                ("削除", self.delete_selected_preset)):
+        menu.setToolTipsVisible(True)
+        for title, callback, hint in (
+                ("設定をエクスポート", self.on_export_settings_clicked,
+                 "このモデルの現在のモードの設定をJSONに書き出します。モデルファイルは含みません。"),
+                ("設定をインポート", self.on_import_settings_clicked,
+                 "JSONからこのモデルの現在のモードの設定を読み込みます。確認すると保存されます。"),
+                ("切り替えショートカットを設定", self.open_hotkey_dialog,
+                 "このモデルに切り替えるキーの組み合わせを登録・変更します。"),
+                ("サンプリング長さの推奨", self.open_block_recommendation,
+                 "このモデルを選択し、リアルタイム変換のサンプリング長を測定する画面を開きます。"),
+                ("編集", self.open_edit_model_dialog,
+                 "RVC モデルの表示名、アイコン、.pth、.index を設定します。"),
+                ("複製", self.duplicate_model,
+                 "同じファイルを使うプリセットを作成します。ホットキーはコピーしません。"),
+                ("非表示", self.hide_model,
+                 "非表示の間だけホットキーを無効にします。割り当ては保持され、再表示すると再び有効になります。"),
+                ("削除", self.delete_selected_preset,
+                 "このモデルを一覧から削除します。モデルファイルは削除しません。")):
             if title in ("切り替えショートカットを設定", "編集"):
                 menu.addSeparator()
             action = menu.addAction(tr(title))
+            action.setToolTip(tr(hint))
             if title in ('編集', '削除') and is_sample(self._target_preset(model_id)):
                 action.setEnabled(False)
             action.triggered.connect(lambda checked=False, fn=callback: fn(model_id))
@@ -1873,99 +1756,6 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             return
         self.presets = updated
         self.refresh_preset_area()
-
-    def _workspace_current_model_column(self):
-        column = QWidget()
-        column.setObjectName("current_model_column")
-        column.setFixedWidth(500)
-        column.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-
-        root = QVBoxLayout(column)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
-        root.addWidget(label("現在のモデル", "current_model_title"), 0, Qt.AlignLeft)
-        root.addSpacing(16)
-
-        body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(28)
-
-        avatar_col = QVBoxLayout()
-        avatar_col.setContentsMargins(0, 0, 0, 0)
-        avatar_col.setSpacing(10)
-        self.current_avatar = avatar(120)
-        self.current_avatar.setObjectName("current_avatar")
-        avatar_col.addWidget(self.current_avatar, 0, Qt.AlignHCenter)
-        self.image_select_button = button("▣ 画像を選択", "Outlined", fixed_width=120, fixed_height=34)
-        self.image_select_button.setObjectName("image_select_button")
-        avatar_col.addWidget(self.image_select_button, 0, Qt.AlignHCenter)
-        avatar_widget = QWidget()
-        avatar_widget.setLayout(avatar_col)
-        avatar_widget.setObjectName("current_avatar_column")
-        avatar_widget.setFixedWidth(120)
-        avatar_widget.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        body.addWidget(avatar_widget, 0, Qt.AlignTop | Qt.AlignLeft)
-
-        info = QVBoxLayout()
-        info.setContentsMargins(0, 42, 0, 0)
-        info.setSpacing(12)
-        title_row = QHBoxLayout()
-        title_row.setSpacing(12)
-        title_row.setContentsMargins(0, 0, 0, 0)
-        self.current_name_label = QLineEdit(tr("未選択"))
-        self.current_name_label.setObjectName("current_model_name")
-        self.current_name_label.setFixedSize(250, 42)
-        self.current_name_label.setReadOnly(True)
-        self.current_name_label.setFrame(False)
-        self.current_name_label.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self.current_badge = badge("未設定")
-        self.current_badge.setObjectName("current_model_badge")
-        title_row.addWidget(self.current_name_label)
-        title_row.addWidget(self.current_badge, 0, Qt.AlignVCenter)
-        title_row.addStretch(1)
-        info.addLayout(title_row)
-
-        info_widget = QWidget()
-        info_widget.setLayout(info)
-        info_widget.setObjectName("current_info_column")
-        info_widget.setFixedWidth(330)
-        info_widget.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        body.addWidget(info_widget, 0, Qt.AlignTop | Qt.AlignLeft)
-        body.addStretch(1)
-        root.addLayout(body)
-        return column
-
-    def _workspace_action_column(self):
-        column = QWidget()
-        column.setObjectName("action_column")
-        column.setFixedWidth(360)
-        column.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        root = QVBoxLayout(column)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
-
-        action_panel = QWidget()
-        action_panel.setObjectName("current_action_panel")
-        action_panel.setFixedWidth(320)
-        panel = QVBoxLayout(action_panel)
-        panel.setContentsMargins(0, 0, 0, 0)
-        panel.setSpacing(10)
-
-        self.start_button = button("▶  変換開始", "Primary", fixed_width=320, fixed_height=42)
-        self.start_button.setObjectName("start_button")
-        self.stop_button = button("■  変換停止", fixed_width=320, fixed_height=42)
-        self.stop_button.setObjectName("stop_button")
-        self.reset_button = button("↻  設定を初期化", "MutedOutlined", fixed_width=320, fixed_height=42)
-        self.reset_button.setObjectName("reset_button")
-        panel.addWidget(self.start_button)
-        panel.addWidget(self.stop_button)
-        panel.addWidget(self.reset_button)
-        panel.addSpacing(12)
-        self.status_bar_widget = status_bar()
-        self.status_bar_widget.setFixedSize(320, 32)
-        panel.addWidget(self.status_bar_widget)
-        root.addWidget(action_panel, 0, Qt.AlignLeft | Qt.AlignTop)
-        return column
 
     def update_current_model(self):
         if getattr(self, '_text_mode', False):
@@ -2265,6 +2055,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             "monitor_muted": self._muted("monitor"),
             "output_gain_db": float(self.output_volume_spin.value()) if hasattr(self, "output_volume_spin") else 0.0,
             "monitor_low_latency": bool(self.program_preferences.get("low_latency_monitor", False)),
+            "monitor_delay_ms": monitor_delay_ms(self.program_preferences.get("monitor_delay_ms")),
             "auto_device_sample_rate": bool(self.program_preferences.get("auto_device_sample_rate", True)),
             "converting": self.is_converting,
             # Runtime-only: never restored from disk; see _save_ui_state.
@@ -2312,7 +2103,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             "パススルー",
             "変換されていない実際の声がそのまま出力されます。パススルーをオンにしますか？",
             getattr(self, '_mini_window', None) if getattr(self, '_mini_mode', False) else self,
-            confirm=True).exec())
+            confirm=True, confirm_text="パススルーをオン").exec())
 
     def _passthrough_enabled(self):
         button = getattr(self, "passthrough_button", None)
@@ -2403,6 +2194,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
                     data = combo.itemData(i) or {}
                     if data.get("missing"):
                         combo.setItemText(i, self._missing_device_text(data))
+                        combo.setItemData(i, combo.itemText(i), Qt.ToolTipRole)
                     elif data.get("index") is None:
                         combo.setItemText(i, tr(data.get("name") or "未選択"))
         if hasattr(self, "hotkeys"):
@@ -2949,7 +2741,9 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         title = tr("モデル設定をインポート")
         if key != "settings":
             title += " · " + tr("Text to RVC" if key == "text_settings" else "ファイル変換")
-        if not AppMessageDialog(title, "選択中のモデルの設定を置き換えて保存しますか？", self, confirm=True).exec():
+        # A card menu may target a different model than the active one.
+        message = tr("「{name}」に読み込んだ設定を適用して保存しますか？").format(name=self._confirmation_name(preset))
+        if not AppMessageDialog(title, message, self, confirm=True, confirm_text="設定を保存").exec():
             return False
         updated = deepcopy(self.presets)
         selected = next(item for item in updated if item.get("id") == preset["id"])
@@ -3129,19 +2923,26 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         super().closeEvent(event)
 
     def update_responsive_layout(self, width, height):
-        del height
-        # Keep one coherent four-column workspace; only its surrounding margins
-        # grow. A small work area scrolls instead of breaking the model toolbar.
-        breakpoint = "wide"
-        outer = UiMetrics.margin_outer_wide
-        gap = UiMetrics.card_gap
-        wrapper_w = UiMetrics.max_content_width
-        right_w = UiMetrics.side_card_width_wide
-        left_w = wrapper_w - outer * 2 - gap - right_w
-        footer_w = min(wrapper_w - outer * 2, max(600, width - outer * 2))
+        # Reserve the vertical scrollbar before laying out the two columns.
+        # The device, file and TTS controls keep the same usable width.
+        wrapper_w = min(UiMetrics.max_content_width, max(814, width - 16))
+        outer = min(UiMetrics.margin_outer_wide, max(4, (wrapper_w - 960) // 2))
+        self._inset_cut = min(14, max(0, (883 - wrapper_w) // 4))
+        right_w = UiMetrics.side_card_width_wide - 2 * self._inset_cut
+        left_w = wrapper_w - outer * 2 - UiMetrics.card_gap - right_w
+        breakpoint = "wide" if left_w - 46 + 2 * self._inset_cut >= 416 else "compact"
+        footer_w = min(UiMetrics.max_content_width - 2 * UiMetrics.margin_outer_wide, max(600, width - 16))
+        # Keep the footer and all five settings rows intact. Short screens
+        # give up the spare space and some of the scrollable preset list.
+        reserved = TITLE_HEIGHT + UiMetrics.bottom_bar_height + 29 + MAIN_GRID_GAP + MAIN_CARD_H
+        self._top_height = max(296, min(PRESET_COLUMN_H, height - reserved))
+        self._preset_view_height = PRESET_SCROLL_H - (PRESET_COLUMN_H - self._top_height)
+        self._performance_lift = 0 if self.fade_controls.integrated else min(PERFORMANCE_LIFT, self._top_height - 296)
+        if self._performance_lift <= MAIN_GRID_GAP:
+            self._performance_lift = 0
         self.current_breakpoint = breakpoint
         self.content_wrapper.setFixedWidth(wrapper_w)
-        self.content_wrapper.setMaximumWidth(UiMetrics.max_content_width)
+        self.content_wrapper.setMaximumWidth(wrapper_w)
         self.cards_grid.setContentsMargins(outer, 0, outer, 0)
         self.cards_grid.setHorizontalSpacing(UiMetrics.card_gap if breakpoint != "narrow" else 0)
         self.cards_grid.setVerticalSpacing(UiMetrics.card_gap)
@@ -3181,14 +2982,14 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
                 self.cards_grid.addWidget(self.preset_column, 0, 0, Qt.AlignTop)
                 self.cards_grid.addWidget(side, 0, 1, 2, 1, Qt.AlignTop)
                 self.cards_grid.addWidget(general, 1, 0, Qt.AlignTop)
-            elif self.fade_controls.integrated:
+            elif not self._performance_lift:
                 self.cards_grid.addWidget(self.preset_column, 0, 0, Qt.AlignTop)
                 self.cards_grid.addWidget(side, 0, 1, Qt.AlignTop)
                 self.cards_grid.addWidget(general, 1, 0, Qt.AlignTop)
                 self.cards_grid.addWidget(performance, 1, 1, Qt.AlignTop)
             else:
                 # Split the top row so Performance starts one control row earlier.
-                self.cards_grid.setRowMinimumHeight(1, PERFORMANCE_LIFT - MAIN_GRID_GAP)
+                self.cards_grid.setRowMinimumHeight(1, self._performance_lift - MAIN_GRID_GAP)
                 self.cards_grid.addWidget(self.preset_column, 0, 0, 2, 1, Qt.AlignTop)
                 self.cards_grid.addWidget(side, 0, 1, Qt.AlignTop)
                 self.cards_grid.addWidget(general, 2, 0, Qt.AlignTop)
@@ -3197,14 +2998,28 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             self.cards_grid.setColumnStretch(column, 0)
 
     def _set_card_sizes(self, left_w, right_w):
-        lift = 0 if self.fade_controls.integrated else PERFORMANCE_LIFT
-        self.preset_column.setFixedSize(left_w, PRESET_COLUMN_H)
+        top = self._top_height
+        cut = self._inset_cut
+        frames = (self.preset_column, self.audio_card_frame, self.general_card_frame, self.performance_card_frame,
+                  getattr(self, "file_card_frame", None), getattr(self, "file_general_frame", None),
+                  getattr(self, "text_card_frame", None))
+        for frame in frames:
+            if frame is None:
+                continue
+            margins = frame.layout().contentsMargins()
+            pad = (22 if frame is self.preset_column else 26) - cut
+            if margins.left() != pad:
+                frame.layout().setContentsMargins(pad, margins.top(), pad, margins.bottom())
+        self.preset_column.setFixedSize(left_w, top)
+        self.preset_scroll.setFixedHeight(self._preset_view_height)
+        self.audio_grid_layout.setVerticalSpacing(min(17, max(7, (top - 269) // 4)))
         self.audio_combo_grid.setFixedHeight(self.audio_combo_grid.sizeHint().height())
-        self.audio_card_frame.setFixedSize(right_w, PRESET_COLUMN_H - lift)
+        self.audio_card_frame.setFixedSize(right_w, top - self._performance_lift)
         self.general_card_frame.setFixedSize(left_w, MAIN_CARD_H)
-        self.performance_card_frame.setFixedSize(right_w, MAIN_CARD_H + lift)
+        extra = 0 if self.fade_controls.integrated else PERFORMANCE_LIFT
+        self.performance_card_frame.setFixedSize(right_w, MAIN_CARD_H + extra)
         if getattr(self, "file_card_frame", None) is not None:
-            self.file_card_frame.setFixedSize(right_w, PRESET_COLUMN_H + MAIN_GRID_GAP + MAIN_CARD_H - 24)
+            self.file_card_frame.setFixedSize(right_w, top + MAIN_GRID_GAP + MAIN_CARD_H)
             # File actions share the model actions' baseline; spare space stays
             # below format controls so the destination retains its bottom anchor.
             self.preset_column.layout().activate()
@@ -3212,35 +3027,23 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             action_top = self.preset_footer_buttons.y()
             list_top = self.file_list.y()
             self.file_list.setFixedHeight(max(140, action_top - list_top - 16))
-            self.file_general_frame.setFixedSize(left_w, MAIN_CARD_H - 24)
+            self.file_general_frame.setFixedSize(left_w, MAIN_CARD_H)
             if hasattr(self, 'text_card_frame'):
                 self.text_card_frame.setFixedSize(self.file_card_frame.size())
                 self.text_card_frame.align_editor(self.preset_footer_buttons.geometry().bottom() + 1,
-                                                  PRESET_COLUMN_H + MAIN_GRID_GAP)
+                                                  top + MAIN_GRID_GAP)
             for row in self.file_general_frame.findChildren(LinkedSliderRow):
-                row.set_available_width(max(320, min(500, left_w - 52)), 126)
+                self._fit_general_slider(row, left_w)
             header = self.file_general_frame.layout().itemAt(0).layout()
             header.setContentsMargins(0, 0, max(0, self.file_general_frame.contentsRect().width()
-                                                - 52 - row.row_total_width), 0)
+                                                - 52 + 2 * cut - row.row_total_width), 0)
 
     def _update_model_grid_for_breakpoint(self, breakpoint, card_width):
-        inner_w = max(1, card_width - 44)
-        if breakpoint == "wide":
-            columns = UiMetrics.model_columns_wide
-            gap = 18
-        elif breakpoint == "compact":
-            columns = UiMetrics.model_columns_compact
-            gap = 18
-        else:
-            columns = 4 if inner_w >= 535 else 3
-            gap = 18
-        grid_w = columns * PresetCard.CARD_WIDTH + max(0, columns - 1) * gap
-        scroll_w = min(inner_w, grid_w + 16 + 5)
-        changed = (
-            columns != self.preset_columns
-            or gap != self.preset_grid_h_gap
-            or scroll_w != self.preset_scroll_w
-        )
+        inner_w = card_width - 46 + 2 * self._inset_cut
+        columns = UiMetrics.model_columns_wide if breakpoint == "wide" else UiMetrics.model_columns_compact
+        gap = min(18, max(8, (inner_w - 8 - columns * PresetCard.CARD_WIDTH) // (columns - 1)))
+        scroll_w = min(inner_w, UiMetrics.model_columns_wide * PresetCard.CARD_WIDTH + 3 * 18 + 21)
+        changed = columns != self.preset_columns
         self.preset_columns = columns
         self.preset_grid_h_gap = gap
         self.preset_grid_margin_x = 0
@@ -3249,16 +3052,20 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         if hasattr(self, "preset_header"):
             self.preset_header.setFixedWidth(scroll_w)
             # One footer slot: four equal buttons with three 8 px gaps.
-            self.passthrough_button.setFixedWidth(round((scroll_w - 3 * 8) / 4))
+            self.passthrough_button.setFixedWidth(max(98, round((scroll_w - 3 * 8) / 4)))
         if changed and hasattr(self, "preset_layout"):
             self.refresh_preset_area()
         elif hasattr(self, "preset_scroll"):
-            self.preset_scroll.setFixedSize(self.preset_scroll_w, PRESET_SCROLL_H)
+            self.preset_layout.setHorizontalSpacing(gap)
+            self.preset_container.setFixedWidth(scroll_w)
+            if self.preset_layout.count() and self.preset_layout.itemAt(0).widget().height() != self._preset_tile_height():
+                self._fit_preset_cards()
+            self.preset_scroll.setFixedSize(scroll_w, self._preset_view_height)
 
     def _update_audio_width(self, card_width, breakpoint):
         label_column_width = 72
         combo_gap = 16
-        inner_width = max(1, card_width - 52)
+        inner_width = max(1, card_width - 52 + 2 * self._inset_cut)
         combo_width = max(220, min(430, inner_width) - label_column_width - combo_gap)
         for combo in getattr(self, "audio_combos", []):
             if combo is self.audio_host_combo:
@@ -3295,17 +3102,21 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         if hasattr(self, "audio_grid_layout"):
             self.audio_grid_layout.setColumnMinimumWidth(1, combo_width)
 
+    def _fit_general_slider(self, row, left_w):
+        usable = left_w - 52 + 2 * self._inset_cut
+        gap = min(LinkedSliderRow.GAP_LABEL_SLIDER, (usable - 126 - row.VALUE_WIDTH - row.MIN_SLIDER_WIDTH) // 2)
+        row.set_available_width(usable, 126, gap_width=gap, value_gap_width=gap)
+
     def _update_slider_widths(self, left_w, right_w, breakpoint):
         del breakpoint
-        general_width = max(320, min(500, left_w - 52))
-        performance_width = max(320, min(430, right_w - 52))
+        performance_width = right_w - 52 + 2 * self._inset_cut
         general_rows = self.general_card_frame.findChildren(LinkedSliderRow)
         for row in general_rows:
-            row.set_available_width(general_width, 126)
+            self._fit_general_slider(row, left_w)
         header = self.general_card_frame.layout().itemAt(0).layout()
         row = general_rows[0]
         value_right = row.row_total_width - row.unit_label.width() - (row.GAP_VALUE_UNIT if row.unit_label.width() else 0)
-        header.setContentsMargins(0, 0, max(0, self.general_card_frame.contentsRect().width() - 52 - value_right), 0)
+        header.setContentsMargins(0, 0, max(0, self.general_card_frame.contentsRect().width() - 52 + 2 * self._inset_cut - value_right), 0)
         combo = self.algorithm_combo
         option = QStyleOptionComboBox()
         combo.initStyleOption(option)
@@ -3385,11 +3196,11 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             return
         control_width = AnimatedConvertButton.WIDTH + 16 + AnimatedModeSwitch.WIDTH
         control_x = (footer_width - control_width) // 2
-        margin, gap = 24, 16
+        margin, gap = (24, 16) if footer_width >= 930 else (10, 6)
         side_width = max(80, control_x - margin - gap)
         # On short desktops the normal minimum width is relaxed. Keep the
         # status and metrics on a separate row above the controls in that case.
-        compact = footer_width < 930
+        compact = footer_width < 808
         height = 112 if compact else UiMetrics.bottom_bar_height
         control_y = height - AnimatedConvertButton.HEIGHT - 5 if compact else (height - AnimatedConvertButton.HEIGHT) // 2
         status_y = 5 if compact else (height - 54) // 2
@@ -3426,7 +3237,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         grid.setVerticalSpacing(0)
         width = min(244, side_width)
         self.footer_metrics_group.setFixedSize(width, 46)
-        widths = [(width - 8) // 3] * 3
+        widths = [min((width - 8) // 3, (width - 8 - 71) // 2)] * 3
         widths[2] = width - 8 - widths[0] - widths[1]
         for column, (item, item_width) in enumerate(zip(metrics, widths)):
             item.setFixedSize(item_width, 46)
@@ -3445,20 +3256,6 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
             self.on_start_clicked()
         else:
             self.on_stop_clicked()
-
-    def _bottom_settings_row(self):
-        frame = QFrame()
-        frame.setObjectName("settings_row")
-        frame.setFixedHeight(BOTTOM_ROW_H)
-        frame.setMaximumHeight(BOTTOM_ROW_H)
-        frame.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        layout = QHBoxLayout(frame)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(16)
-        layout.addWidget(self._audio_card(), 1)
-        layout.addWidget(self._general_card(), 1)
-        layout.addWidget(self._performance_card(), 1)
-        return frame
 
     def _audio_card(self):
         frame = card("Card", fixed_height=PRESET_COLUMN_H)
@@ -3509,8 +3306,8 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         self.audio_host_combo.setProperty('matchPopupWidth', True)
         for item_index, item in enumerate(host_api_items):
             self.audio_host_combo.setItemData(item_index, item.get("index"))
-        self.audio_input_combo = combo_box([], audio_combo_width, audio_popup_width)
-        self.audio_output_combo = combo_box([], audio_combo_width, audio_popup_width)
+        self.audio_input_combo = combo_box([], audio_combo_width, audio_popup_width, audio_device=True)
+        self.audio_output_combo = combo_box([], audio_combo_width, audio_popup_width, audio_device=True)
         self.audio_input_combo.setToolTip('変換するマイク入力を選びます。')
         self.audio_output_combo.setToolTip('変換した音声の出力先です。他のアプリへ送る場合は仮想ケーブルを選びます。')
         self.audio_combos = [self.audio_host_combo, self.audio_input_combo, self.audio_output_combo]
@@ -3597,7 +3394,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         # Keep the legacy numeric rate as runtime state; only the source is user-selectable.
         self.sample_rate_combo.setParent(grid_widget)
         self.sample_rate_combo.hide()
-        self.audio_monitor_combo = combo_box([], audio_combo_width, audio_popup_width)
+        self.audio_monitor_combo = combo_box([], audio_combo_width, audio_popup_width, audio_device=True)
         self.audio_monitor_combo.setObjectName("audio_combo_monitor")
         self.audio_monitor_combo.setToolTip("ヘッドホンを使用してください。スピーカーやループバック入力はハウリングの原因になります。")
         self.audio_combos.append(self.audio_monitor_combo)
@@ -3734,10 +3531,11 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         self.audio_output_combo.blockSignals(True)
         self.audio_input_combo.clear()
         self.audio_output_combo.clear()
-        for item in input_items:
-            self.audio_input_combo.addItem(item["display"], item)
-        for item in output_items:
-            self.audio_output_combo.addItem(item["display"], item)
+        for combo, choices in ((self.audio_input_combo, input_items), (self.audio_output_combo, output_items)):
+            combo.setProperty("visibleAudioHost", host_name)
+            for item in choices:
+                combo.addItem(item["display"], item)
+                combo.setItemData(combo.count() - 1, item["display"], Qt.ToolTipRole)
         self._set_combo_device_if_present(self.audio_input_combo, desired_input_index, desired_input, host_name)
         self._set_combo_device_if_present(self.audio_output_combo, desired_output_index, desired_output, host_name)
         self.audio_input_combo.blockSignals(False)
@@ -3848,7 +3646,7 @@ class MainWindow(TextModeActions, MiniModeActions, ProgramActions, ChromeWindow)
         checks = QHBoxLayout(self.performance_checks)
         checks.setContentsMargins(0, 0, 0, 0)
         checks.setSpacing(10)
-        self.vocoder_check = checkbox("vocoder", False)
+        self.vocoder_check = checkbox("位相補正", False)
         self.vocoder_check.setToolTip('音声ブロックのつなぎ目を位相補正します。追加の計算が必要です。\nフェード長が0.04秒を超えると、声が二重に聞こえたり前後ににじんだりすることがあります。その場合はフェード長を短くするか、ボコーダーをオフにしてください。')
         checks.addWidget(self.vocoder_check, 0, Qt.AlignVCenter)
         self.integrated_fade_check = checkbox('フェード分離(BETA)', False)

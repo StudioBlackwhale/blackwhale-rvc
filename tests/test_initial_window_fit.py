@@ -39,6 +39,49 @@ class InitialWindowFitTests(unittest.TestCase):
         self.assertGreater(self.window.content_scroll.verticalScrollBar().maximum(), 0)
         self.assertTrue(self.window.centralWidget().rect().contains(self.window.footer_frame.geometry()))
 
+    def test_narrow_work_area_keeps_all_modes_on_one_horizontal_page(self):
+        bounds = QRect(0, 0, 854, 456)
+        for mode in ('realtime', 'file', 'text'):
+            with self.subTest(mode=mode):
+                self.window.select_conversion_mode(mode)
+                self.fit(bounds)
+                self.assertEqual(self.window.content_scroll.horizontalScrollBar().maximum(), 0)
+                self.assertTrue(bounds.contains(self.window.frameGeometry()))
+                self.assertTrue(self.window.centralWidget().rect().contains(self.window.footer_frame.geometry()))
+
+    def test_export_destinations_line_up_with_last_setting(self):
+        w = self.window
+        for width, height in ((1020, 820), (1020, 704), (830, 432)):
+            w.resize(width, height)
+            for mode in ('file', 'text'):
+                with self.subTest(mode=mode, width=width, height=height):
+                    w.select_conversion_mode(mode)
+                    self.fixture.app.processEvents()
+                    field = w.file_export_field if mode == 'file' else w.text_card_frame.destination.field
+                    last = w._file_row('子音・息の保護')
+                    self.assertTrue(field.isVisible())
+                    def center(widget):
+                        return widget.mapTo(w, widget.rect().center()).y()
+                    self.assertLessEqual(abs(center(last) - center(field)), 1)
+            w.select_conversion_mode('realtime')
+
+    def test_compact_model_form_keeps_actions_outside_the_scroll_area(self):
+        from PySide6.QtWidgets import QScrollArea, QPushButton
+        from widgets import ModelPresetDialog
+        with patch('widgets.dialog_height_limit', return_value=400):
+            dialog = ModelPresetDialog('edit', self.window.presets[0], self.window)
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        self.fixture.app.processEvents()
+        body = dialog.findChild(QScrollArea)
+        save = dialog.findChild(QPushButton, 'DialogPrimary')
+        self.assertIsNotNone(body)
+        self.assertEqual(body.horizontalScrollBar().maximum(), 0)
+        self.assertLessEqual(dialog.height(), 400)
+        self.assertFalse(body.isAncestorOf(save))
+        self.assertTrue(dialog.rect().contains(save.mapTo(dialog, save.rect().bottomRight())))
+        dialog.reject()
+
     def test_fit_uses_current_screen_origin_including_negative_coordinates(self):
         area = QRect(-1920, 120, 1920, 1040)
         self.fit(area)

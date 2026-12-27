@@ -59,6 +59,12 @@ $engineDir = Join-Path $buildRoot 'setup-engine'
 $env:TEMP = Join-Path $Scratch 'compiler-temp'
 $env:TMP = $env:TEMP
 $null = New-Item -ItemType Directory -Force -Path $env:TEMP, $engineDir
+# Keep direct signed builds and build_package.ps1 on the same source checks.
+if (!$UnsignedLocal -and !$EnableUpgradeTrial) {
+    . "$PSScriptRoot\release_evidence.ps1"
+    Assert-ReleaseRegression (Get-Content -LiteralPath "$records\branded-final-tests.json" -Raw -Encoding UTF8 | ConvertFrom-Json)
+    $null = Assert-ReleaseSources "$root\source" $stage "$records\release-source-approved.json"
+}
 # Direct invocation must pass the same runtime checks as build_package.ps1.
 $python = "$stage\runtime\python.exe"
 $lockName = if ($hasChatterbox) { 'runtime-314-chatterbox.lock' } else { 'runtime-314.lock' }

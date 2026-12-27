@@ -77,6 +77,8 @@ class DialogTests(unittest.TestCase):
         self.assertIn("0.23", dialog.value_label.text())
         self.assertIn("80", dialog.body.text())
         self.assertIn("150", dialog.body.text())
+        self.assertIn("95", dialog.body.text())
+        self.assertIn("-270", dialog.body.text())
         self.assertTrue(dialog.cancel_button.isVisible() or not dialog.isVisible())
         dialog.primary_button.click()
         self.assertEqual(dialog.chosen, {"block_time": 0.23, "processes": None})

@@ -344,6 +344,26 @@ sealed class UninstallWizard : Form {
         return T("Upgrade");
     }
 
+    // This small standalone window is compiled without the installation wizard.
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
+    void MatchCaption() {
+        int background=SystemInformation.HighContrast?-1:ColorTranslator.ToWin32(BackColor);
+        int text=SystemInformation.HighContrast?-1:ColorTranslator.ToWin32(ForeColor);
+        try {
+            if(DwmSetWindowAttribute(Handle,35,ref background,sizeof(int))>=0)
+                DwmSetWindowAttribute(Handle,36,ref text,sizeof(int));
+        } catch(DllNotFoundException){} catch(EntryPointNotFoundException){}
+    }
+    void StyleButton(Button control) {
+        if(SystemInformation.HighContrast)return;
+        control.FlatStyle=FlatStyle.Flat;
+        control.UseVisualStyleBackColor=false;
+        control.BackColor=Color.White;control.ForeColor=ForeColor;
+        control.FlatAppearance.BorderColor=Color.FromArgb(197,207,220);
+        control.FlatAppearance.MouseOverBackColor=Color.FromArgb(232,238,247);
+        control.FlatAppearance.MouseDownBackColor=Color.FromArgb(199,213,233);
+    }
     public UninstallWizard(string installRoot) {
         root=installRoot;
         language=ResolveLanguage(root);
@@ -355,6 +375,21 @@ sealed class UninstallWizard : Form {
         StartPosition=FormStartPosition.CenterScreen; FormBorderStyle=FormBorderStyle.FixedDialog;
         MaximizeBox=false; MinimizeBox=false; BackColor=Color.White;
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico")) Icon=new Icon(stream);
+        ForeColor=SystemInformation.HighContrast?SystemColors.WindowText:Color.FromArgb(31,47,74);
+        if(SystemInformation.HighContrast)BackColor=SystemColors.Window;
+        HandleCreated+=(s,e)=>MatchCaption();
+        SystemColorsChanged+=(s,e)=>{if(IsHandleCreated)MatchCaption();};
+        StyleButton(proceed);StyleButton(cancel);
+        if(!SystemInformation.HighContrast) {
+            proceed.ForeColor=Color.FromArgb(179,53,41);
+            proceed.FlatAppearance.MouseOverBackColor=Color.FromArgb(255,240,238);
+            proceed.FlatAppearance.MouseDownBackColor=Color.FromArgb(252,218,215);
+            Paint+=(s,e)=>{
+                int top=clean.Visible ? (clean.Bottom+cancel.Top)/2 : cancel.Top-Math.Max(8,cancel.Height*4/9);
+                using(var fill=new SolidBrush(Color.FromArgb(247,249,252)))e.Graphics.FillRectangle(fill,0,top,ClientSize.Width,ClientSize.Height-top);
+                using(var edge=new Pen(Color.FromArgb(214,222,234)))e.Graphics.DrawLine(edge,0,top,ClientSize.Width,top);
+            };
+        }
         message.SetBounds(26,20,568,158);
         // Use word wrapping even when the host Windows locale is CJK.
         message.UseCompatibleTextRendering=clean.UseCompatibleTextRendering=true;
@@ -390,7 +425,7 @@ sealed class UninstallWizard : Form {
         int wrapped=TextRenderer.MeasureText(reason,message.Font,new Size(message.Width,Int32.MaxValue),
             TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;
         message.Height=Math.Max(height,wrapped)+message.Font.Height/3;
-        cancel.Top=message.Bottom+message.Top;
+        cancel.Top=message.Bottom+message.Top+cancel.Height/3;
         ClientSize=new Size(ClientSize.Width,cancel.Bottom+message.Top);
         ActiveControl=cancel;
     }

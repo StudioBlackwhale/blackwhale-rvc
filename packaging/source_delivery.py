@@ -12,15 +12,23 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from check_portaudio import GPL_ASIO, GPL_NOTICE, GPL_NOTICE_SHA256, check_audio
-from verify_source_archive import inspect as verify_application, safe
+from verify_source_archive import CODE, SOURCE, inspect as verify_application, safe
 
 APP = "Blackwhale-RVC-4.0-App-sources.zip"
 INDEX = "Blackwhale-RVC-4.0-SHA256SUMS.txt"
 NAMES = {APP} | {f"Blackwhale-RVC-4.0-{label}-sources.zip"
                  for label in ("FAISS", "FFmpeg", "Qt", "SoundFile", "Audio")}
 RELEASE_SCRIPTS = ("check_portaudio.py", "source_delivery.py", "verify_source_archive.py",
+                   "compile_installer.ps1", "build_launcher.ps1", "build_setup_wizard.ps1",
+                   "build_uninstall_wizard.ps1", "installer.iss", "Launcher.cs", "LauncherText.cs",
+                   "CompatibilityLauncher.cs", "launcher.manifest", "SetupWizard.cs", "SetupAdmin.cs",
+                   "UninstallWizard.cs", "OnlineSetup.cs", "online/Catalog.cs", "online/Runner.cs",
+                   "online/Storage.cs", "online/WebTransfer.cs", "online/OnlineBuild.ps1",
+                   "online/pack_release.py", "build_upgrade_inputs.py", "upgrade_migration.py",
+                   "legacy-releases.json", "verify_installed.py", "payload_manifest.py",
                    "online/automatic/join_setup.py", "online/automatic/build_auto_setup.ps1",
-                   "online/automatic/ReadFacts.cs", "online/automatic/SetupDisplay.cs")
+                   "online/automatic/ReadFacts.cs", "online/automatic/SetupDisplay.cs",
+                   "online/automatic/verify_auto_setup.py", "verify_updated_release.ps1", "release_evidence.ps1")
 AUDIO = "Blackwhale-RVC-4.0-Audio-sources.zip"
 PORTAUDIO_INDEX = "portaudio/SHA256SUMS.txt"
 PORTAUDIO_SHA256 = "26173ca6edc80b1ce1e17d2d54fcfed62d0f9152129b9171d42938d09efabf77"
@@ -86,6 +94,9 @@ def check_sources(folder, *, stage=None, source=None, manifests=(), asio_confirm
                 raise ValueError(f"Damaged source archive: {name}")
     report = verify_application(folder / APP, stage=stage, source=source)
     if manifests:
+        build = HERE.parent / "build_package.ps1"
+        if digest(build) != report["files"].get(build.name):
+            raise ValueError("Release file selection does not match the source archive")
         for name in RELEASE_SCRIPTS:
             if digest(HERE / name) != report["files"].get("packaging/" + name):
                 raise ValueError(f"Release script missing or out of date: {name}")
@@ -99,7 +110,12 @@ def check_sources(folder, *, stage=None, source=None, manifests=(), asio_confirm
             raise ValueError("Duplicate installer file")
         audio = check_audio(by_path, asio_confirmed=asio_confirmed)
         needs_portaudio |= audio == GPL_ASIO
-        for key in report["stage"]:
+        installed = set(report["stage"])
+        for key in by_path:
+            normalized = key.casefold()
+            if normalized.startswith(SOURCE) and normalized.endswith(CODE) and key not in installed:
+                raise ValueError(f"Code outside the release source inventory: {key}")
+        for key in installed:
             if by_path.get(key) != report["files"][key]:
                 raise ValueError(f"App sources do not match installation content: {key}")
     if needs_portaudio:

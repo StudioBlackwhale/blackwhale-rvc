@@ -133,7 +133,7 @@ class MonitorReviewTests(unittest.TestCase):
                 m.feed(np.full(m._capacity * 2, i / 32, dtype=np.float32))
         queued = m._pending.queue
         self.assertEqual((len(queued), queued.maxlen), (3, 3))
-        for i, (_, _, samples) in enumerate(queued, start=17):
+        for i, (_, _, samples, cue) in enumerate(queued, start=17):
             self.assertTrue(samples.flags.owndata)
             self.assertEqual(len(samples), m._capacity)
             np.testing.assert_array_equal(samples, i / 32)

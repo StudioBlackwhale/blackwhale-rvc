@@ -79,6 +79,22 @@ class TestTtsOptions(unittest.TestCase):
         self.assertEqual(dlg.options, TtsOptions(.75, False, '音 = おと'))
         self.assertEqual(TtsOptions.load(self.root), dlg.options)
 
+    def test_small_window_can_display_the_error_and_actions_together(self):
+        from PySide6.QtWidgets import QPushButton
+        with patch('tts_options.dialog_height_limit', return_value=400):
+            dlg = TtsOptionsDialog(None, self.root, TtsOptions())
+        self.addCleanup(dlg.deleteLater)
+        dlg.show()
+        dlg.editor.setPlainText('missing equals sign')
+        dlg.accept()
+        self.app.processEvents()
+        self.assertTrue(dlg.error.isVisible())
+        self.assertLessEqual(dlg.height(), 400)
+        for button in dlg.findChildren(QPushButton):
+            if button.isVisible():
+                self.assertTrue(dlg.rect().contains(button.mapTo(dlg, button.rect().bottomRight())))
+        dlg.reject()
+
     def test_cancel_has_no_side_effects(self):
         with patch.object(TtsOptionsDialog, 'exec', return_value=0):
             self.assertIsNone(edit_options(None, self.root, TtsOptions()))

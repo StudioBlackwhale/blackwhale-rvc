@@ -63,6 +63,52 @@ class UnifyVendoredTests(unittest.TestCase):
     def act(self, action):
         return mod.run(action, self.stage, self.backup)
 
+    def test_speech_step_cannot_run_on_a_core_only_stage(self):
+        self.act('apply')
+        unchanged = self.snapshot()
+        other = self.root / 'second'
+        with self.assertRaises((OSError, ValueError)):
+            mod.run('apply', self.stage, other, speech=True)
+        self.assertFalse(other.exists())
+        self.assertEqual(self.snapshot(), unchanged)
+
+    def test_speech_step_is_independent_and_reversible(self):
+        self.act('apply')
+        notices = self.snapshot()
+        group = mod.group_for(True)
+        first = (self.site / mod.RECORD).read_bytes()
+        original = updated = first
+        for folder in group.folders:
+            info = folder.endswith('.dist-info')
+            filename = mod.VENDOR + folder + ('/licenses/LICENSE' if info else '/__init__.py')
+            data = folder.encode()
+            self.put(filename, data)
+            original += line(filename, data)
+            if info:
+                updated += line(group.licenses + folder.split('-')[0] + '/LICENSE', data)
+        self.put(mod.RECORD, original)
+        prior = self.snapshot()
+        alternate = group._replace(original=hashlib.sha256(original).hexdigest(),
+                                   unified=hashlib.sha256(updated).hexdigest(), common=mod.COMMON)
+        backup = self.root / 'speech'
+
+        def step(name):
+            return mod.run(name, self.stage, backup, speech=True)
+
+        with patch.object(mod, 'group_for', return_value=alternate):
+            self.assertEqual(step('plan')['preserved_licenses'], 2)
+            self.assertEqual(step('apply')['removed'], 4)
+            self.assertTrue(step('verify')['verified'])
+            files = self.snapshot()
+            for k in notices:
+                if k.startswith(mod.LICENSES):
+                    self.assertEqual(notices[k], files[k])
+            self.assertEqual(files[group.licenses + 'zipp/LICENSE'], b'zipp-3.23.0.dist-info')
+            self.assertEqual(files[group.licenses + 'importlib_metadata/LICENSE'],
+                             b'importlib_metadata-8.7.1.dist-info')
+            self.assertTrue(step('restore')['restored'])
+        self.assertEqual(self.snapshot(), prior)
+
     def test_restore_exact_record_and_preserve_notices(self):
         self.assertEqual(self.act('plan')['removed'], 4)
         self.assertEqual(self.before, self.snapshot())

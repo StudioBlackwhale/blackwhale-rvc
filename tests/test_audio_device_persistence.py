@@ -98,6 +98,53 @@ class DevicePersistenceUiTests(unittest.TestCase):
             self.assertEqual(state["audio_" + route + "_index"], index)
         self.assertEqual(state["audio_monitor_host"], "Windows WASAPI")
 
+    def test_long_device_labels_keep_routing_and_full_tip(self):
+        from PySide6.QtCore import QEvent, QPoint, Qt
+        from PySide6.QtGui import QHelpEvent
+        from PySide6.QtWidgets import QStyleOptionComboBox
+        import ui_i18n
+        name = "Blackwhale 16ch " + "Long USB Audio Controller " * 4 + "Line Out"
+        self.devices = [device(2, name), device(3, name), device(1, name, direction="input")]
+        self.saved.update(audio_output=name, audio_output_index=2, audio_input=name,
+                          audio_monitor="Missing " + name)
+        window = self.open_saved()
+        for combo in (window.audio_input_combo, window.audio_output_combo, window.audio_monitor_combo):
+            combo.setFixedWidth(220)
+            original = combo.currentText()
+            data = combo.currentData()
+            self.assertIn(name, original)
+            self.assertIn(name, combo.itemData(combo.currentIndex(), Qt.ToolTipRole))
+            option = QStyleOptionComboBox()
+            combo.initStyleOption(option)
+            self.assertIn("…", option.currentText)
+            self.assertTrue(option.currentText.endswith(original[-4:]))
+            if combo is window.audio_output_combo:
+                self.assertIn("[#2]", option.currentText)
+            tip = combo.toolTip()
+            with patch.object(ui_i18n, "wrapped_tooltip", return_value="tip") as render, \
+                    patch.object(ui_i18n.QToolTip, "showText") as display:
+                event = QHelpEvent(QEvent.ToolTip, QPoint(30, 10), QPoint(50, 50))
+                self.assertTrue(ui_i18n.TooltipWrapper().eventFilter(combo, event))
+                display.assert_called_once()
+                self.assertEqual(render.call_args.args[0], original + "\n" + tip)
+            self.assertEqual(combo.toolTip(), tip)
+            self.assertEqual(combo.currentText(), original)
+            self.assertEqual(combo.currentData(), data)
+            combo.setFixedWidth(1800)
+            self.assertEqual(combo.hover_description(), tip)
+
+    def test_missing_route_keeps_device_name_when_the_host_is_already_visible(self):
+        from PySide6.QtWidgets import QStyleOptionComboBox
+        self.saved["audio_output"] = "Blackwhale 16ch"
+        window = self.open_saved()
+        combo = window.audio_output_combo
+        combo.setFixedWidth(270)
+        display = QStyleOptionComboBox()
+        combo.initStyleOption(display)
+        self.assertIn("Blackwhale 16ch", display.currentText)
+        self.assertIn("Windows WASAPI", combo.currentText())
+        self.assertIn(combo.currentText(), combo.hover_description())
+
     def test_missing_devices_survive_multiple_saves_and_restarts(self):
         self.devices = [device(1, "Other mic", direction="input"), device(2, "Other speaker")]
         window = self.open_saved()

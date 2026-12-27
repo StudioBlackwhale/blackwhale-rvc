@@ -10,7 +10,7 @@ from PySide6.QtCore import QDir, QEvent, QObject, QPointF, QRect, QRectF, QSize,
 from PySide6.QtGui import QColor, QIcon, QIconEngine, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialogButtonBox, QFileDialog, QFileSystemModel, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListView, QStyledItemDelegate,
-                               QSizePolicy, QSplitter, QStackedWidget, QStyle, QStyleOptionComboBox, QToolButton)
+                               QSizePolicy, QSplitter, QStackedWidget, QStyle, QStyleOptionComboBox, QToolButton, QTreeView)
 
 from ui_i18n import tr
 
@@ -140,6 +140,15 @@ class CompactPlacesDelegate(QStyledItemDelegate):
         return QSize(hint.width(), 28)
 
 
+class FileTypeDelegate(QStyledItemDelegate):
+    def displayText(self, value, locale):
+        # QFileSystemModel can return this English fallback even with qtbase loaded.
+        # This delegate only owns the Type column, never the user's file name.
+        if value == 'File Folder':
+            return tr('フォルダー：').rstrip('：:').rstrip()
+        return super().displayText(value, locale)
+
+
 class LocationEdit(QLineEdit):
     def paintEvent(self, event):
         # Some Qt styles leave a combo's child editor transparent.
@@ -153,6 +162,10 @@ class FileDialogStyle(QObject):
     def __init__(self, dialog):
         super().__init__(dialog)
         self.dialog = dialog
+        tree = dialog.findChild(QTreeView, 'treeView')
+        if tree is not None and tree.itemDelegateForColumn(2) is None:
+            self.type_delegate = FileTypeDelegate(tree)
+            tree.setItemDelegateForColumn(2, self.type_delegate)
         self.buttons = {name: dialog.findChild(QToolButton, name) for name in (
             'backButton','forwardButton','toParentButton','newFolderButton','listModeButton','detailModeButton')}
         # Qt's named layout is optional: don't disturb unfamiliar Qt versions.
@@ -279,6 +292,7 @@ class FileDialogStyle(QObject):
         self.align_action_rows()
         self.sync_view()
         self.fit_width()
+        QTimer.singleShot(0, self, self._fit_detail_columns)
 
     def fit_width(self):
         # Long filter lists must not become the dialog's minimum width. Qt may
@@ -289,11 +303,36 @@ class FileDialogStyle(QObject):
             self.dialog.layout().activate()
         screen = self.dialog.screen()
         limit = min(820, screen.availableGeometry().width() - 48) if screen else 820
-        self.dialog.resize(min(self.dialog.width(), max(self.dialog.minimumSizeHint().width(), limit)),
-                           self.dialog.height())
+        # Leave room for all four columns in detail view and localized navigation.
+        # Preserve larger sizes within the existing cap and respect the work area.
+        preferred = max(self.dialog.width(), 784)
+        height = max(456, self.dialog.height())
+        if screen:
+            height = min(height, max(1, screen.availableGeometry().height() - 56))
+        self.dialog.resize(min(preferred, max(self.dialog.minimumSizeHint().width(), limit)), height)
         for combo in self.field_combos:
             combo.view().setMinimumWidth(0)
             combo.view().window().setFixedWidth(combo.width())
+
+    def _fit_detail_columns(self):
+        # Distribute unused space once, leaving manual sizes and hidden sections intact.
+        tree = self.dialog.findChild(QTreeView, 'treeView')
+        if not tree or not tree.isVisible() or getattr(self, '_columns_fitted', False):
+            return
+        header = tree.header()
+        if header.count() != 4:
+            return
+        self._columns_fitted = True
+        spare = tree.viewport().width() - header.length()
+        metrics = tree.fontMetrics()
+        for column, sample in ((3, '2000-12-31 23:59'), (2, 'audio/vnd.wave'), (1, '000.00 MB')):
+            if spare <= 0 or header.isSectionHidden(column):
+                continue
+            old = header.sectionSize(column)
+            extra = min(spare, metrics.horizontalAdvance(sample) + 14 - old)
+            if extra > 0:
+                header.resizeSection(column, old + extra)
+                spare -= extra
 
     def show_location(self, path):
         self.location_edit.setText(QDir.toNativeSeparators(path) if path else tr('PC'))
@@ -316,7 +355,7 @@ class FileDialogStyle(QObject):
 
     def clear_location_error(self):
         self.location_edit.setAccessibleDescription('')
-        self.location_edit.setToolTip('')
+        self.location_edit.setToolTip(self.location_edit.text())
         if self.location_error is not None:
             self.location_error.hide()
 
@@ -417,7 +456,7 @@ class FileDialogStyle(QObject):
 
     def queue_sync_view(self, *args):
         self.sync_view()
-        QTimer.singleShot(0, self.sync_view)
+        QTimer.singleShot(0, self, self.sync_view)
 
     def sync_view(self, *args):
         for name, mode in (('listModeButton',QFileDialog.List),('detailModeButton',QFileDialog.Detail)):
@@ -428,6 +467,7 @@ class FileDialogStyle(QObject):
                 # our outline-only checked appearance.
                 button.setDown(False)
                 button.setChecked(self.dialog.viewMode()==mode)
+        self._fit_detail_columns()
 
     def refresh_theme(self):
         from theme_manager import current

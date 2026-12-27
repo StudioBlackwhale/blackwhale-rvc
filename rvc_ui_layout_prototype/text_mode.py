@@ -57,7 +57,8 @@ class TextPanel(QWidget):
         self._engine_drafts = {}
         self._active_engine = None
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(*CARD_MARGINS[:3], CARD_MARGINS[3] + 5)
+        # This plain widget has no 1 px Card frame around the destination row.
+        layout.setContentsMargins(*CARD_MARGINS[:3], CARD_MARGINS[3] + 1)
         layout.setSpacing(0)
         self.top = QWidget()
         upper = QVBoxLayout(self.top)
@@ -99,6 +100,8 @@ class TextPanel(QWidget):
             row.addWidget(control, 5 if control is self.reconvert else 4)
         upper.addLayout(row)
         self.editor = QPlainTextEdit()
+        self.editor.setProperty('i18n_toolTip', '下のボタンは文章を読み上げ、選択したモデルで変換します。')
+        self.editor.setToolTip(tr(self.editor.property('i18n_toolTip')))
         self.editor.setProperty('i18n_placeholderText', '読み上げたい文章を入力してください。')
         self.editor.setObjectName('tts_text')
         self.editor.setMinimumHeight(140)
@@ -133,7 +136,7 @@ class TextPanel(QWidget):
         self.engine.setToolTip('エンジンごとに対応する設定が異なります。選択だけではダウンロードや音声生成は始まりません。')
         engine_row.addWidget(self.engine)
         self.options.addLayout(engine_row)
-        grid = QGridLayout()
+        grid = self.engine_grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(4)
@@ -157,6 +160,7 @@ class TextPanel(QWidget):
         self.player = Audition(self, self.window())
         self._dialog = None
         self.reference_path = ''
+        self.controls['language'][1].setStyleSheet('QComboBox { padding-right: 20px; }')
         voice = self.controls['voice'][1]
         # The arrow already owns a separate subcontrol. Leave room for localized voice names.
         voice.setStyleSheet('QComboBox { padding-right: 4px; }')
@@ -374,6 +378,9 @@ class TextPanel(QWidget):
         if self._active_engine == CHATTERBOX and index != CHATTERBOX:
             tts_bridge.release_warm()
         self._active_engine = index
+        # Qwen 1.7B shows three pairs of controls. Leave full label height for CJK fonts.
+        self.engine_grid.setVerticalSpacing(2 if index == 3 else 4)
+        self.options.setSpacing(4 if index == 3 else 6)
         language = self.controls['language'][1]
         choices = CHATTERBOX_LANGUAGES if index == CHATTERBOX else BASIC_LANGUAGES
         with QSignalBlocker(language):
@@ -397,6 +404,7 @@ class TextPanel(QWidget):
         for key, (title, combo) in self.controls.items():
             supported = (key == 'language' or key == 'voice' and index in (1, 2, 3)
                          or key in ('style', 'emotion', 'intonation', 'tempo') and index == 3)
+            combo.setFixedHeight(28 if index == 3 else 32)
             combo.setEnabled(supported)
             title.setEnabled(supported)
             # Keep simple engines compact rather than showing four unusable knobs.
@@ -530,7 +538,7 @@ class TextModeActions(FileModeActions):
             return True
         dialog = AppMessageDialog('Text to RVC',
                                   '終了すると処理が中止され、未保存の音声は失われます。\n終了しますか？',
-                                  self, confirm=True)
+                                  self, confirm=True, confirm_text='中止して終了')
         return bool(dialog.exec())
 
     def shutdown_file_conversion(self):

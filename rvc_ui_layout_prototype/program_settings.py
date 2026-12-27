@@ -11,18 +11,23 @@ from PySide6.QtCore import Qt, QUrl, QTimer, QSize, QSignalBlocker
 from shiboken6 import isValid
 from PySide6.QtGui import QDesktopServices, QKeySequence, QIcon
 from window_presentation import PreparedDialog as QDialog
-from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QFormLayout,
+from PySide6.QtWidgets import (QAbstractSpinBox, QVBoxLayout, QHBoxLayout, QFormLayout,
                               QTabWidget, QWidget, QComboBox, QKeySequenceEdit, QButtonGroup, QToolButton, QStyledItemDelegate,
                               QTableWidget, QTableWidgetItem, QHeaderView, QTextBrowser, QLineEdit, QFrame, QSizePolicy, QScrollArea)
 from ui_i18n import LocalLabel as QLabel, LocalCheckBox as QCheckBox, tr, retranslate_tree, SUPPORTED_LANGUAGES, LANGUAGE_NAMES, localize_shortcut_editor, configure_language_combo
 from error_text import describe_error
-from widgets import ModelPresetDialog, button, combo_box, checkbox, radio, AppMessageDialog, settings_detail_hint
+from widgets import (ModelPresetDialog, button, combo_box, checkbox, radio, AppMessageDialog,
+                     settings_detail_hint, MaterialSlider, gain_editor_style)
 from widgets import ShortcutEdit as QKeySequenceEdit
 from global_hotkeys import parse_hotkey
 from design_tokens import APP_VERSION, DEV_SUFFIX, PRODUCT_NAME, SETTINGS_ROW_SPACING
 from settings_widgets import EqualTabBar, TableFrame, StudioLogo, BackupTable, InlineErrorLabel
 from theme_manager import set_dark
 from rvc_ui_layout_prototype.app_environment import PROFILE
+from rvc_ui_layout_prototype.realtime_timing import (
+    DEFAULT_MONITOR_DELAY_MS, MAX_MONITOR_DELAY_MS, monitor_delay_ms,
+)
+from numeric_fields import IntegerField
 
 ACTIONS = {
     'convert': '変換の開始・停止',
@@ -35,6 +40,7 @@ ACTIONS = {
 }
 DEFAULTS = dict(start_last=True, preload=True, auto_start=False, shortcuts={}, hotkeys_enabled=True, dark_mode=False,
                 confirm_passthrough=True, low_latency_monitor=False, auto_device_sample_rate=True,
+                monitor_delay_ms=DEFAULT_MONITOR_DELAY_MS,
                 show_sample_models=True, startup_mode='realtime', show_tooltips=True)
 if PROFILE.development:
     DEFAULTS.update(preload=False, hotkeys_enabled=False)
@@ -55,6 +61,7 @@ def preferences(value):
                     'low_latency_monitor', 'auto_device_sample_rate', 'show_sample_models', 'show_tooltips'):
             if isinstance(value.get(key), bool):
                 result[key] = value[key]
+        result['monitor_delay_ms'] = monitor_delay_ms(value.get('monitor_delay_ms'))
         shortcuts = value.get('shortcuts', {})
         if isinstance(shortcuts, dict):
             result['shortcuts'] = {k: v for k, v in shortcuts.items() if k in ACTIONS and isinstance(v, str)}
@@ -235,12 +242,8 @@ class ProgramSettingsDialog(QDialog):
         self._original_language = window.language
         self.setWindowTitle('プログラム設定')
         self.setObjectName('ModelPresetDialog')
-        self.setStyleSheet(ModelPresetDialog._style_sheet(self) + '''
+        self.setStyleSheet(ModelPresetDialog._style_sheet(self) + EqualTabBar.STYLE + '''
             QTabWidget::pane { border: 1px solid #DFE4EC; border-radius: 8px; background: #FFFFFF; margin-top: 12px; }
-            QTabBar::tab { background: #E9EDF3; color: #4B596D; padding: 6px 14px; border: none; }
-            QTabBar::tab:selected { background: #202F49; color: white; }
-            QTabBar::tab:first { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
-            QTabBar::tab:last { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
             QComboBox[comboKind="MaterialComboBox"] { background: #F7F8FA; color: #202C3E; border: 1px solid #DFE4EC; border-radius: 13px; padding: 0 34px 0 12px; font-size: 13px; font-weight: 600; }
             QComboBox::drop-down { border: none; width: 0; }
             QComboBox::down-arrow { image: none; }
@@ -473,7 +476,7 @@ class ProgramSettingsDialog(QDialog):
         enable_row.addStretch(1)
         self.shortcuts_disabled_hint = QLabel('ショートカットは無効になっています。')
         self.shortcuts_disabled_hint.setObjectName('SettingsHint')
-        self.shortcuts_disabled_hint.setWordWrap(True)
+        self.shortcuts_disabled_hint.setWordWrap(False)
         self.shortcuts_disabled_hint.setVisible(not prefs['hotkeys_enabled'])
         self.enabled_check.toggled.connect(lambda enabled: self.shortcuts_disabled_hint.setVisible(not enabled))
         enable_row.addWidget(self.shortcuts_disabled_hint)
@@ -571,7 +574,7 @@ class ProgramSettingsDialog(QDialog):
         self.restore_history_button.setToolTip('選択したバックアップのモデル一覧とアプリ設定を復元します。')
         actions.addWidget(create)
         actions.addWidget(self.restore_history_button)
-        self.rename_button = button('タイトルを変更', 'DialogOutlined', fixed_width=112, fixed_height=40)
+        self.rename_button = button('タイトルを変更', 'DialogOutlined', fixed_width=124, fixed_height=40)
         self.rename_button.setToolTip('選択したバックアップのタイトルを変更します。')
         self.rename_button.clicked.connect(self._rename_history)
         self.delete_history_button = button('削除', 'DialogOutlined', fixed_width=104, fixed_height=40)
@@ -652,7 +655,7 @@ class ProgramSettingsDialog(QDialog):
         title.setWordWrap(True)
         title.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         identity.addWidget(title)
-        version_label = QLabel('v.' + APP_VERSION + DEV_SUFFIX)
+        version_label = QLabel(DEV_SUFFIX.strip(' []') or 'v.' + APP_VERSION)
         self.brand_version = version_label
         version_label.setProperty('literalText', True)
         version_label.setObjectName('BrandVersion')
@@ -801,6 +804,8 @@ class ProgramSettingsDialog(QDialog):
         layout = QVBoxLayout(dialog)
         editor = QLineEdit(item.text())
         editor.setMaxLength(120)
+        editor.setAccessibleName(tr('タイトル'))
+        editor.setToolTip(tr('タイトルは1～120文字の1行で入力してください。'))
         editor.selectAll()
         layout.addWidget(editor)
         hint = QLabel('タイトルは1～120文字の1行で入力してください。')
@@ -836,7 +841,7 @@ class ProgramSettingsDialog(QDialog):
         item = self.history_table.item(self.history_table.currentRow(), 0)
         if not item:
             return
-        if not AppMessageDialog('バックアップを削除', '選択したバックアップを一覧から削除しますか？現在の設定やモデルは削除されません。', self, confirm=True).exec():
+        if not AppMessageDialog('バックアップを削除', '選択したバックアップを一覧から削除しますか？現在の設定やモデルは削除されません。', self, confirm=True, confirm_text='削除').exec():
             return
         from backup_history import delete_snapshot
         try:
@@ -890,8 +895,15 @@ class ProgramSettingsDialog(QDialog):
                 self.tabs.removeTab(index)
                 scroll = QScrollArea()
                 self._style_scroll_area(scroll)
-                # Preserve the original content width on displays narrower than the dialog.
-                page.setMinimumWidth(SETTINGS_MINIMUM.width() - 42)
+                # Audio rows reflow on small displays. Preserve the minimum
+                # width of pages with tables or fixed-width controls.
+                if page is self._audio_page:
+                    page.layout().setContentsMargins(10, 12, 10, 12)
+                    # Keep both painted radio labels intact even with a wider
+                    # fallback font. Wrap their row before truncating the text.
+                    self._audio_rate_row.setSpacing(10)
+                else:
+                    page.setMinimumWidth(SETTINGS_MINIMUM.width() - 42)
                 scroll.setWidget(page)
                 page.setAutoFillBackground(False)
                 self.tabs.insertTab(index, scroll, title)
@@ -974,7 +986,7 @@ class ProgramSettingsDialog(QDialog):
 
     def _build_audio_tab(self, window):
         """Stage audio preferences here and apply them through the existing save path."""
-        audio = QWidget()
+        self._audio_page = audio = QWidget()
         audio_layout = QVBoxLayout(audio)
         audio_layout.setContentsMargins(18, 20, 18, 18)
         audio_layout.setSpacing(6)
@@ -984,14 +996,16 @@ class ProgramSettingsDialog(QDialog):
         form.setVerticalSpacing(SETTINGS_ROW_SPACING)
         form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        form.setRowWrapPolicy(QFormLayout.WrapLongRows)
         audio_layout.addLayout(form)
         self.sample_model_rate_radio = radio('モデルに合わせる', window.sample_model_rate_radio.isChecked())
         self.sample_device_rate_radio = radio('デバイスに合わせる', window.sample_device_rate_radio.isChecked())
         self.sample_mode_group = QButtonGroup(self)
-        rate_row = QHBoxLayout()
+        rate_row = self._audio_rate_row = QHBoxLayout()
         rate_row.setSpacing(24)
         for choice in (self.sample_model_rate_radio, self.sample_device_rate_radio):
             self.sample_mode_group.addButton(choice)
+            choice.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
             rate_row.addWidget(choice)
         rate_row.addStretch(1)
         is_asio = window._current_audio_host_is_asio()
@@ -1032,15 +1046,50 @@ class ProgramSettingsDialog(QDialog):
         self.low_latency_monitor_check.setProperty('i18n_accessibleName', '低遅延モニタを使用')
         self.low_latency_monitor_check.setAccessibleName(tr('低遅延モニタを使用'))
         self.low_latency_monitor_check.setChecked(window.program_preferences['low_latency_monitor'])
-        low_latency_tip = (
-            'モニタの安定化（約50msの余裕と遅延の自動補正）を使わず、遅延を最小にします。'
-            '途切れやすくなり、途切れるたびにモニタの遅延が少しずつ増えることがあります。')
+        low_latency_tip = '追加遅延と同期処理を使わず、変換後すぐに再生します。音が途切れたり、遅れが残る場合があります。'
         self.low_latency_monitor_check.setToolTip(low_latency_tip)
         low_latency_label = QLabel('低遅延モニタを使用')
         low_latency_label.setBuddy(self.low_latency_monitor_check)
         low_latency_label.setToolTip(low_latency_tip)
         form.addRow(low_latency_label, self.low_latency_monitor_check)
-        self.low_latency_monitor_hint = settings_detail_hint('モニタの品質が低下する場合があります。出力の品質には影響しません。')
+        delay_label = QLabel('モニタの追加遅延')
+        delay_tip = 'メイン出力の再生予定時刻に加える時間です。出力時刻が不明な場合は最初の音声が基準です。モニタ機器が通知しない遅延は補正できません。値が小さすぎると音が途切れることがあります。'
+        delay = self.monitor_delay_spin = IntegerField()
+        delay.setRange(0, MAX_MONITOR_DELAY_MS)
+        delay.setSingleStep(5)
+        delay.setSuffix(' ms')
+        delay.setFixedSize(84, 30)
+        delay.setAlignment(Qt.AlignCenter)
+        delay.setKeyboardTracking(False)
+        delay.setButtonSymbols(QAbstractSpinBox.NoButtons)
+        delay.setStyleSheet(gain_editor_style())
+        delay.setProperty('i18n_accessibleName', 'モニタの追加遅延')
+        delay.setAccessibleName(tr('モニタの追加遅延'))
+        delay.setValue(monitor_delay_ms(window.program_preferences.get('monitor_delay_ms')))
+        delay_label.setBuddy(delay)
+        slider = self.monitor_delay_slider = MaterialSlider(Qt.Horizontal)
+        slider.setRange(delay.minimum(), delay.maximum())
+        slider.setSingleStep(delay.singleStep())
+        slider.setPageStep(25)
+        slider.setCursor(Qt.PointingHandCursor)
+        slider.setMinimumWidth(92)
+        slider.setMaximumWidth(162)
+        slider.setValue(delay.value())
+        slider.setProperty('i18n_accessibleName', 'モニタの追加遅延')
+        slider.setAccessibleName(delay.accessibleName())
+        slider.valueChanged.connect(delay.setValue)
+        delay.valueChanged.connect(slider.setValue)
+        delay_row = QHBoxLayout()
+        delay_row.setSpacing(12)
+        delay_row.addWidget(slider)
+        delay_row.addWidget(delay)
+        delay_row.addStretch(1)
+        for control in (delay_label, delay, slider):
+            control.setToolTip(delay_tip)
+            control.setDisabled(self.low_latency_monitor_check.isChecked())
+            self.low_latency_monitor_check.toggled.connect(control.setDisabled)
+        form.addRow(delay_label, delay_row)
+        self.low_latency_monitor_hint = settings_detail_hint('実際の時間差は機器によって異なります。メイン出力には影響しません。')
         form.addRow(self.low_latency_monitor_hint)
         self.exclusive_check = checkbox('')
         self.exclusive_check.setFixedSize(24, 28)
@@ -1057,8 +1106,12 @@ class ProgramSettingsDialog(QDialog):
 
     def _refresh_compute_summary(self):
         import main_window as module
-        from compute_dialog import summary
-        self.compute_summary.setText(summary(module.APP_DATA_DIR))
+        from compute_dialog import NO_CUDA_HINT, summary
+        from configs import compute_backend
+        root = Path(__file__).resolve().parent.parent
+        self.compute_summary.setText(summary(module.APP_DATA_DIR, root))
+        if not compute_backend.cuda_runtime_available(root):
+            self.compute_button.setToolTip(tr(NO_CUDA_HINT))
 
     def _open_compute_settings(self):
         import main_window as module
@@ -1081,6 +1134,7 @@ class ProgramSettingsDialog(QDialog):
                      dark_mode=self.dark_radio.isChecked(),
                      confirm_passthrough=self.passthrough_confirm_check.isChecked(),
                      low_latency_monitor=self.low_latency_monitor_check.isChecked(),
+                     monitor_delay_ms=self.monitor_delay_spin.value(),
                      auto_device_sample_rate=self.auto_device_rate_check.isChecked(),
                      show_sample_models=True,
                      show_tooltips=self.tooltips_check.isChecked(),

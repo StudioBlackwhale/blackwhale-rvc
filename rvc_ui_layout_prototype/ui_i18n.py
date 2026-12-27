@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from PySide6.QtCore import Qt, QCoreApplication, QLibraryInfo, QTranslator, QObject, QEvent
 from PySide6.QtGui import QFontDatabase, QFont, QFontMetricsF, QTextLayout, QTextOption
-from PySide6.QtWidgets import QLabel, QPushButton, QCheckBox, QRadioButton, QWidget, QLineEdit, QToolTip
+from PySide6.QtWidgets import QLabel, QPushButton, QCheckBox, QRadioButton, QWidget, QLineEdit, QToolTip, QMenu
 from press_feedback import FeedbackButton
 
 from design_tokens import FONT_FAMILY, FONT_FAMILY_JA
@@ -346,8 +346,15 @@ class TooltipWrapper(QObject):
         if event.type() == QEvent.ToolTip and QCoreApplication.instance().property('tooltipsEnabled') is False:
             QToolTip.hideText()
             return True
+        if event.type() == QEvent.ToolTip and isinstance(watched, QMenu) and watched.toolTipsVisible():
+            action = watched.actionAt(event.pos())
+            if action and action.toolTip() and action.toolTip() != action.text():
+                QToolTip.showText(event.globalPos(), wrapped_tooltip(action.toolTip(), QToolTip.font()),
+                                  watched, watched.actionGeometry(action))
+                return True
         if event.type() == QEvent.ToolTip and isinstance(watched, QWidget) and watched.toolTip():
-            QToolTip.showText(event.globalPos(), wrapped_tooltip(watched.toolTip(), QToolTip.font()), watched)
+            describe = getattr(watched, "hover_description", watched.toolTip)
+            QToolTip.showText(event.globalPos(), wrapped_tooltip(describe(), QToolTip.font()), watched)
             return True
         return False
 

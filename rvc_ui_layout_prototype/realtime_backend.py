@@ -18,6 +18,7 @@ import time
 import traceback
 import copy
 from collections import deque
+from contextlib import contextmanager
 from dataclasses import dataclass
 from logging.handlers import RotatingFileHandler
 from multiprocessing import Queue, cpu_count
@@ -40,6 +41,7 @@ from infer.lib.model_identity import model_file_signature
 from rvc_ui_layout_prototype.model_settings import max_processes
 from rvc_ui_layout_prototype.realtime_timing import (
     FADE_KEY, LOOKAHEAD_KEY, RealtimeTiming, timing_seconds,
+    DEFAULT_MONITOR_DELAY_MS, monitor_delay_ms,
 )
 from rvc_ui_layout_prototype.error_text import audio_error_text, describe_error
 from rvc_ui_layout_prototype.startup_diagnostics import diagnostic_event, diagnostic_request_id, get_diagnostics
@@ -228,26 +230,6 @@ def _optional_int(value) -> Optional[int]:
     except (TypeError, ValueError):
         return None
 
-
-def _find_matching_device(requested: str, names, indices):
-    requested_text = str(requested or "").strip()
-    if not requested_text:
-        return None, None
-    for name, index in zip(names, indices):
-        if requested_text == str(name):
-            return str(name), index
-
-    requested_key = _normalize_lookup(requested_text)
-    if not requested_key:
-        return None, None
-    normalized = [(_normalize_lookup(name), str(name), index) for name, index in zip(names, indices)]
-    for key, name, index in normalized:
-        if requested_key == key:
-            return name, index
-    for key, name, index in normalized:
-        if requested_key in key or key in requested_key:
-            return name, index
-    return None, None
 
 
 def phase_vocoder(a, b, fade_out, fade_in):
@@ -517,6 +499,7 @@ class RealtimeSettings:
     output_muted: bool = False
     # Program setting: original monitor without the cushion/catch-up (live).
     monitor_low_latency: bool = False
+    monitor_delay_ms: int = DEFAULT_MONITOR_DELAY_MS
     auto_device_sample_rate: bool = True
     # 子音・息の保護 in file-pipeline units: 0.5 = off, lower = stronger.
     protect: float = 0.5
@@ -632,6 +615,7 @@ class RealtimeSettings:
             input_muted=bool(state.get("input_muted", False)),
             output_muted=bool(state.get("output_muted", False)),
             monitor_low_latency=bool(state.get("monitor_low_latency", False)),
+            monitor_delay_ms=monitor_delay_ms(state.get("monitor_delay_ms")),
             auto_device_sample_rate=bool(state.get("auto_device_sample_rate", True)),
             protect=protect_from_strength(parameters.get("子音・息の保護", 0)),
         )
@@ -861,7 +845,7 @@ class HeadlessRealtimeEngine:
         self._stream_started = False
         self._stop_requested = False
         self._cancel_event = threading.Event()
-        self._closing_stream = False
+        self._closing_stream = 0  # active teardown scopes, including concurrent Stop calls
         self._callback_error_reported = False
         self._latest_metrics = (0, 0, 0, -1)
         self._metrics_dirty = False
@@ -924,9 +908,9 @@ class HeadlessRealtimeEngine:
     def begin_operation(self) -> bool:
         # A restart can beat the next UI timer tick. Do not reuse or relabel a
         # failed session before the control thread has retired it.
-        if self._runtime_errors:
-            return False
-        with self.lock:
+        with self.lock, self.stream_lock:
+            if self._runtime_errors or self._closing_stream or self._stream_starting:
+                return False
             self._stop_requested = False
             self._cancel_event.clear()
             self._callback_error_reported = False
@@ -1006,26 +990,45 @@ class HeadlessRealtimeEngine:
             return False
         return self.start_stream()
 
+    @contextmanager
+    def _audio_teardown(self):
+        # PortAudio and the denoiser may release the GIL. Publish ownership
+        # before cancellation, but never hold stream_lock across native I/O.
+        # Stop can overlap another Stop, a failed start, or a full release.
+        with self.stream_lock:
+            self._closing_stream += 1
+        try:
+            yield
+        finally:
+            with self.stream_lock:
+                self._closing_stream -= 1
+
     def stop(self) -> bool:
-        with self.lock:
-            self._settings_update_serial += 1
-        self._stop_requested = True
-        self._cancel_event.set()
-        self._running = False
-        self._update_delay_time()
-        self._close_stream_now()
-        with self.processing_lock:
-            self._close_input_enhancer()
-            if self._adaptive_f0_status == "running":
-                self._adaptive_f0_status = "stopped"
-        return True
+        with self._audio_teardown():
+            with self.lock:
+                self._settings_update_serial += 1
+            self._stop_requested = True
+            self._cancel_event.set()
+            self._running = False
+            self._update_delay_time()
+            self._close_owned_streams()
+            with self.processing_lock:
+                self._close_input_enhancer()
+                if self._adaptive_f0_status == "running":
+                    self._adaptive_f0_status = "stopped"
+            return True
 
     def release(self) -> bool:
-        if not self.stop():
-            _logger.error(
-                "Realtime resources remain owned because the audio worker did not stop."
-            )
-            return False
+        with self._audio_teardown():
+            if not self.stop():
+                _logger.error(
+                    "Realtime resources remain owned because the audio worker did not stop."
+                )
+                return False
+            self._release_model_resources()
+        return True
+
+    def _release_model_resources(self) -> None:
         if self._windows_ml is not None:
             with self._winml_lock:
                 self._drop_winml_binding()
@@ -1054,7 +1057,6 @@ class HeadlessRealtimeEngine:
         gc.collect()
         _empty_model_cache(device)
         _harvest_pool.shutdown()
-        return True
 
     @staticmethod
     def _function_for_settings(settings) -> str:
@@ -1087,6 +1089,10 @@ class HeadlessRealtimeEngine:
             pass
 
     def _close_stream_now(self) -> None:
+        with self._audio_teardown():
+            self._close_owned_streams()
+
+    def _close_owned_streams(self) -> None:
         self._stream_started = False
         with self._monitor_lock:
             monitor = self.monitor_output
@@ -1098,8 +1104,7 @@ class HeadlessRealtimeEngine:
             self._monitor_attempted = False
             self.monitor_error = None
         stream = self._take_stream()
-        if stream is not None:
-            self._close_stream_object(stream)
+        self._close_stream_object(stream)
         # Restarts and shutdown bypass the UI's explicit Stop action. Collect
         # each stream once, after its callbacks finish, without recording audio.
         if stream is not None or monitor is not None:
@@ -1117,19 +1122,6 @@ class HeadlessRealtimeEngine:
                     _logger.info("Monitor final: %r", monitor.stats())
             except Exception:
                 _logger.exception("Could not collect final audio timing statistics")
-
-    def _close_stream_async(self) -> None:
-        if self._closing_stream:
-            return
-        self._closing_stream = True
-
-        def worker():
-            try:
-                self._close_stream_now()
-            finally:
-                self._closing_stream = False
-
-        threading.Thread(target=worker, daemon=True).start()
 
     def restrict_routes(self, state):
         # Publish before validating paths, loading an Index or waiting on a
@@ -1273,6 +1265,7 @@ class HeadlessRealtimeEngine:
             if self.monitor_output is not None:
                 self.monitor_output.volume = settings.monitor_volume
                 self.monitor_output.set_low_latency(settings.monitor_low_latency)
+                self.monitor_output.set_delay(settings.monitor_delay_ms)
                 self.monitor_output.set_enabled(True)
                 return
             if self._monitor_attempted:
@@ -1307,6 +1300,7 @@ class HeadlessRealtimeEngine:
                     from rvc_ui_layout_prototype.monitor_output import MonitorOutput
                     self.monitor_output = MonitorOutput(sd, requested, self.samplerate, self.block_frame,
                                                         low_latency=settings.monitor_low_latency,
+                                                        delay_ms=settings.monitor_delay_ms,
                                                         auto_device_rate=settings.auto_device_sample_rate)
                     self.monitor_output.volume = settings.monitor_volume
                     self.monitor_output.set_enabled(True)
@@ -1326,7 +1320,7 @@ class HeadlessRealtimeEngine:
                 _logger.warning("Monitor underrun: %.1f ms of silence at %.2f s (last block %s)",
                                 ms, at_s, getattr(self, "_last_block_timing", None))
             elif kind == "lock_miss":
-                _logger.warning("Monitor lock miss: %.1f ms of silence at %.2f s (block being written)",
+                _logger.warning("Monitor lock miss: %.1f ms of silence at %.2f s (stream reset)",
                                 ms, at_s)
             else:
                 _logger.info("Monitor %s: dropped %.1f ms at %.2f s", kind, ms, at_s)
@@ -2364,7 +2358,7 @@ class HeadlessRealtimeEngine:
                                and limits.monitor_enabled and not limits.monitor_muted)
             if monitor is not None and monitor_enabled:
                 try:
-                    monitor.feed(outdata)
+                    monitor.feed(outdata, started_at=callback_started_at, times=times)
                 except Exception as exc:
                     monitor.error = describe_error(exc)
             # Output gain applies after the monitor tap: the monitor keeps its own volume.

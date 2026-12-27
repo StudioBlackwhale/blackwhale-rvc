@@ -91,8 +91,9 @@ class ReviewedTranslationTests(unittest.TestCase):
             self.assertEqual(w.audio_monitor_combo.toolTip(), tr('ヘッドホンを使用してください。スピーカーやループバック入力はハウリングの原因になります。'))
             self.assertEqual(dialog.startup_file_radio.toolTip(), tr('起動時にファイル変換モードを開きます。'))
             self.assertEqual(dialog.low_latency_monitor_check.toolTip(), tr(
-                'モニタの安定化（約50msの余裕と遅延の自動補正）を使わず、遅延を最小にします。'
-                '途切れやすくなり、途切れるたびにモニタの遅延が少しずつ増えることがあります。'))
+                '追加遅延と同期処理を使わず、変換後すぐに再生します。音が途切れたり、遅れが残る場合があります。'))
+            self.assertEqual(dialog.monitor_delay_spin.toolTip(), tr('メイン出力の再生予定時刻に加える時間です。出力時刻が不明な場合は最初の音声が基準です。モニタ機器が通知しない遅延は補正できません。値が小さすぎると音が途切れることがあります。'))
+            self.assertEqual(dialog.monitor_delay_spin.accessibleName(), tr('モニタの追加遅延'))
             self.assertNotEqual(dialog.startup_file_radio.toolTip(), dialog.startup_realtime_radio.toolTip())
             self.assertEqual(before, w._slider_values())
             self.assertEqual(presets, w.presets)

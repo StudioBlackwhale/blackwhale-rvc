@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import sys
 import time
+import threading
+import traceback
 import unittest
 
 
@@ -14,6 +16,51 @@ def _flatten(item):
             yield from _flatten(child)
     else:
         yield item
+
+
+class _CallbackResult(unittest.TextTestResult):
+    """Route errors outside unittest's call stack into its normal error report."""
+
+    def startTestRun(self):
+        super().startTestRun()
+        self._pending_errors = []
+        self._previous_hooks = sys.excepthook, threading.excepthook, sys.unraisablehook
+        sys.excepthook = self._uncaught
+        threading.excepthook = self._thread_error
+        sys.unraisablehook = self._unraisable
+
+    def _record(self, origin, kind, error, tb):
+        # Never keep thread objects, QObjects, frames or tracebacks alive.
+        detail = ''.join(traceback.format_exception(kind, error, tb))
+        self._pending_errors.append((origin, detail))
+
+    def _uncaught(self, kind, error, tb):
+        self._record('uncaught event callback', kind, error, tb)
+
+    def _thread_error(self, args):
+        if args.exc_type is not SystemExit:
+            self._record('uncaught worker error', args.exc_type, args.exc_value, args.exc_traceback)
+
+    def _unraisable(self, args):
+        self._record('unraisable exception', args.exc_type, args.exc_value, args.exc_traceback)
+
+    def stopTestRun(self):
+        try:
+            # Deliver queued zero-delay work even in a single-module test run.
+            from PySide6.QtCore import QCoreApplication, QEvent
+            if QCoreApplication.instance() is not None:
+                QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+                QCoreApplication.processEvents()
+        finally:
+            sys.excepthook, threading.excepthook, sys.unraisablehook = self._previous_hooks
+            for source, detail in self._pending_errors:
+                case = unittest.FunctionTestCase(_callback, description=source)
+                self.errors.append((case, source + '\n' + detail))
+            super().stopTestRun()
+
+
+def _callback():
+    """Placeholder for a failure with no synchronous unittest method."""
 
 
 def main():
@@ -72,7 +119,8 @@ def main():
     suite = unittest.defaultTestLoader.discover(str(root / 'tests'), pattern=args.pattern)
     # Running nested suites caused Windows Qt heap corruption in test_file_preflight.
     # Flatten without changing test order.
-    result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(_flatten(suite)))
+    runner = unittest.TextTestRunner(verbosity=2, resultclass=_CallbackResult)
+    result = runner.run(unittest.TestSuite(_flatten(suite)))
     successful = result.wasSuccessful() and result.testsRun > 0
     if not result.testsRun:
         print(f'No tests matched {args.pattern!r}', file=sys.stderr)

@@ -45,6 +45,48 @@ class ProgramSettingsTests(unittest.TestCase):
         self.assertIsNone(restarted.selected_preset_id)
         restarted.hotkeys.close()
 
+    def test_monitor_delay_survives_restart_without_editing_presets(self):
+        before = deepcopy(self.window.presets)
+        dialog = ProgramSettingsDialog(self.window)
+        self.addCleanup(dialog.deleteLater)
+        delay = dialog.monitor_delay_spin
+        self.assertEqual((delay.minimum(), delay.maximum(), delay.singleStep()), (0, 300, 5))
+        self.assertEqual((delay.value(), delay.suffix()), (50, ' ms'))
+        self.assertTrue(dialog.tabs.widget(1).isAncestorOf(delay))
+        delay.setValue(75)
+        self.assertEqual(dialog.monitor_delay_slider.value(), 75)
+        dialog.monitor_delay_slider.setValue(85)
+        self.assertEqual(delay.value(), 85)
+        dialog.low_latency_monitor_check.setChecked(True)
+        self.assertFalse(dialog.monitor_delay_slider.isEnabled())
+        self.assertFalse(delay.isEnabled())
+        dialog.low_latency_monitor_check.setChecked(False)
+        self.assertTrue(delay.isEnabled())
+        self.assertTrue(dialog.monitor_delay_slider.isEnabled())
+        dialog.accept()
+        current = self.window._collect_runtime_state()
+        disk = json.loads(main_window.UI_STATE_PATH.read_text(encoding='utf-8'))
+        self.assertEqual(disk['program']['monitor_delay_ms'], 85)
+        self.assertEqual(disk['monitor_delay_ms'], 85)
+        self.assertEqual(current['monitor_delay_ms'], 85)
+        self.assertEqual(self.window.presets, before)
+        restored = self.fixture.create_window()
+        self.addCleanup(restored.hotkeys.close)
+        self.assertEqual(restored._collect_runtime_state()['monitor_delay_ms'], 85)
+
+    def test_delay_cancel_and_invalid_preferences(self):
+        dialog = ProgramSettingsDialog(self.window)
+        self.addCleanup(dialog.deleteLater)
+        dialog.monitor_delay_spin.setValue(160)
+        with patch.object(dialog, '_ask_save_changes', return_value=2) as prompt:
+            dialog.reject()
+            prompt.assert_called_once_with()
+        self.assertEqual(self.window._collect_runtime_state()['monitor_delay_ms'], 50)
+        for bad in (True, -1, '50', 3.3, float('inf'), None, 301):
+            self.assertEqual(preferences(dict(monitor_delay_ms=bad))['monitor_delay_ms'], 50)
+        for valid in (0, 35, 121, 300):
+            self.assertEqual(preferences(dict(monitor_delay_ms=valid))['monitor_delay_ms'], valid)
+
     def test_conflict_rolls_back_disk_preferences_and_native_keys(self):
         self.window.set_model_hotkey('a', 'Ctrl+Alt+1')
         before = deepcopy(self.window.program_preferences)

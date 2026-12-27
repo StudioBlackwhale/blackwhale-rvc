@@ -4,13 +4,13 @@ from pathlib import Path
 import unittest
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QFileDialog, QComboBox, QLineEdit
+from PySide6.QtWidgets import QApplication, QFileDialog, QComboBox, QLineEdit, QTreeView
 from file_conversion import INPUT_SUFFIXES
 from file_dialog_style import prepare_file_dialog, NavigationIcon
 from PySide6.QtGui import QIcon
 from dialog_policy import install_dialog_policy
 from theme_manager import set_dark
-from ui_i18n import set_language
+from ui_i18n import set_language, tr
 import test_model_settings as fixtures
 
 
@@ -25,6 +25,18 @@ class FilePickerWidthTests(unittest.TestCase):
         self.filter = 'Media files (' + ' '.join('*' + suffix for suffix in INPUT_SUFFIXES) + ')'
         self.previews = Path(os.environ['RVC_TEST_PREVIEW_DIR'])
         self.previews.mkdir(parents=True, exist_ok=True)
+
+    def test_only_type_column_localizes_windows_folder_fallback(self):
+        d = QFileDialog(self.w)
+        d.setOption(QFileDialog.DontUseNativeDialog)
+        self.addCleanup(d.close)
+        prepare_file_dialog(d)
+        tree = d.findChild(QTreeView, 'treeView')
+        types = tree.itemDelegateForColumn(2)
+        self.assertIsNotNone(types)
+        self.assertIsNot(tree.itemDelegateForColumn(0), types)
+        self.assertEqual(types.displayText('File Folder', tree.locale()), tr('フォルダー：').rstrip('：:').rstrip())
+        self.assertEqual(types.displayText('audio/vnd.wave', tree.locale()), 'audio/vnd.wave')
 
     def test_full_filter_long_path_and_reopen_stay_bounded(self):
         d = QFileDialog(self.w)

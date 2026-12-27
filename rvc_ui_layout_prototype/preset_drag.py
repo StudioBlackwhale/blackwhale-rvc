@@ -65,6 +65,19 @@ class DragPresetCard(PresetCard):
         self.menu_button = ModelMenuButton(self)
         self.menu_button.setVisible(self.avatar_widget.selected)
 
+    def fit_height(self, height):
+        """Keep two complete rows, including titles and the 24 px menu target."""
+        if height == self.height():
+            return
+        self.setFixedHeight(height)
+        size = self.AVATAR_SIZE - (self.CARD_HEIGHT - height)
+        self.avatar_widget.setFixedSize(size, size)
+        self.avatar_widget.move((self.width() - size) // 2, self.AVATAR_Y)
+        self.name_label.move(0, self.AVATAR_Y + size + 3)
+        self.menu_button.move(min(self.width() - self.menu_button.width() - 1,
+                                  self.avatar_widget.geometry().right() - self.menu_button.width() // 2),
+                              self.AVATAR_Y + size - self.menu_button.height())
+
     def set_selected(self, selected):
         super().set_selected(selected)
         self.menu_button.setVisible(selected)

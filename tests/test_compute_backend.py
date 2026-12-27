@@ -126,6 +126,46 @@ class StartupPlan(Folders):
     def plan(self, adapters):
         return cb.plan_startup(self.root, self.data, adapters=adapters)
 
+    def test_bundled_cpu_torch_does_not_select_an_attached_nvidia_gpu(self):
+        lib = self.root / "runtime/Lib/site-packages/torch/lib"
+        lib.mkdir(parents=True)
+        (lib / "torch_cpu.dll").touch()
+        self.assertFalse(cb.cuda_runtime_available(self.root))
+        self.assertEqual(self.plan([NVIDIA]), cb.StartupPlan(cb.DEFAULT_PREFERENCE, cb.CPU))
+        self.install_windows_ml()
+        plan = self.plan([NVIDIA, RADEON, INTEL])
+        self.assertFalse(plan.fallback)
+        self.assertEqual((plan.backend, plan.winml_device), (cb.WINDOWS_ML, 1))
+        self.assertEqual(plan.preference.gpu, {"name": RADEON.name, "ordinal": 0})
+        plan = self.plan([NVIDIA, SOFTWARE, INTEL])
+        self.assertEqual((plan.backend, plan.winml_device), (cb.WINDOWS_ML, 2))
+        (lib / "torch_cuda.dll").touch()
+        self.assertFalse(cb.cuda_runtime_available(self.root))
+        (lib / "c10_cuda.dll").touch()
+        self.assertEqual(self.plan([NVIDIA, RADEON]).backend, cb.CUDA)
+
+    def test_missing_cuda_libraries_keep_explicit_preferences_for_recovery(self):
+        lib = self.root / "runtime/Lib/site-packages/torch/lib"
+        lib.mkdir(parents=True)
+        (lib / "torch_cpu.dll").touch()
+        self.install_windows_ml()
+        gpu = {"name": NVIDIA.name, "ordinal": 0}
+        for mode, device in ((cb.CUDA, None), (cb.CUDA, gpu), (cb.AUTO, gpu)):
+            with self.subTest(mode=mode, device=device):
+                saved = cb.Preference(mode, device, True, True)
+                cb.save_preference(self.data, saved)
+                plan = self.plan([NVIDIA, RADEON])
+                self.assertTrue(plan.fallback)
+                self.assertEqual(plan.preference, saved)
+                env = {cb.ENV_DPDFNET_CUDA: "1"}
+                cb.apply_environment(plan, env)
+                self.assertIn(cb.ENV_BLOCKED, env)
+                self.assertNotIn(cb.ENV_DPDFNET_CUDA, env)
+                self.assertEqual(cb.load_preference(self.data), saved)
+        self.legacy_choice(None)
+        plan = self.plan([NVIDIA, INTEL])
+        self.assertEqual((plan.backend, plan.winml_device), (cb.WINDOWS_ML, 1))
+
     def test_unified_installation_has_one_backend_for_amd_and_intel(self):
         self.assertNotIn("directml", cb.MODES)
         self.assertNotIn("directml", cb.BACKENDS)

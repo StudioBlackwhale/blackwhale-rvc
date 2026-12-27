@@ -576,6 +576,7 @@ class FileModeActions:
         self.file_clear_button.setToolTip('一覧を空にします。元のファイルは残ります。')
         for item in (self.file_add_button, self.file_remove_button, self.file_clear_button):
             item.setProperty("menuAction", True)
+            item.setProperty("compactAction", True)
             item.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
             actions.addWidget(item, 1)
         self.file_add_button.clicked.connect(self.on_add_files_clicked)
@@ -634,8 +635,6 @@ class FileModeActions:
         layout.addStretch(1)
         layout.addSpacing(12)
         layout.addLayout(destination)
-        # Match the last general-setting row's bottom inset.
-        layout.setContentsMargins(26, 18, 26, 18)
         self.file_format_combo.currentIndexChanged.connect(self._file_output_changed)
         self.file_rate_combo.currentIndexChanged.connect(self._file_output_changed)
         return frame
@@ -802,7 +801,7 @@ class FileModeActions:
                        if destination == "ファイル変換モード" else
                        "リアルタイム変換を停止して、Text to RVCに切り替えます。")
             if AppMessageDialog(destination, message,
-                                self, confirm=True).exec() != QDialog.Accepted:
+                                self, confirm=True, confirm_text="停止して切り替え").exec() != QDialog.Accepted:
                 return False
             self.on_stop_clicked()
         # File conversion loads its own models: free the realtime copy (VRAM) once any
@@ -1313,8 +1312,8 @@ class FileModeActions:
             return True
         dialog = AppMessageDialog("ファイル変換中",
                                   "ファイルを変換しています。終了すると、変換中のファイルは保存されません。\n終了しますか？",
-                                  self, confirm=True)
-        dialog.setFixedSize(480, 290)
+                                  self, confirm=True, confirm_text="中止して終了")
+        dialog.setFixedWidth(480)
         return bool(dialog.exec())
 
     def shutdown_file_conversion(self):

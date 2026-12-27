@@ -44,6 +44,25 @@ class MenuAccessibilityTests(unittest.TestCase):
         QTest.keyClick(second, Qt.Key_Return)
         self.assertEqual(w.selected_preset_id, 'b')
 
+    def test_card_hints_and_import_confirmation_identify_the_target(self):
+        fixture = fixtures.ModelSettingsUiTests()
+        fixture.setUpClass()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        w = fixture.window
+        menu = w.create_model_menu('b')
+        self.assertTrue(menu.toolTipsVisible())
+        for command in menu.actions():
+            if not command.isSeparator():
+                self.assertTrue(command.toolTip())
+                self.assertNotEqual(command.text(), command.toolTip())
+        target = dict(w._target_preset('b'), name='Second model 07')
+        with patch('main_window.AppMessageDialog') as ask:
+            ask.return_value.exec.return_value = False
+            self.assertFalse(w._commit_import(target, 'settings', {}))
+        self.assertIn(target['name'], ask.call_args.args[1])
+        self.assertEqual(w.selected_preset_id, 'a')
+
     def test_vertical_navigation_keeps_the_focused_card_in_view(self):
         fixture = fixtures.ModelSettingsUiTests()
         fixture.setUpClass()

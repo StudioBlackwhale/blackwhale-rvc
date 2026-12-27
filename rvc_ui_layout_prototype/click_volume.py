@@ -147,6 +147,9 @@ class VolumePopover(QWidget):
                 self.unmute_monitor.setAccessibleName(tip)
             slider.setAccessibleName(tr(getattr(self.owner, key + '_volume_row').title))
             field.setAccessibleName(slider.accessibleName())
+            hint = getattr(self.owner, key + '_volume_row').toolTip() or slider.accessibleName()
+            slider.setToolTip(hint)
+            field.setToolTip(hint)
             with QSignalBlocker(slider), QSignalBlocker(field):
                 slider.setValue(source.value())
                 if field.value() != source.value():

@@ -167,7 +167,7 @@ static class SetupText {
         {"location",new[]{"Install location","설치 위치","インストール先","安装位置","安裝位置","Carpeta de instalación","Pasta de instalação","Папка установки","Dossier d’installation","Installationsordner"}},
         {"browse",new[]{"Browse…","찾아보기…","参照…","浏览…","瀏覽…","Examinar…","Procurar…","Обзор…","Parcourir…","Durchsuchen…"}},
         {"options",new[]{"Installation options","설치 옵션","インストール設定","安装选项","安裝選項","Opciones de instalación","Opções de instalação","Параметры установки","Options d’installation","Installationsoptionen"}},
-        {"cable",new[]{"Install virtual audio cable (VB-Cable)","가상 오디오 케이블(VB-Cable) 설치","仮想オーディオケーブル (VB-Cable) をインストール","安装虚拟音频线缆 (VB-Cable)","安裝虛擬音訊線纜 (VB-Cable)","Instalar el cable de audio virtual (VB-CABLE)","Instalar o cabo de áudio virtual (VB-CABLE)","Установить виртуальный аудиокабель (VB-CABLE)","Installer le câble audio virtuel (VB-CABLE)","Virtuelles Audiokabel (VB-CABLE) installieren"}},
+        {"cable",new[]{"Install virtual audio cable (VB-CABLE)","가상 오디오 케이블(VB-CABLE) 설치","仮想オーディオケーブル (VB-CABLE) をインストール","安装虚拟音频线缆 (VB-CABLE)","安裝虛擬音訊線纜 (VB-CABLE)","Instalar el cable de audio virtual (VB-CABLE)","Instalar o cabo de áudio virtual (VB-CABLE)","Установить виртуальный аудиокабель (VB-CABLE)","Installer le câble audio virtuel (VB-CABLE)","Virtuelles Audiokabel (VB-CABLE) installieren"}},
         {"cableNotice",new[]{"VB-CABLE is Donationware provided by VB-Audio Software. https://www.vb-cable.com\r\nIf you find it useful, you can support the developer by donating or purchasing a license.","VB-CABLE은 VB-Audio Software가 제공하는 Donationware입니다. https://www.vb-cable.com\r\n유용하게 사용했다면 기부 또는 라이선스 구매로 개발사를 지원할 수 있습니다.","VB-CABLE は VB-Audio Software が提供する Donationware です。https://www.vb-cable.com\r\n役に立った場合は、寄付またはライセンス購入で開発元を支援できます。","VB-CABLE 是 VB-Audio Software 提供的 Donationware。https://www.vb-cable.com\r\n如果您觉得有用，可以通过捐款或购买许可证支持开发者。","VB-CABLE 是 VB-Audio Software 提供的 Donationware。https://www.vb-cable.com\r\n如果您覺得有用，可以透過捐款或購買授權支持開發者。","VB-CABLE es un programa de VB-Audio Software financiado por donaciones. https://www.vb-cable.com\r\nSi te resulta útil, puedes apoyar al desarrollador con una donación o comprando una licencia.","VB-CABLE é um software da VB-Audio Software mantido por doações. https://www.vb-cable.com\r\nSe for útil para você, apoie o desenvolvedor com uma doação ou compre uma licença.","VB-CABLE — программа VB-Audio Software с поддержкой пожертвованиями. https://www.vb-cable.com\r\nЕсли она вам полезна, поддержите разработчика пожертвованием или покупкой лицензии.","VB-CABLE est un logiciel de VB-Audio Software financé par des dons. https://www.vb-cable.com\r\nS’il vous est utile, vous pouvez soutenir son développeur par un don ou l’achat d’une licence.","VB-CABLE ist Donationware von VB-Audio Software. https://www.vb-cable.com\r\nWenn Ihnen VB-CABLE hilft, können Sie den Entwickler mit einer Spende oder einem Lizenzkauf unterstützen."}},
         {"rename",new[]{"Rename VB-CABLE devices in Windows to Blackwhale Mic, Blackwhale Output, etc.","VB-CABLE의 Windows 표시명을 Blackwhale Mic, Blackwhale Output 등으로 변경","Windows 上の VB-CABLE の表示名を Blackwhale Mic、Blackwhale Output などに変更","将 VB-CABLE 在 Windows 中的显示名称改为 Blackwhale Mic、Blackwhale Output 等","將 VB-CABLE 在 Windows 中的顯示名稱改為 Blackwhale Mic、Blackwhale Output 等","Renombrar los dispositivos VB-CABLE en Windows a Blackwhale Mic, Blackwhale Output, etc.","Renomear dispositivos VB-CABLE no Windows para Blackwhale Mic, Blackwhale Output etc.","Изменить имена VB-CABLE в Windows на Blackwhale Mic, Blackwhale Output и др.","Renommer les appareils VB-CABLE dans Windows en Blackwhale Mic, Blackwhale Output, etc.","VB-CABLE in Windows in Blackwhale Mic, Blackwhale Output usw. umbenennen"}},
         {"desktop",new[]{"Create a desktop shortcut","바탕 화면에 바로가기 만들기","デスクトップにショートカットを作成","创建桌面快捷方式","建立桌面捷徑","Crear un acceso directo en el escritorio","Criar um atalho na área de trabalho","Создать ярлык на рабочем столе","Créer un raccourci sur le bureau","Desktopverknüpfung erstellen"}},
@@ -184,8 +184,14 @@ static class SetupText {
         {"warning",new[]{"Installed — check options","설치 완료 · 옵션 확인 필요","インストール完了 · 設定の確認","安装完成 · 请检查选项","安裝完成 · 請檢查選項","Instalación completada · Revisar opciones","Instalação concluída · Confira as opções","Установлено · Проверьте параметры","Installation terminée · Vérifiez les options","Installiert · Optionen prüfen"}},
         {"cancelUpdate",new[]{"Cancel the update?","업데이트를 취소하시겠습니까?","更新を中止しますか？","要取消更新吗？","要取消更新嗎？","¿Cancelar la actualización?","Cancelar a atualização?","Отменить обновление?","Annuler la mise à jour ?","Update abbrechen?"}},
         {"cancelQuestion",new[]{"Cancel setup?","설치를 취소하시겠습니까?","セットアップを中止しますか？","要取消安装吗？","要取消安裝嗎？","¿Cancelar la instalación?","Cancelar a instalação?","Отменить установку?","Annuler l’installation ?","Installation abbrechen?"}},
-        {"yes",new[]{"Yes","예","はい","是","是","Sí","Sim","Да","Oui","Ja"}},
-        {"no",new[]{"No","아니요","いいえ","否","否","No","Não","Нет","Non","Nein"}},
+        {"stopSetup",new[]{"Cancel setup","설치 취소","インストールを中止","取消安装","取消安裝","Cancelar instalación","Cancelar instalação","Отменить установку","Annuler l’installation","Installation abbrechen"}},
+        {"stopUpdate",new[]{"Cancel update","업데이트 취소","更新を中止","取消更新","取消更新","Cancelar actualización","Cancelar atualização","Отменить обновление","Annuler la mise à jour","Update abbrechen"}},
+        {"returnToSetup",new[]{"Go back","돌아가기","戻る","返回","返回","Volver","Voltar","Вернуться","Retour","Zurück"}},
+        {"cableTip",new[]{"Passes the converted voice to a call or streaming app as a microphone input.","통화나 방송 앱에서 변환한 목소리를 마이크 입력으로 받을 때 사용합니다.","通話・配信アプリに変換後の音声をマイク入力として渡すために使います。","可在通话或直播软件中将转换后的语音用作麦克风输入。","讓通話或直播軟體將轉換後的語音當作麥克風輸入。","Permite usar la voz convertida como micrófono en llamadas o emisiones.","Permite usar a voz convertida como microfone em chamadas ou transmissões.","Передаёт преобразованный голос в приложение для звонков или трансляций как сигнал микрофона.","Permet d’utiliser la voix convertie comme entrée micro pour un appel ou une diffusion.","Leitet die umgewandelte Stimme als Mikrofoneingang an Anruf- oder Streaming-Apps weiter."}},
+        {"aliasTip",new[]{"Changes only the names shown in Windows. You can also rename a previously installed VB-CABLE.","Windows에 표시되는 장치 이름만 바꿉니다. 이미 설치한 VB-CABLE에도 적용할 수 있습니다.","Windows の表示名だけを変更します。既にインストール済みの VB-CABLE にも使えます。","只更改 Windows 中的显示名称。也可用于已安装的 VB-CABLE。","只變更 Windows 中顯示的名稱。也適用於已安裝的 VB-CABLE。","Solo cambia los nombres visibles en Windows. También funciona si VB-CABLE ya está instalado.","Altera apenas os nomes exibidos no Windows. Também funciona se o VB-CABLE já estiver instalado.","Меняет только отображаемые в Windows имена. Можно переименовать и ранее установленный VB-CABLE.","Modifie uniquement les noms affichés dans Windows, y compris pour un périphérique VB-CABLE déjà installé.","Ändert nur die in Windows angezeigten Namen. Dies funktioniert auch bei bereits installiertem VB-CABLE."}},
+        {"lockedPath",new[]{"The update uses the existing installation folder. You can select and copy this path.","업데이트는 기존 설치 폴더에 적용됩니다. 경로를 선택해 복사할 수 있습니다.","現在のインストール先を更新します。パスは選択してコピーできます。","更新会使用现有安装文件夹。可以选择并复制路径。","更新會使用目前的安裝資料夾。可選取並複製路徑。","La actualización usa la carpeta de instalación actual. Puedes seleccionar y copiar la ruta.","A atualização usa a pasta de instalação atual. É possível selecionar e copiar o caminho.","Обновление использует текущую папку установки. Путь можно выделить и скопировать.","La mise à jour utilise le dossier actuel. Vous pouvez sélectionner et copier le chemin.","Das Update verwendet den bestehenden Installationsordner. Der Pfad kann markiert und kopiert werden."}},
+        {"scopeTip",new[]{"Installs the app for every Windows account on this PC.","이 PC의 모든 Windows 계정에서 사용할 수 있게 설치합니다.","この PC のすべての Windows アカウントで使用できるようにします。","为此电脑上的所有 Windows 帐户安装。","為這台電腦上的所有 Windows 帳戶安裝。","Instala la aplicación para todas las cuentas de Windows de este equipo.","Instala o aplicativo para todas as contas do Windows neste computador.","Устанавливает приложение для всех учётных записей Windows на этом компьютере.","Installe l’application pour tous les comptes Windows de cet ordinateur.","Installiert die App für alle Windows-Konten auf diesem PC."}},
+        {"userTip",new[]{"Installs the app for your Windows account only.","현재 로그인한 Windows 계정에만 설치합니다.","現在の Windows アカウントのみにインストールします。","仅为当前 Windows 帐户安装。","只為目前的 Windows 帳戶安裝。","Instala la aplicación solo para tu cuenta de Windows.","Instala o aplicativo só para a sua conta do Windows.","Устанавливает приложение только для текущей учётной записи Windows.","Installe l’application uniquement pour votre compte Windows.","Installiert die App nur für Ihr Windows-Konto."}},
         {"cancelling",new[]{"Cancelling and rolling back…","설치를 취소하고 변경 내용을 되돌리고 있습니다…","中止して変更を元に戻しています…","正在取消并回滚…","正在取消並復原變更…","Cancelando y deshaciendo los cambios…","Cancelando e revertendo as alterações…","Отмена установки и откат изменений…","Annulation et restauration en cours…","Änderungen werden rückgängig gemacht…"}},
         {"cancelled",new[]{"Installation cancelled","설치 취소됨","インストールを中止しました","安装已取消","安裝已取消","Instalación cancelada","Instalação cancelada","Установка отменена","Installation annulée","Installation abgebrochen"}},
         {"pathError",new[]{"Choose a local, absolute folder path, not a drive root.","드라이브 루트가 아닌 로컬 폴더의 전체 경로를 선택하세요.","ドライブ直下ではなく、ローカルフォルダーの絶対パスを選択してください。","请选择本地文件夹的绝对路径，不要选择驱动器根目录。","請選擇本機資料夾的完整路徑，不要選擇磁碟機根目錄。","Elige la ruta completa de una carpeta local que no sea la raíz de la unidad.","Escolha o caminho completo de uma pasta local que não seja a raiz da unidade.","Укажите полный путь к локальной папке. Нельзя выбрать корневую папку диска.","Choisissez le chemin complet d’un dossier local autre que la racine d’un lecteur.","Geben Sie einen vollständigen lokalen Ordnerpfad an. Das Stammverzeichnis eines Laufwerks ist nicht zulässig."}},
@@ -366,6 +372,12 @@ sealed class SetupWizard : Form {
     const string CableWebsite="https://www.vb-cable.com";
     const long RequiredSpace=SetupPayloadInfo.RequiredBytes;
     readonly Color Ink=Color.FromArgb(31,47,74), Muted=Color.FromArgb(81,98,121), Border=Color.FromArgb(214,222,234);
+    readonly ToolTip hints=new ToolTip { AutoPopDelay=15000, InitialDelay=450, ReshowDelay=100 };
+    void Explain(Control control,string key) {
+        string text=T(key);
+        control.AccessibleDescription=text;
+        hints.SetToolTip(control,text);
+    }
     Panel body,footer; Label heading,subheading,footerStatus; PictureBox logo;
     QuietButton back,next,cancel; ComboBox languages; RadioButton current,all;
     TextBox folder; CheckBox agreement,cable,rename,desktop,launch;
@@ -391,7 +403,13 @@ sealed class SetupWizard : Form {
     }
     // The update flow needs less vertical space than the fresh install options.
     // Keep a single height while navigating, including retry and recovery.
-    int CompactBy {get{return !UpdateMode?56:RepairMode?160:188;}}
+    readonly int CompactBy;
+    // Interpolate the first page and options between the short and normal layouts.
+    // Positions are in the same 96-DPI coordinates as the rest of the wizard.
+    int Spaced(int small,int normal){
+        int extra=Math.Max(0,Math.Min(132,188-CompactBy));
+        return small+((normal-small)*extra+66)/132;
+    }
     const int CaptionColor=35,CaptionTextColor=36; // DWMWA_CAPTION_COLOR / TEXT_COLOR
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
@@ -412,10 +430,14 @@ sealed class SetupWizard : Form {
     public SetupWizard() : this(InstalledClient.Detect()) {}
     SetupWizard(InstalledClient registration) {
         previous=registration;
+        Disposed+=(s,e)=>hints.Dispose();
         string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string data=String.IsNullOrEmpty(local)?null:Path.Combine(local,"NewRVCv2 Realtime Client");
         lang=SetupText.DefaultLanguage(data,UpdateMode?previous.Folder:null,CultureInfo.CurrentUICulture.Name);
         AutoScaleMode=AutoScaleMode.Dpi; AutoScaleDimensions=new SizeF(96,96);
+        int height=Screen.FromPoint(Cursor.Position).WorkingArea.Height;
+        int preferred=UpdateMode?(RepairMode?410:382):514;
+        CompactBy=570-Math.Max(382,Math.Min(preferred,height-56));
         ClientSize=new Size(800,570-CompactBy); MinimumSize=Size; MaximumSize=Size;
         FormBorderStyle=FormBorderStyle.FixedSingle; MaximizeBox=false; StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("Segoe UI",10); BackColor=Color.White; ForeColor=Ink;
@@ -428,7 +450,7 @@ sealed class SetupWizard : Form {
         logo=new PictureBox{Image=character,SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(700,20,64,70)}; Controls.Add(logo);
         body=new Panel{Bounds=new Rectangle(32,132,736,352),Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right}; Controls.Add(body);
         footer=new Panel{Dock=DockStyle.Bottom,Height=68,BackColor=Color.FromArgb(247,249,252)}; Controls.Add(footer);
-        footer.Paint+=(s,e)=>e.Graphics.DrawLine(new Pen(Border),0,0,footer.Width,0);
+        footer.Paint+=(s,e)=>{using(var pen=new Pen(Border))e.Graphics.DrawLine(pen,0,0,footer.Width,0);};
         footerStatus=new Label{Bounds=new Rectangle(32,20,340,35),Font=new Font(Font.FontFamily,9),ForeColor=Muted}; footer.Controls.Add(footerStatus);
         back=ButtonAt(footer,412,15,108,38,()=>Navigate(-1)); next=PrimaryButton(532,108,()=>Navigate(1));
         cancel=ButtonAt(footer,652,15,116,38,()=>RequestCancel());
@@ -482,12 +504,16 @@ sealed class SetupWizard : Form {
     }
     QuietButton PrimaryButton(int left,int width,Action action) {
         var button=ButtonAt(footer,left,15,width,38,action);
+        Emphasize(button);
+        return button;
+    }
+    void Emphasize(QuietButton button) {
+        button.FlatAppearance.BorderColor=Ink;
         button.BackColor=Ink; button.ForeColor=Color.White; button.FlatAppearance.MouseOverBackColor=Color.FromArgb(53,72,105);button.FlatAppearance.MouseDownBackColor=Color.FromArgb(78,100,139);
         button.EnabledChanged+=(s,e)=>{
             button.BackColor=button.Enabled?Ink:Color.FromArgb(185,199,218);
             button.FlatAppearance.BorderColor=button.Enabled?Ink:Color.FromArgb(185,199,218);
         };
-        return button;
     }
     Label LabelAt(Control parent,string text,int x,int y,int w,int h,bool bold=false) {
         var l=new AlignedLabel{Text=text,Bounds=new Rectangle(x,y,w,h),ForeColor=Ink,Font=new Font(Font.FontFamily,10,bold?FontStyle.Bold:FontStyle.Regular)};parent.Controls.Add(l);return l;
@@ -519,6 +545,7 @@ sealed class SetupWizard : Form {
         Font=new Font(SetupText.FontFor(lang),10);
         heading.Font=new Font(Font.FontFamily,19,FontStyle.Bold);
         footerStatus.Font=new Font(Font.FontFamily,9);
+        hints.RemoveAll();
         while(body.Controls.Count>0)body.Controls[0].Dispose();
         body.Bounds=new Rectangle(32,132,736,352-CompactBy);body.Visible=true;logo.Bounds=new Rectangle(700,20,64,70);
         heading.Bounds=new Rectangle(32,28,642,36);subheading.Visible=true;subheading.Text="";
@@ -529,22 +556,24 @@ sealed class SetupWizard : Form {
         footerStatus.Text=page<=2?(page+1)+" / 3":"";
         if(page==0) {
             heading.Visible=false;subheading.Visible=false;
-            body.Bounds=UpdateMode?new Rectangle(300,78,468,210):new Rectangle(300,76,468,310);
+            body.Bounds=UpdateMode?new Rectangle(300,78,468,210):new Rectangle(300,Spaced(18,76),468,Spaced(278,310));
             logo.Bounds=new Rectangle(50,footer.Top/2-135,208,270);
             LabelAt(body,"Blackwhale RVCv2",0,4,450,42,true).Font=new Font(Font.FontFamily,22,FontStyle.Bold);
             LabelAt(body,UpdateMode?(RepairMode?T("recovery"):previous.SourceVersion+"  →  4.0")+"    ·    "+T(allUsers?"all":"user"):"Client v.4.0",0,47,450,30).ForeColor=Muted;
-            LabelAt(body,T("language"),0,106,440,30);
-            languages=new ComboBox{Bounds=new Rectangle(0,143,410,35),DropDownStyle=ComboBoxStyle.DropDownList,IntegralHeight=true,Font=new Font(Font.FontFamily,11)};
+            LabelAt(body,T("language"),0,UpdateMode?106:Spaced(88,106),440,30);
+            languages=new ComboBox{Bounds=new Rectangle(0,UpdateMode?143:Spaced(120,143),410,35),DropDownStyle=ComboBoxStyle.DropDownList,IntegralHeight=true,Font=new Font(Font.FontFamily,11)};
             foreach(string name in SetupText.Names)languages.Items.Add(name);
             languages.SelectedIndex=lang;languages.SelectedIndexChanged+=(s,e)=>{if(!changing){SavePage();lang=languages.SelectedIndex;Render();}};body.Controls.Add(languages);
+            languages.AccessibleName=T("language");
             if(Blocked){
-                LabelAt(body,T(previous.Problem),0,204,448,102,true);
+                LabelAt(body,T(previous.Problem),0,Spaced(168,204),448,102,true);
                 next.Enabled=false;footerStatus.Text="";
             }else if(!UpdateMode){
-                LabelAt(body,T("scope"),0,214,440,30,true);
-                current=new RadioButton{Text=T("user"),Bounds=new Rectangle(0,254,190,32),Checked=!allUsers};
-                all=new RadioButton{Text=T("all"),Bounds=new Rectangle(205,254,230,32),Checked=allUsers};
+                LabelAt(body,T("scope"),0,Spaced(180,214),440,30,true);
+                current=new RadioButton{Text=T("user"),Bounds=new Rectangle(0,Spaced(214,254),190,32),Checked=!allUsers};
+                all=new RadioButton{Text=T("all"),Bounds=new Rectangle(205,Spaced(214,254),230,32),Checked=allUsers};
                 body.Controls.Add(current);body.Controls.Add(all);
+                Explain(current,"userTip"); Explain(all,"scopeTip");
                 all.CheckedChanged+=(s,e)=>{
                     if(changing)return;
                     allUsers=all.Checked;destination=DefaultPath(allUsers);
@@ -573,29 +602,43 @@ sealed class SetupWizard : Form {
                 if(!RepairMode)body.Bounds=new Rectangle(32,178,736,100);
                 LabelAt(body,T("location"),0,6,736,30,true);
                 folder=new TextBox{Text=destination,ReadOnly=true,Bounds=new Rectangle(0,42,736,34),Font=new Font(Font.FontFamily,11)};body.Controls.Add(folder);
-                if(RepairMode)LabelAt(body,T("recoverHint"),0,104,736,76);
+                folder.AccessibleName=T("location");Explain(folder,"lockedPath");
+                if(RepairMode)LabelAt(body,T("recoverHint"),0,Math.Min(104,body.Height-76),736,76);
             } else if(page==2) {
                 // Three decisions on one page. Keep the path close to Install.
-                subheading.Visible=false;body.Bounds=new Rectangle(32,108,736,376-CompactBy);
+                subheading.Visible=false;
+                heading.Top=Spaced(14,28);
+                int optionsTop=Spaced(70,108);
+                int logoSize=Spaced(48,64);
+                logo.Bounds=new Rectangle(764-logoSize,Spaced(10,20),logoSize,Spaced(52,70));
+                body.Bounds=new Rectangle(32,optionsTop,736,footer.Top-optionsTop-Spaced(8,18));
                 cable=CheckAt(T("cable"),0,installCable);
-                cableNotice=new LinkLabel{Text=T("cableNotice"),Bounds=new Rectangle(28,38,708,46),Font=new Font(Font.FontFamily,9),ForeColor=Muted,LinkColor=Ink,ActiveLinkColor=Ink,LinkBehavior=LinkBehavior.HoverUnderline,UseMnemonic=false,Visible=cable.Checked};
+                cable.Height=Spaced(30,36);
+                cableNotice=new LinkLabel{Text=T("cableNotice"),Bounds=new Rectangle(28,Spaced(30,38),708,46),Font=new Font(Font.FontFamily,9),ForeColor=Muted,LinkColor=Ink,ActiveLinkColor=Ink,LinkBehavior=LinkBehavior.HoverUnderline,UseMnemonic=false,Visible=cable.Checked};
                 cableNotice.Links.Clear();cableNotice.Links.Add(cableNotice.Text.IndexOf(CableWebsite,StringComparison.Ordinal),CableWebsite.Length,CableWebsite);
                 cableNotice.LinkClicked+=(s,e)=>{try{Process.Start(new ProcessStartInfo(CableWebsite){UseShellExecute=true});}catch(Exception){ShowNotice(T("linkError")+"\r\n"+CableWebsite);}};
                 body.Controls.Add(cableNotice);
-                rename=CheckAt(T("rename"),cable.Checked?94:48,aliasCable);
-                desktop=CheckAt(T("desktop"),cable.Checked?146:110,desktopShortcut);
-                var optionDivider=new Panel{Name="optionDivider",Bounds=new Rectangle(0,204,736,1),BackColor=Border};body.Controls.Add(optionDivider);
+                rename=CheckAt(T("rename"),0,aliasCable);
+                desktop=CheckAt(T("desktop"),0,desktopShortcut);
+                rename.Height=desktop.Height=cable.Height;
+                Action positionOptions=()=>{
+                    rename.Top=cable.Checked?Spaced(76,94):Spaced(39,48);
+                    desktop.Top=cable.Checked?Spaced(110,146):Spaced(86,110);
+                };
+                positionOptions();
+                Explain(cable,"cableTip"); Explain(rename,"aliasTip");
+                var optionDivider=new Panel{Name="optionDivider",Bounds=new Rectangle(0,Spaced(149,204),736,1),BackColor=Border};body.Controls.Add(optionDivider);
                 cable.CheckedChanged+=(s,e)=>{
                     // Never leave a machine-wide rename selected by default after opting out.
                     // Existing cable users may still request the rename independently.
                     if(!cable.Checked)rename.Checked=false;
                     cableNotice.Visible=cable.Checked;
-                    rename.Top=cable.Checked?94:48;
-                    desktop.Top=cable.Checked?146:110;
+                    positionOptions();
                 };
-                LabelAt(body,T("location"),0,228,736,28,true);
-                folder=new TextBox{Text=destination,Bounds=new Rectangle(0,266,590,32),Font=new Font(Font.FontFamily,11)};body.Controls.Add(folder);
-                var browse=ButtonAt(body,608,260,128,38,()=>{using(var d=new FolderBrowserDialog()){d.SelectedPath=folder.Text;d.Description=T("location");if(d.ShowDialog(this)==DialogResult.OK){try{folder.Text=ProductDestination(d.SelectedPath);}catch(Exception){ShowNotice(T("pathError"));}}}});browse.Text=T("browse");
+                LabelAt(body,T("location"),0,Spaced(158,228),736,28,true);
+                folder=new TextBox{Text=destination,Bounds=new Rectangle(0,Spaced(198,266),590,32),Font=new Font(Font.FontFamily,11)};body.Controls.Add(folder);
+                folder.AccessibleName=T("location");
+                var browse=ButtonAt(body,608,Spaced(192,260),128,38,()=>{using(var d=new FolderBrowserDialog()){d.SelectedPath=folder.Text;d.Description=T("location");if(d.ShowDialog(this)==DialogResult.OK){try{folder.Text=ProductDestination(d.SelectedPath);}catch(Exception){ShowNotice(T("pathError"));}}}});browse.Text=T("browse");
             } else if(page==5) {
                 int barTop=(body.Height-112)/2;
                 progress=new ProgressBar{Bounds=new Rectangle(0,barTop,736,22),Maximum=1000};body.Controls.Add(progress);
@@ -607,7 +650,12 @@ sealed class SetupWizard : Form {
                     subheading.Text=OnlineSetup.L("stopped",lang);
 #endif
                 if(restart)subheading.Text=restartNotice??T("reboot");
-                if(diagnostic.Length>0){var details=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Bounds=new Rectangle(0,0,736,Math.Min(236,body.Height)),Text=diagnostic};body.Controls.Add(details);}
+                if(diagnostic.Length>0) {
+                    var details=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,
+                        Bounds=new Rectangle(0,0,736,Math.Min(236,body.Height)),Text=diagnostic,
+                        BackColor=Color.FromArgb(248,250,253),ForeColor=Ink,AccessibleName=heading.Text};
+                    body.Controls.Add(details);
+                }
                 else if(installed&&!cancelRequested&&!restart){
                     int center=footer.Top/2;
                     logo.Bounds=new Rectangle(50,center-135,208,270);
@@ -656,8 +704,10 @@ sealed class SetupWizard : Form {
         dialog.Controls.Add(new PictureBox{Image=sadCharacter,SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(24,18,156,156)});
         LabelAt(dialog,T(UpdateMode?"cancelUpdate":"cancelQuestion"),204,82,352,60,true);
         var buttons=new Panel{Bounds=new Rectangle(0,190,580,52),BackColor=Color.FromArgb(247,249,252)};dialog.Controls.Add(buttons);
-        var yes=ButtonAt(buttons,328,8,104,36,()=>dialog.DialogResult=DialogResult.Yes);yes.Text=T("yes");
-        var no=ButtonAt(buttons,444,8,112,36,()=>dialog.DialogResult=DialogResult.No);no.Text=T("no");
+        var yes=ButtonAt(buttons,168,8,196,36,()=>dialog.DialogResult=DialogResult.Yes);
+        yes.Text=T(UpdateMode?"stopUpdate":"stopSetup");
+        var no=ButtonAt(buttons,376,8,180,36,()=>dialog.DialogResult=DialogResult.No);
+        no.Text=T("returnToSetup");Emphasize(no);
         dialog.CancelButton=no;
         dialog.ActiveControl=no;
         return dialog;
@@ -758,7 +808,14 @@ sealed class SetupWizard : Form {
             bool shortfall=error is SetupSpaceException;
             subheading.Text=shortfall?"":OnlineSetup.L("recover",lang);
             cancel.Enabled=true;
+            // On a retriable failure only the reason and the next action are useful.
+            // PrepareOnline builds a fresh progress control when the user retries.
+            progress.Visible=false;
             progressText.Text=FailureText(error);
+            progressText.ForeColor=Ink;
+            progressText.SetBounds(18,Math.Max(8,(body.Height-100)/2),body.ClientSize.Width-36,88);
+            body.Controls.Add(new Panel{Bounds=new Rectangle(0,progressText.Top,3,48),BackColor=Border});
+            progressText.AccessibleName=progressText.Text;
             onlineRetry=PrimaryButton(cancel.Left-192,180,OnlineRetry);
             onlineRetry.TabIndex=next.TabIndex;
             onlineRetry.Name="onlineRetry";
@@ -1275,7 +1332,7 @@ sealed class SetupWizard : Form {
             SavePage();Assert(!installCable&&!aliasCable&&desktopShortcut&&destination==custom,"Installer gets current options");
             using(var d=CreateCancelDialog()) {
                 Assert(d.Text==T("cancelTitle")&&d.AcceptButton==null,"Cancel title / no mouse snap default");
-                Assert(d.ActiveControl!=null&&d.ActiveControl==d.CancelButton&&d.ActiveControl.Text==T("no"),"Safe cancellation focus and Escape");
+                Assert(d.ActiveControl!=null&&d.ActiveControl==d.CancelButton&&d.ActiveControl.Text==T("returnToSetup"),"Safe cancellation focus and Escape");
                 Assert(d.Controls.OfType<PictureBox>().Single().Image==sadCharacter,"Sad character resource");
                 Assert(d.Controls.OfType<Label>().All(x=>x.Left==204&&x.Right<=d.ClientSize.Width),"Cancel text layout");
             }

@@ -6,14 +6,14 @@ import unittest
 from unittest.mock import patch
 from PySide6.QtGui import QKeySequence
 from PySide6.QtCore import QPoint
-from test_program_settings import ProgramSettingsTests as _Fixture
+import test_program_settings as settings_tests
 from program_settings import ProgramSettingsDialog
 from ui_i18n import SUPPORTED_LANGUAGES, set_language
 import main_window
 
 
 class AudioShortcutRevisionTests(unittest.TestCase):
-    setUp = _Fixture.setUp
+    setUp = settings_tests.ProgramSettingsTests.setUp
     def dialog(self):
         dialog=ProgramSettingsDialog(self.window)
         self.addCleanup(dialog.deleteLater)

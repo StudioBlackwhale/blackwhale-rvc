@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 
 import test_model_settings as fixtures
-from test_output_fanout import FanoutTests
+import test_output_fanout as fanout_tests
 import realtime_backend as backend
 from model_settings import encode_settings, factory_settings, migrate_parameters, restore_settings
 from settings_transfer import decode_transfer, encode_transfer
@@ -202,8 +202,8 @@ class LabelUiTests(unittest.TestCase):
 
 
 class MuteBackendTests(unittest.TestCase):
-    setUp = FanoutTests.setUp
-    process = FanoutTests.process
+    setUp = fanout_tests.FanoutTests.setUp
+    process = fanout_tests.FanoutTests.process
 
     def test_monitor_mute_is_zero_monitor_volume(self):
         state = {"model_path": self.settings.model_path, "audio_input": "Mic", "audio_output": "Main",

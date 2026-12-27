@@ -147,7 +147,7 @@ def _read_preference(data_dir):
         with _preference_lock:
             text = (Path(data_dir) / PREFERENCE_FILE).read_text(encoding="utf-8-sig")
         data = json.loads(text)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -358,6 +358,24 @@ def ort_distribution_version(site=None):
     raise ComputeUnavailableError("Expected a single installation of the onnxruntime package")
 
 
+def cuda_runtime_available(root):
+    """Read the bundled torch layout without loading torch or querying a driver.
+
+    Source launches can use an external interpreter. Only suppress CUDA when
+    the local Windows torch runtime is present and lacks its CUDA libraries.
+    """
+    lib = Path(root) / "runtime" / "Lib" / "site-packages" / "torch" / "lib"
+    return (not (lib / "torch_cpu.dll").is_file() or
+            all((lib / name).is_file() for name in ("torch_cuda.dll", "c10_cuda.dll")))
+
+
+def runtime_adapters(adapters, has_cuda):
+    """Keep the physical DXGI indices used by the AMD and Intel providers."""
+    if has_cuda:
+        return list(adapters)
+    return [_UNAVAILABLE_SLOT if item.vendor_id == VENDOR_NVIDIA else item for item in adapters]
+
+
 def winml_available(root):
     """Check the offline GPU runtime without loading torch or starting a driver."""
     root = Path(root)
@@ -494,9 +512,12 @@ def plan_startup(root, data_dir, adapters=None):
     """Resolve the device without altering saved preferences or starting another host."""
     raw = _read_preference(data_dir)
     chosen = preference(raw)
-    if chosen.mode in (CPU, CUDA):
-        return StartupPlan(chosen, chosen.mode)
-    devices = list(enumerate_adapters() if adapters is None else adapters)
+    if chosen.mode == CPU:
+        return StartupPlan(chosen, CPU)
+    has_cuda = cuda_runtime_available(root)
+    if chosen.mode == CUDA:
+        return StartupPlan(chosen, CUDA, not has_cuda)
+    devices = runtime_adapters(enumerate_adapters() if adapters is None else adapters, has_cuda)
     legacy = raw.get("mode") == "directml" and raw.get("gpu") is None
     chosen = effective_preference(chosen, devices, legacy=legacy)
     available = winml_available(root)

@@ -81,6 +81,22 @@ class LayoutTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             manifest.check_chatterbox_models(rows, packages)
 
+    def test_observed_versions_are_an_exact_inventory_for_both_builds(self):
+        folder = Path(manifest.__file__).resolve().parent
+        lines = (folder.parent / 'environment-observed.txt').read_text(encoding='utf-8-sig').splitlines()
+        packages = []
+        for line in lines:
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            name, version = line.split('==')
+            packages.append({'name': manifest.canonical(name), 'version': version})
+        # Verify the observed torch version before substituting the CPU wheel.
+        manifest.check_locked_packages(packages, folder / 'runtime-314-chatterbox.lock')
+        cpu = [dict(row, version=manifest.TORCH_VARIANTS['cpu']) if row['name'] == 'torch' else row
+               for row in packages]
+        manifest.check_locked_packages(cpu, folder / 'runtime-314-chatterbox-cpu.lock')
+
     def test_both_locks_require_upstream_packages_and_encoded_torch_wheel(self):
         import re
         for filename in ('runtime-314.lock', 'runtime-314-chatterbox.lock'):

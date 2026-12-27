@@ -8,6 +8,17 @@ The old Japanese key means TOTAL tail context, never the new overlap alone.
 from dataclasses import dataclass
 import math
 
+DEFAULT_MONITOR_DELAY_MS = 50
+MAX_MONITOR_DELAY_MS = 300
+
+
+def monitor_delay_ms(value):
+    """Milliseconds in a saved preference or a live setting."""
+    if type(value) is int and 0 <= value <= MAX_MONITOR_DELAY_MS:
+        return value
+    return DEFAULT_MONITOR_DELAY_MS
+
+
 LEGACY_FADE_KEY = "フェードイン/アウト"
 FADE_KEY = "フェード長"
 LOOKAHEAD_KEY = "後方文脈"

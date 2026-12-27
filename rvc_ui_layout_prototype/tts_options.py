@@ -12,7 +12,7 @@ from reference_ui import action
 from theme_manager import current
 from ui_i18n import retranslate_tree, tr
 from widgets import AppMessageDialog, checkbox, label, slider_row
-from window_presentation import PreparedDialog
+from window_presentation import PreparedDialog, dialog_height_limit, keep_dialog_visible
 
 
 FILENAME = 'chatterbox_options.json'
@@ -101,10 +101,13 @@ class TtsOptionsDialog(PreparedDialog):
             QCheckBox {{ font-size:13px; font-weight:600; color:{colors['TEXT']}; }}
         """)
         self.setMinimumWidth(482)
-        self.resize(482, 492)
+        height = min(492, dialog_height_limit(self))
+        compact = height < 460
+        self.resize(482, height)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(26, 22, 26, 22)
-        layout.setSpacing(7)
+        inset = 14 if compact else 22
+        layout.setContentsMargins(26, inset, 26, inset)
+        layout.setSpacing(5 if compact else 7)
         layout.addWidget(label(TITLE, 'SectionTitle'))
 
         def hint(text):
@@ -125,12 +128,13 @@ class TtsOptionsDialog(PreparedDialog):
         hint('1行に1件、表記 = 読み方 の形式で入力してください。空欄なら置き換えません。')
         self.editor = QPlainTextEdit()
         self.editor.setAccessibleName(tr('読み方辞書'))
+        self.editor.setToolTip(tr('1行に1件、表記 = 読み方 の形式で入力してください。空欄なら置き換えません。'))
         self.editor.setPlaceholderText('例　今日は = きょうは')
         self.editor.setPlainText(options.dictionary)
-        self.editor.setMinimumHeight(92)
+        self.editor.setMinimumHeight(60 if compact else 92)
         layout.addWidget(self.editor, 1)
         self.error = label('', 'SubText')
-        self.error.setStyleSheet(f"color:{colors['DANGER']};")
+        self.error.setStyleSheet(f"color:{colors['ERROR_TEXT']};")
         self.error.setWordWrap(True)
         self.error.hide()
         self.editor.textChanged.connect(self.error.hide)
@@ -156,6 +160,8 @@ class TtsOptionsDialog(PreparedDialog):
         except ReadingError as exc:
             self.error.setText(str(exc))
             self.error.show()
+            self.layout().activate()
+            keep_dialog_visible(self)
             cursor = QTextCursor(self.editor.document().findBlockByNumber(exc.line))
             cursor.select(QTextCursor.BlockUnderCursor)
             self.editor.setTextCursor(cursor)

@@ -1,4 +1,4 @@
-"""Buffered monitor: a small cushion against late blocks and catch-up after gaps."""
+"""Fixed monitor offset and bounded transfer between independent callbacks."""
 import unittest
 
 import numpy as np
@@ -64,26 +64,25 @@ class BufferedMonitorTests(unittest.TestCase):
         self.assertTrue(np.all(first[cushion:] > 0))
         self.assertAlmostEqual(sim.trough_ms(), mo.PREFILL_MS, delta=1)
 
-    def test_short_blocks_do_not_repeatedly_empty_the_same_cushion(self):
-        # Two 80 ms stalls, three seconds apart. Only the first should insert
-        # 30 ms of silence. Recover the added delay once timing has settled.
+    def test_repeated_stalls_never_change_the_selected_delay(self):
         sim = Sim(block_frames=30 * PERIOD).run(14, late={2: 8, 12: 8}, quiet_tail=8 * PERIOD)
         self.assertEqual(sim.m.prefilled_samples, 5 * PERIOD)
-        self.assertEqual(sim.m.inserted_samples, 3 * PERIOD)
-        self.assertEqual(sim.m.dropped_samples, 0)
-        self.assertEqual(sim.trough_ms(), 80.0)
+        self.assertEqual(sim.m.inserted_samples, 6 * PERIOD)
+        self.assertEqual(sim.m.expired_samples, 6 * PERIOD)
+        self.assertEqual(sim.trough_ms(), 50)
         sim.run(18, quiet_tail=8 * PERIOD)
-        self.assertEqual(sim.m.dropped_samples, 3 * PERIOD)
-        self.assertEqual(sim.trough_ms(), 50.0)
+        self.assertEqual(sim.m.dropped_samples, 6 * PERIOD)
+        self.assertEqual(sim.trough_ms(), 50)
         self.assertEqual(sim.m.overruns, 0)
 
-    def test_short_blocks_can_recover_large_backlogs_early(self):
+    def test_long_stall_expires_only_already_missed_audio(self):
         sim = Sim(block_frames=30 * PERIOD).run(12, late={2: 16}, quiet_tail=12 * PERIOD)
         self.assertEqual(sim.m.inserted_samples, 11 * PERIOD)
-        self.assertEqual(sim.m.dropped_samples, 6 * PERIOD)
-        self.assertEqual(sim.trough_ms(), 100.0)
+        self.assertEqual(sim.m.dropped_samples, sim.m.inserted_samples)
+        self.assertEqual(sim.trough_ms(), 50)
         sim.run(18, quiet_tail=12 * PERIOD)
-        self.assertEqual(sim.trough_ms(), 50.0)
+        self.assertEqual(sim.m.dropped_samples, 11 * PERIOD)
+        self.assertEqual(sim.trough_ms(), 50)
 
     def test_short_block_headroom_does_not_change_low_latency_capacity(self):
         # Two coalesced 300 ms blocks must fit with the original prefill.
@@ -116,64 +115,53 @@ class BufferedMonitorTests(unittest.TestCase):
         out = np.concatenate(sim.out)
         self.assertTrue(np.all(out > 0))           # no cushion in front
         self.assertEqual(sim.m.prefilled_samples, 0)
-        self.assertEqual(sim.m._drop_pending, 0)
+        self.assertEqual(sim.m.expired_samples, 0)
 
-    def test_gap_delay_is_caught_up_in_quiet_steps(self):
-        # A long stall (more than the cushion) inserts silence and adds delay ...
-        sim = Sim().run(4, late={2: 8}, quiet_tail=int(0.2 * SR))
-        self.assertGreaterEqual(sim.m.underruns, 1)
-        sim.run(mo.TROUGH_HISTORY + 4, quiet_tail=int(0.2 * SR))
-        # ... and the excess is dropped again from quiet audio only.
-        self.assertGreater(sim.m.dropped_samples, 0)
-        self.assertAlmostEqual(sim.trough_ms(), mo.PREFILL_MS, delta=mo.CATCH_UP_SLACK_MS + 1)
+    def test_fixed_cursor_resumes_in_the_correct_block_without_trimming_later(self):
+        for quiet in (0, 20 * PERIOD):
+            with self.subTest(quiet=quiet):
+                sim = Sim().run(4, late={2: 8}, quiet_tail=quiet)
+                self.assertEqual(sim.m.inserted_samples, 3 * PERIOD)
+                self.assertEqual(sim.m.dropped_samples, 3 * PERIOD)
+                self.assertEqual(sim.trough_ms(), 50)
+                after = len(sim.out)
+                sim.run(32, quiet_tail=quiet)
+                self.assertEqual(sim.m.dropped_samples, 3 * PERIOD)
+                self.assertEqual(sim.trough_ms(), 50)
+                # A full later block has no cut, stretch, or second gap.
+                window = np.concatenate(sim.out[after:])[5 * PERIOD:5 * PERIOD + BLOCK]
+                np.testing.assert_array_equal(window, sim.block(quiet))
 
-    def test_without_quiet_audio_catch_up_waits_then_crossfades(self):
-        sim = Sim().run(4, late={2: 8})
-        sim.run(mo.TROUGH_HISTORY + 2)
-        self.assertGreater(sim.m._drop_pending, 0)        # nothing quiet yet
-        self.assertEqual(sim.m.dropped_samples, 0)
-        sim.run(int(mo.FORCE_AFTER_S / 0.65) + 3)
-        self.assertGreater(sim.m.dropped_samples, 0)      # forced, cross-faded cuts
-        out = np.concatenate(sim.out[-200:])
-        self.assertLess(np.max(np.abs(np.diff(out))), 0.05)   # no hard step at the cuts
+    def test_missed_prefix_skips_the_exact_number_of_frames(self):
+        sim = Sim()
+        sim.m.feed(np.ones(BLOCK, np.float32))
+        sim.pull_until(BLOCK + 8 * PERIOD)
+        samples = np.arange(BLOCK, dtype=np.float32)
+        sim.m.feed(samples)
+        sim.pull_until(BLOCK + 9 * PERIOD)
+        np.testing.assert_array_equal(sim.out[-1], samples[3 * PERIOD:4 * PERIOD])
+        np.testing.assert_array_equal(samples, np.arange(BLOCK, dtype=np.float32))
+        self.assertEqual(sim.m.expired_samples, 3 * PERIOD)
 
-    def test_later_arrival_cancels_stale_cut_before_quiet_audio(self):
-        # A late block added 50 ms. After recovery we planned a quiet cut.
-        # A new arrival 80 ms late leaves only 20 ms, so there is no excess.
-        sim = Sim().run(11, late={2: 10})
-        self.assertEqual(sim.m._drop_pending, 5 * PERIOD)
-        sim.voice = 0.0
-        sim.run(4, late=dict.fromkeys(range(4), 8))
-        sim.pull_until(sim.blocks * BLOCK + 8 * PERIOD)  # next actual arrival
-        self.assertEqual(sim.m.inserted_samples, 5 * PERIOD)
-        self.assertEqual(sim.m.dropped_samples, 0)
-        self.assertEqual(sim.m._drop_pending, 0)
-        self.assertEqual(sim.trough_ms(), 20.0)
-
-    def test_smaller_excess_reduces_cut_without_spending_prefill(self):
-        sim = Sim().run(11, late={2: 10})
-        sim.voice = 0.0
-        sim.run(4, late=dict.fromkeys(range(4), 3))
-        sim.pull_until(sim.blocks * BLOCK + 3 * PERIOD)  # next actual arrival
-        self.assertEqual(sim.m.dropped_samples, 2 * PERIOD)
-        self.assertEqual(sim.m.inserted_samples, 5 * PERIOD)
-        self.assertEqual(sim.trough_ms(), mo.PREFILL_MS)
-
-    def test_overflow_or_missing_block_invalidates_previous_troughs(self):
+    def test_stall_and_overflow_do_not_schedule_a_future_cut(self):
         for overflow in (True, False):
             with self.subTest(overflow=overflow):
                 sim = Sim().run(11, late={2: 10})
                 m = sim.m
-                self.assertGreater(m._drop_pending, 0)
+                self.assertEqual(m.expired_samples, 5 * PERIOD)
                 if overflow:
-                    m.feed(np.zeros(2 * BLOCK, dtype=np.float32))
+                    m.feed(np.zeros(m._capacity, dtype=np.float32))
                     sim.pull_until(sim.next_period + PERIOD)
                     self.assertEqual(m.overruns, 1)
                 else:
                     sim.pull_until(sim.next_period + m._count + PERIOD)
                     self.assertEqual(m.inserted_samples, 6 * PERIOD)
-                self.assertFalse(m._troughs)
-                self.assertEqual((m._drop_pending, m._drop_waited), (0, 0))
+                m.set_enabled(False)
+                m.set_enabled(True)
+                self.assertEqual((m._count, m._expired), (0, 0))
+                m.feed(np.ones(BLOCK, dtype=np.float32))
+                sim.pull_until(sim.next_period + 6 * PERIOD)
+                np.testing.assert_array_equal(sim.out[-1], 1.)
 
     def test_switching_modes_restarts_cleanly(self):
         sim = Sim().run(2)
@@ -276,6 +264,10 @@ class LowLatencySettingTests(unittest.TestCase):
             self.assertTrue(backend.RealtimeSettings.from_state(dict(
                 model_path=str(model), audio_input="Mic", audio_output="Main",
                 monitor_low_latency=state["monitor_low_latency"])).monitor_low_latency)
+            stored = backend.RealtimeSettings.from_state(dict(
+                model_path=str(model), audio_input="Mic", audio_output="Main", monitor_delay_ms=100))
+            self.assertEqual(stored.monitor_delay_ms, 100)
+        self.assertNotIn("monitor_delay_ms", backend.STRUCTURAL_SETTING_FIELDS)
         self.assertNotIn("monitor_low_latency", backend.STRUCTURAL_SETTING_FIELDS)
 
     def test_preference_survives_a_restart(self):

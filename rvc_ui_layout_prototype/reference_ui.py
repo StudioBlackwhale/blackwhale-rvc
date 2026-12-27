@@ -14,7 +14,7 @@ from rvc_ui_layout_prototype.monitor_output import monitor_db_to_volume
 from theme_manager import current
 from ui_i18n import tr, retranslate_tree
 from widgets import AppMessageDialog, button, checkbox, combo_box, label
-from window_presentation import PreparedDialog
+from window_presentation import PreparedDialog, dialog_height_limit, keep_dialog_visible
 
 
 def _icon(name):
@@ -226,7 +226,8 @@ class VoiceDialog(PreparedDialog):
         self.player = Audition(self, panel.window())
         self.setWindowTitle(title)
         self.setObjectName('VoiceDialog')
-        self.setFixedSize(482, 414 if status_below else 398)
+        self._full_height = min(414 if status_below else 398, dialog_height_limit(self))
+        self.setFixedSize(482, self._full_height)
         colors = current()
         self.setStyleSheet(f"""
             QDialog#VoiceDialog {{ background:{colors['CARD']}; border:1px solid {colors['BORDER']}; border-radius:16px; }}
@@ -240,7 +241,8 @@ class VoiceDialog(PreparedDialog):
             QCheckBox {{ font-size:13px; font-weight:600; color:{colors['TEXT']}; spacing:7px; }}
         """)
         self.col = QVBoxLayout(self)
-        self.col.setContentsMargins(26, 24, 26, 24)
+        inset = 16 if self._full_height < (414 if status_below else 398) else 24
+        self.col.setContentsMargins(26, inset, 26, inset)
         self.col.setSpacing(0)
         heading = label(title, 'SectionTitle')
         self.status = label('', 'SuccessText')
@@ -260,6 +262,7 @@ class VoiceDialog(PreparedDialog):
         self.name.setFixedHeight(36)
         self.name.setMaxLength(48)
         self.name.setPlaceholderText('プリセット名')
+        self.name.setToolTip('プリセット名は48文字以内で入力してください。')
         self.name.setAccessibleName(tr('プリセット名'))
 
     def row(self):
@@ -365,6 +368,7 @@ class ReferenceDialog(VoiceDialog):
         # Keep the draft name when toggling between temporary and saved use.
         self.name.setVisible(saving)
         self.setFixedHeight(self._expanded_height if saving else self._expanded_height - self.name.height() - 9)
+        keep_dialog_visible(self)
         caption = '保存して使用' if saving else '一時使用'
         self.apply_button.setText(caption)
         self.apply_button.setToolTip(caption)
@@ -550,7 +554,8 @@ class PresetsDialog(VoiceDialog):
         for widget in (self.items, self.name, self.preview, self.rename_button, self.delete_button,
                        self.change_hint, self.apply_button):
             widget.setVisible(populated)
-        self.setFixedHeight(398 if populated else 222)
+        self.setFixedHeight(self._full_height if populated else 222)
+        keep_dialog_visible(self)
         self.items.setCurrentRow(row)
         self._changed()
 

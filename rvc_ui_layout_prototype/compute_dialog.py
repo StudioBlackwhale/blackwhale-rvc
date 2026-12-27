@@ -15,12 +15,14 @@ from error_text import describe_error
 from onnx_cache_ui import OnnxCachePanel
 from ui_i18n import LocalLabel as QLabel, retranslate_tree, tr
 from widgets import AppMessageDialog, ModelPresetDialog, button, checkbox, combo_box, settings_detail_hint
+from window_presentation import dialog_height_limit, keep_dialog_visible
 
 PROVIDER_NAMES = {compute_backend.VENDOR_AMD: 'AMD MIGraphX', compute_backend.VENDOR_INTEL: 'Intel OpenVINO'}
 WINML_LABEL = 'AMD MIGraphX / Intel OpenVINO（ベータ）'
 WINML_HINT = 'ベータ版ではv2 F0モデルとRMVPEの組み合わせのみ対応しています。初回の準備には時間がかかります。変更は再起動後に適用されます。'
 WINML_RECOVERY = '選択したAMD・Intel GPUを使用できません。GPUとグラフィックスドライバーが対応しているか確認してください。'
 AUTO_HINT = '自動ではNVIDIAにCUDA、AMDにMIGraphX、IntelにOpenVINOを使います。対応するGPUがなければCPUを使います。'
+NO_CUDA_HINT = 'この構成にはCUDAが含まれていません。自動では対応するAMD・Intel GPUを優先し、使用できない場合はCPUを使います。'
 MODE_LABELS = (
     (compute_backend.AUTO, '自動'),
     (compute_backend.CUDA, 'NVIDIA（CUDA）'),
@@ -79,7 +81,7 @@ def _show_cpu_recovery(window, reason):
         logging.getLogger(__name__).warning("ONNX GPU device failure: %s", reason)
     else:
         detail = tr(str(reason))
-    dialog = AppMessageDialog('処理デバイスエラー', tr(CPU_RECOVERY) + '\n\n' + detail, window, confirm=True)
+    dialog = AppMessageDialog('処理デバイスエラー', tr(CPU_RECOVERY) + '\n\n' + detail, window, confirm=True, confirm_text='CPUで再起動')
     accepted = dialog.exec() == QDialog.Accepted
     dialog.deleteLater()
     if not accepted or getattr(window, '_shutting_down', False):
@@ -94,13 +96,15 @@ def _show_cpu_recovery(window, reason):
     window.restart_for_compute()
 
 
-def summary(data_dir):
+def summary(data_dir, root=None):
     """One line for the settings row: the saved choice and what is running now."""
     chosen = compute_backend.load_preference(data_dir)
     active = compute_backend.actual_backend()
     adapters = []
     if chosen.mode == compute_backend.WINDOWS_ML or active == compute_backend.WINDOWS_ML:
         adapters = compute_backend.enumerate_adapters()
+        if root is not None:
+            adapters = compute_backend.runtime_adapters(adapters, compute_backend.cuda_runtime_available(root))
         chosen = compute_backend.load_effective_preference(data_dir, adapters)
     text = tr(dict(MODE_LABELS)[chosen.mode])
     if active == 'unavailable' or os.environ.get(compute_backend.ENV_BLOCKED):
@@ -159,7 +163,9 @@ class ComputeDialog(QDialog):
         super().__init__(parent)
         self.root, self.data_dir = Path(root), Path(data_dir)
         self.restart_requested = False
-        self._adapters = compute_backend.enumerate_adapters() if adapters is None else list(adapters)
+        self._has_cuda = compute_backend.cuda_runtime_available(self.root)
+        self._adapters = compute_backend.runtime_adapters(
+            compute_backend.enumerate_adapters() if adapters is None else adapters, self._has_cuda)
         self._initial = compute_backend.load_effective_preference(self.data_dir, self._adapters)
         self._invalid_auto = compute_backend.invalid_auto_gpu(self.data_dir)
         self._winml_available = compute_backend.winml_available(self.root)
@@ -179,12 +185,14 @@ class ComputeDialog(QDialog):
         ''')
         self.setMinimumWidth(520)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 20)
-        layout.setSpacing(14)
+        compact = dialog_height_limit(self) < 470
+        inset = 12 if compact else 20
+        layout.setContentsMargins(24, inset, 24, inset)
+        layout.setSpacing(8 if compact else 14)
         form = QFormLayout()
         form.setContentsMargins(0, 0, 0, 0)
         form.setHorizontalSpacing(18)
-        form.setVerticalSpacing(SETTINGS_ROW_SPACING)
+        form.setVerticalSpacing(min(8, SETTINGS_ROW_SPACING) if compact else SETTINGS_ROW_SPACING)
         form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         layout.addLayout(form)
@@ -193,7 +201,11 @@ class ComputeDialog(QDialog):
         enabled = self._winml_available and bool(
             compute_backend.selectable_adapters(self._adapters, compute_backend.WINDOWS_ML))
         self.mode_combo.model().item(self._mode_index(compute_backend.WINDOWS_ML)).setEnabled(enabled)
-        self.mode_combo.setToolTip(AUTO_HINT)
+        self.mode_combo.setToolTip(AUTO_HINT if self._has_cuda else NO_CUDA_HINT)
+        if not self._has_cuda:
+            cuda = self._mode_index(compute_backend.CUDA)
+            self.mode_combo.model().item(cuda).setEnabled(False)
+            self.mode_combo.setItemData(cuda, tr(NO_CUDA_HINT), Qt.ToolTipRole)
         self.mode_combo.setCurrentIndex(self._mode_index(self._initial.mode))
         self.mode_label = QLabel('処理方式')
         self.mode_label.setBuddy(self.mode_combo)
@@ -230,11 +242,12 @@ class ComputeDialog(QDialog):
         actions.addStretch(1)
         self.save_button = button('保存', 'DialogPrimary')
         self.save_button.clicked.connect(self.accept)
-        actions.addWidget(self.save_button)
         cancel = button('キャンセル', 'DialogOutlined')
         cancel.setToolTip('この編集を破棄して閉じます。')
         cancel.clicked.connect(self.reject)
         actions.addWidget(cancel)
+        actions.addWidget(self.save_button)
+        self.setTabOrder(cancel, self.save_button)
         self.cache_panel.layout_changed.connect(self._fit_content, Qt.QueuedConnection)
         self.cache_panel.clearing_changed.connect(self.save_button.setDisabled)
         self.cache_panel.clearing_changed.connect(cancel.setDisabled)
@@ -341,7 +354,8 @@ class ComputeDialog(QDialog):
 
     def _sync(self):
         backend = self._backend()
-        choosable = self.gpu_combo.count() > 1
+        missing_cuda = self._mode() == compute_backend.CUDA and not self._has_cuda
+        choosable = self.gpu_combo.count() > 1 and not missing_cuda
         # With no connected hardware, Auto can still have a saved GPU to clear.
         show_gpu = backend != compute_backend.CPU or (self._mode() == compute_backend.AUTO and choosable)
         for control in (self.gpu_label, self.gpu_combo):
@@ -350,8 +364,10 @@ class ComputeDialog(QDialog):
         # Keep both preferences while switching to a backend where they cannot apply.
         for control in (self.fp32_label, self.fp32_check, self.fp32_hint,
                         self.dpdfnet_cuda_label, self.dpdfnet_cuda_check, self.dpdfnet_cuda_hint):
-            control.setVisible(backend == compute_backend.CUDA)
-        if backend == compute_backend.WINDOWS_ML:
+            control.setVisible(backend == compute_backend.CUDA and self._has_cuda)
+        if missing_cuda:
+            self.hint.setText(tr(NO_CUDA_HINT))
+        elif backend == compute_backend.WINDOWS_ML:
             provider = PROVIDER_NAMES.get(self._winml_vendor())
             if (provider is None and self._winml_available and self.gpu_combo.currentIndex() == 0
                     and self.gpu_combo.currentData() is None):
@@ -375,7 +391,8 @@ class ComputeDialog(QDialog):
         if self.isVisible():
             self.layout().activate()
             hint = self.sizeHint()
-            self.resize(max(self.width(), hint.width()), hint.height())
+            self.resize(max(self.width(), hint.width()), min(hint.height(), dialog_height_limit(self)))
+            keep_dialog_visible(self)
 
     def _show_error(self, reason):
         self.error_label.setText(reason)
@@ -409,6 +426,9 @@ class ComputeDialog(QDialog):
         reset_auto = self._invalid_auto and chosen.mode == compute_backend.AUTO and chosen.gpu is None
         if not self._needs_restart():
             super().accept()
+            return
+        if chosen.mode == compute_backend.CUDA and not self._has_cuda:
+            self._show_error(tr(NO_CUDA_HINT))
             return
         if reset_auto and self.gpu_combo.currentIndex() != 0:
             self._show_error(tr(compute_backend.UNAVAILABLE))

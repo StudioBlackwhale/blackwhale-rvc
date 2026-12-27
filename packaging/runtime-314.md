@@ -143,6 +143,14 @@ if ($proc.ExitCode -or !(Test-Path "$audit/origins.json")) { throw 'Runtime orig
 & $hostPython -I -B packaging/deduplicate_runtime.py verify --runtime "$stage\runtime" --journal $journal
 ```
 
+Chatterbox를 포함한 CPU·CUDA 구성은 위의 공용 모듈 정리가 끝난 다음 선택적으로 한 번 더 정리할 수 있다. importlib_metadata 10.2.0, zipp 4.1.2와 Python 3.14에 필요한 lazy_importer 0.1.0을 검사한다. 설치된 공용 버전을 사용하고 setuptools의 8.7.1, 3.23.0 예비 사본만 제거한다. 두 고지문은 보존한다. 두 번째 백업 경로는 첫 단계와 달라야 한다. 최종 검사는 --speech를 포함한다. 복구할 때도 두 번째 단계부터 --speech를 사용해 역순으로 복원한다.
+
+```powershell
+& $hostPython -I -B packaging/unify_vendored.py plan $stage --speech
+& $hostPython -I -B packaging/unify_vendored.py apply $stage --speech --backup $speechBackup
+& $hostPython -I -B packaging/unify_vendored.py verify $stage --speech
+```
+
 - setuptools의 예비 모듈과 메타데이터를 제거한다. 저작권 고지와 라이선스 4개를 유지하고 RECORD를 갱신한다. PyTorch가 내부 모듈을 직접 참조하는 packaging 23.2 일부는 유지한다.
 - msvcp140의 동일 바이트 5개와 PyTorch 타입 선언 2개를 각각 하나의 파일로 공유한다. 설치 후 실제 디스크 사용량을 줄이는 방식이다. 일반 설치기로 압축하고 해제하면 하드링크 관계가 사라질 수 있다. 배포판의 자동 설치 단계에는 연결하지 않았다.
 - 하드링크된 파일을 직접 수정하기 전에 프로그램을 닫고 같은 런타임과 기록으로 deduplicate_runtime.py restore를 실행한다. 백업한 복사본의 setuptools 원복은 같은 스테이지와 백업으로 unify_vendored.py restore를 실행한다. 패키지가 바뀌면 기존 해시를 무조건 교체하지 않고 새 의존성, 파일 목록, 실제 모듈 로드, 복구, 변환을 다시 검사한다.

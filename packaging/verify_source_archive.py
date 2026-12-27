@@ -41,6 +41,21 @@ def regular(root, k):
     return path
 
 
+def source_only(program):
+    """Match the explicit release copy rules, including older source kits."""
+    folders = ('infer/modules/train/', 'infer/lib/train/')
+    if '$sourceOnlyDirs' not in program and '$sourceOnlyFiles' not in program:
+        return folders, set()
+    folders += ('infer/lib/uvr5_pack/', 'infer/modules/uvr5/')
+    files = {'i18n/locale_diff.py', 'i18n/scan_i18n.py', 'rvc_ui_layout_prototype/realtime_audio_worker.py'}
+    for key, expected in (('Dirs', {item.rstrip('/') for item in folders}), ('Files', files)):
+        rows = re.findall(r'(?m)^\$sourceOnly' + key + r'\s*=\s*@\(([^)]+)\)\s*$', program)
+        require(len(rows) == 1, f'Missing or duplicate release exclusion list: {key}')
+        declared = {safe(item.replace('\\', '/')) for item in re.findall(r"'([^']+)'", rows[0])}
+        require(declared == expected, f'Unexpected release exclusions: {key}')
+    return folders, files
+
+
 def staged_files(source):
     """List application code copied by the production scripts. Payload data are separate."""
     program = source['build_package.ps1'].decode('utf-8-sig')
@@ -49,9 +64,13 @@ def staged_files(source):
     names = {'tools/' + safe(x) for x in re.findall(r"'([^']+)'", matched[0])}
     require(len(names) >= 15, 'Incomplete bundled tool list')
     names.add('COPYRIGHT-NOTICE.txt')
+    # Older source kits predate the explicit top-level LICENSE copy.
+    if "'LICENSE'" in program:
+        names.add('LICENSE')
+    omit_dirs, omit_files = source_only(program)
     for k in source:
         if k.startswith(('configs/', 'i18n/', 'infer/', 'rvc_ui_layout_prototype/', 'tools/torchgate/', 'licenses/')):
-            if k.startswith(('infer/modules/train/', 'infer/lib/train/')) or k.endswith('.gitignore'):
+            if k.startswith(omit_dirs) or k in omit_files or k.endswith('.gitignore'):
                 continue
             names.add(k)
     require(names <= source.keys(), f'Missing required source files {sorted(names - source.keys())}')
@@ -72,6 +91,7 @@ def inspect(path, stage=None, *, source=None):
         require(stage is None or source is None, "Use one source or stage root at a time")
         root = Path(stage or source).resolve(strict=True)
         expected = idx['files']
+        installed = set(idx['stage'])
         for k in idx['stage']:
             path = regular(root, k)
             require(digest(path.read_bytes()) == expected[k], f'Modified source or notice {k}')
@@ -86,7 +106,7 @@ def inspect(path, stage=None, *, source=None):
                 for name in fnames:
                     k = (Path(dirname) / name).relative_to(root).as_posix()
                     if k.lower().endswith(CODE):
-                        require(k in expected and digest(regular(root, k).read_bytes()) == expected[k], f'Unmatched installed code {k}')
+                        require(k in installed and digest(regular(root, k).read_bytes()) == expected[k], f'Unmatched installed code {k}')
         print('Verified staged program files', len(idx['stage']))
     return idx
 

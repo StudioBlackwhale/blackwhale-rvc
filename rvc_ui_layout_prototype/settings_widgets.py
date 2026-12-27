@@ -92,6 +92,13 @@ class BackupTable(QTableWidget):
 
 
 class EqualTabBar(QTabBar):
+    STYLE = """
+            QTabBar::tab { background: #E9EDF3; color: #4B596D; padding: 6px 14px; border: none; }
+            QTabBar::tab:selected { background: #202F49; color: white; }
+            QTabBar::tab:first { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+            QTabBar::tab:last { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+    """
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setDrawBase(False)

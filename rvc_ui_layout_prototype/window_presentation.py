@@ -45,6 +45,27 @@ def _prepare_surface(window):
         manager._native_caption(window)
 
 
+def dialog_height_limit(window):
+    """Reserve the native caption even before Qt has created the frame."""
+    parent = window.parentWidget()
+    screen = parent.screen() if parent and not window.isVisible() else window.screen()
+    if not screen:
+        return 16777215
+    frame_height = window.frameGeometry().height() - window.height()
+    return max(1, screen.availableGeometry().height() - max(48, frame_height + 8))
+
+
+def keep_dialog_visible(window):
+    """A child gaining an error row or extra controls must keep its actions on screen."""
+    if not window.isVisible() or not window.screen():
+        return
+    bounds = window.screen().availableGeometry().adjusted(4, 4, -4, -4)
+    frame = window.frameGeometry()
+    if not bounds.contains(frame):
+        window.move(max(bounds.left(), min(frame.x(), bounds.right() + 1 - frame.width())),
+                    max(bounds.top(), min(frame.y(), bounds.bottom() + 1 - frame.height())))
+
+
 def prepare_window(window):
     if window.isVisible():
         return

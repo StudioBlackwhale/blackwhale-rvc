@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout,
                                QTableWidget, QTableWidgetItem, QHeaderView, QScrollArea, QLineEdit, QFrame,
                                QStackedWidget, QToolButton)
 
-from window_presentation import PreparedDialog
+from window_presentation import PreparedDialog, dialog_height_limit
 from ui_i18n import LocalLabel, tr, retranslate_tree, ALGORITHM_TOOLTIP
 from widgets import (button, checkbox, combo_box, slider_row, AppMessageDialog, avatar, FilePickerRow,
                      cover_source_rect, RoundedMenu)
@@ -157,7 +157,7 @@ class SnapshotPage(QWidget):
                 'vocoder': '音声ブロックのつなぎ目を位相補正します。追加の計算が必要です。\nフェード長が0.04秒を超えると、声が二重に聞こえたり前後ににじんだりすることがあります。その場合はフェード長を短くするか、ボコーダーをオフにしてください。',
             }
             for field, text in (('dpdfnet_enabled', 'AI入力ノイズ除去'),
-                                ('output_noise_cancel', '出力ノイズキャンセル'), ('vocoder', 'vocoder')):
+                                ('output_noise_cancel', '出力ノイズキャンセル'), ('vocoder', '位相補正')):
                 control = checkbox('')
                 control.setChecked(bool(values.get(field)))
                 control.setProperty('i18n_accessibleName', text)
@@ -267,7 +267,7 @@ class SnapshotEditor(PreparedDialog):
     def __init__(self, preset, key, parent):
         super().__init__(parent)
         self.setWindowTitle(tr('保存設定の編集'))
-        self.resize(590, 680)
+        self.resize(590, min(680, dialog_height_limit(self)))
         self.setMinimumWidth(590)
         self.initial_key = key
         root = QVBoxLayout(self)
@@ -280,6 +280,11 @@ class SnapshotEditor(PreparedDialog):
         fields.addWidget(LocalLabel('モデル名'))
         self.name_edit = QLineEdit(preset.get('name', ''))
         self.name_edit.setMinimumHeight(36)
+        self.name_edit.setAccessibleName(tr('モデル名'))
+        self.name_edit.setStyleSheet(
+            'QLineEdit { background: #F7F8FA; border: 1px solid #DFE4EC; border-radius: 10px; '
+            'color: #202C3E; font-size: 13px; padding: 0 12px; } '
+            'QLineEdit:focus { border-color: #202F49; }')
         self.name_edit.setToolTip('表示名と画像は実時間・ファイル変換で共通です。モデルファイルは変更しません。')
         fields.addWidget(self.name_edit)
         identity.addLayout(fields, 1)
@@ -318,6 +323,7 @@ class SnapshotEditor(PreparedDialog):
         self.mode = EqualTabBar()
         self.mode.setExpanding(False)
         self.mode.setCursor(Qt.PointingHandCursor)
+        self.mode.setStyleSheet(EqualTabBar.STYLE)
         self.stack = QStackedWidget()
         self.pages = {}
         self._original_snapshots = {}
@@ -342,6 +348,12 @@ class SnapshotEditor(PreparedDialog):
         save = button('編集を反映', 'DialogPrimary', fixed_height=40)
         cancel.setToolTip('この編集を破棄して閉じます。')
         save.setToolTip('編集内容を設定画面に反映します。確定するには設定画面でも保存してください。')
+        for item in (cancel, save):
+            item.setMinimumWidth(100)
+        save.setStyleSheet(
+            'QPushButton#DialogPrimary { background: #202F49; border: 1px solid #202F49; color: white; }'
+            'QPushButton#DialogPrimary:hover { background: #304565; }'
+            'QPushButton#DialogPrimary:pressed { background: #0D172A; }')
         cancel.clicked.connect(self.reject)
         save.clicked.connect(self.accept)
         actions.addWidget(cancel)

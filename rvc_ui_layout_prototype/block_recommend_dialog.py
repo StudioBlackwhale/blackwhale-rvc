@@ -73,6 +73,9 @@ class BlockRecommendDialog(QDialog):
             QPushButton {{ background: {colors.PRIMARY}; border: 1px solid {colors.PRIMARY}; border-radius: 18px; color: {colors.WHITE}; font-size: 13px; font-weight: 800; min-width: 120px; min-height: 36px; padding: 0 16px; }}
             QPushButton:hover {{ background: {colors.PRIMARY_LIGHT}; border-color: {colors.PRIMARY_LIGHT}; }}
             QPushButton:pressed {{ background: {colors.PRIMARY_PRESSED}; border-color: {colors.PRIMARY_PRESSED}; }}
+            QPushButton#CancelAction {{ background: {colors.CARD}; border-color: {colors.BORDER_2}; color: {colors.TEXT}; }}
+            QPushButton#CancelAction:hover {{ background: {colors.FIELD}; border-color: {colors.PRIMARY}; }}
+            QPushButton#CancelAction:pressed {{ background: {colors.PURPLE_DARK}; }}
             QPushButton:disabled {{ background: {colors.BORDER}; border-color: {colors.BORDER}; }}
             """)
         root = QVBoxLayout(self)
@@ -134,8 +137,11 @@ class BlockRecommendDialog(QDialog):
         footer = QHBoxLayout()
         footer.addStretch(1)
         self.cancel_button = QPushButton("キャンセル")
+        self.cancel_button.setObjectName("CancelAction")
+        self.cancel_button.setToolTip("設定を変更せずに閉じます。")
         self.cancel_button.clicked.connect(self._on_cancel)
         self.primary_button = QPushButton("測定開始")
+        self.primary_button.setToolTip("マイクや音声出力を使わずに、このモデルの処理時間を測定します。")
         self.primary_button.clicked.connect(self._on_primary)
         for b in (self.cancel_button, self.primary_button):
             b.setAutoDefault(False)
@@ -196,6 +202,7 @@ class BlockRecommendDialog(QDialog):
 
     def _start(self):
         self._state = "measuring"
+        self.cancel_button.setToolTip("測定を中止します。設定は変更しません。")
         self.stable_radio.setEnabled(False)
         self.fast_radio.setEnabled(False)
         self.primary_button.setEnabled(False)
@@ -255,6 +262,8 @@ class BlockRecommendDialog(QDialog):
     def _finish(self, state, primary_text):
         self._state = state
         self.primary_button.setText(primary_text)
+        self.primary_button.setToolTip("適用しても保存はされません。残す場合は「設定を保存」を押してください。" if state == "found" else primary_text)
+        self.cancel_button.setToolTip("設定を変更せずに閉じます。")
         self.primary_button.setEnabled(True)
         self.cancel_button.setEnabled(True)
         self.cancel_button.setVisible(state == "found")
@@ -270,11 +279,11 @@ class BlockRecommendDialog(QDialog):
                                                 current=_seconds(result.current_ticks),
                                                 recommended=_seconds(result.recommended_ticks))
             self.value_label.show()
-            text = tr("処理時間: 通常 {p95} ms / 最大 {peak} ms（ブロック {block} ms の {ratio}%）").format(
+            text = tr("95%のブロックを {p95} ms 以内に処理しました（ブロック長 {block} ms の {ratio}%）。最長は {peak} ms です。").format(
                 p95=f"{final.p95_ms:.0f}", peak=f"{final.max_ms:.0f}", block=f"{block_ms:.0f}",
                 ratio=f"{100 * final.p95_ms / block_ms:.0f}")
             change = result.recommended_ticks - result.current_ticks
-            text += "\n" + tr("サンプリング長さ: {sign}{delta} ms（測定時のサンプリングレート {rate} Hz）").format(
+            text += "\n" + tr("サンプリング長の変化 {sign}{delta} ms（測定時 {rate} Hz）").format(
                 sign="+" if change > 0 else "", delta=change * 10, rate=result.samplerate or "-")
             if result.processes:
                 text += "\n" + tr("プロセス数: {count}").format(count=result.processes)

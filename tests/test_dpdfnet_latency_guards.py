@@ -7,7 +7,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BACKEND_PATH = ROOT / "rvc_ui_layout_prototype" / "realtime_backend.py"
-LEGACY_WORKER_PATH = ROOT / "rvc_ui_layout_prototype" / "realtime_audio_worker.py"
+LEGACY_WORKER_PATH = ROOT / "tests" / "realtime_audio_worker.py"
 FROZEN_MEASUREMENT_PATH = (
     ROOT / "docs" / "measurements" / "dpdfnet_pre_rvc_latency" / "measurement.json"
 )
@@ -114,6 +114,7 @@ class DpdfNetLatencyArchitectureGuards(unittest.TestCase):
         self.assertNotIn("queue", function_source)
 
     def test_legacy_worker_has_an_explicit_production_ban(self):
+        self.assertFalse(BACKEND_PATH.with_name(LEGACY_WORKER_PATH.name).exists())
         worker_tree = ast.parse(LEGACY_WORKER_PATH.read_text(encoding="utf-8"))
         marker = ast.get_docstring(worker_tree) or ""
         self.assertIn("does not import this module", marker)

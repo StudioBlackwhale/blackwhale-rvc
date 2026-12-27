@@ -72,15 +72,25 @@ class PortAudioReleaseTests(unittest.TestCase):
             standard, gpl = root / "windows.json", root / "gpl.json"
             for path, dll in [(standard, audio.WINDOWS), (gpl, audio.GPL_ASIO)]:
                 path.write_text(json.dumps([notice, {"path": audio.DLL, "sha256": dll}]))
-            files = {audio.GPL_NOTICE: audio.GPL_NOTICE_SHA256}
+            scripts = root / "packaging"
+            build = root / "build_package.ps1"
+            build.write_bytes(b"release-file-filter")
+            files = {audio.GPL_NOTICE: audio.GPL_NOTICE_SHA256, build.name: delivery.digest(build)}
             for name in delivery.RELEASE_SCRIPTS:
-                script = root / name
+                script = scripts / name
                 script.parent.mkdir(parents=True, exist_ok=True)
                 script.write_bytes(b"fixture")
                 files["packaging/" + name] = delivery.digest(script)
-            with patch.object(delivery, "HERE", root), patch.object(
+            with patch.object(delivery, "HERE", scripts), patch.object(
                     delivery, "verify_application", return_value={"files": files, "stage": [audio.GPL_NOTICE]}):
                 self.assertEqual(delivery.check_sources(root, manifests=[standard, standard]), sums)
+                with patch.dict(files, {build.name: "0" * 64}), self.assertRaisesRegex(ValueError, "selection"):
+                    delivery.check_sources(root, manifests=[standard, standard])
+                stale = root / "stale.json"
+                stale.write_text(json.dumps(json.loads(standard.read_text()) + [
+                    {"path": "infer/modules/uvr5/vr.py", "sha256": "a" * 64}]))
+                with self.assertRaisesRegex(ValueError, "outside the release source inventory"):
+                    delivery.check_sources(root, manifests=[standard, stale])
                 with patch.dict(files, {audio.GPL_NOTICE: "0" * 64}), self.assertRaisesRegex(ValueError, "notice"):
                     delivery.check_sources(root)
                 for manifests in ([], [standard, gpl], [gpl, standard], [gpl, gpl]):

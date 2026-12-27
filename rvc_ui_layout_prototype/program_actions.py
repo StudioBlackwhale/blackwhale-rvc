@@ -93,6 +93,7 @@ class ProgramActions:
         state = self._collect_runtime_state()
         runtime_before = deepcopy(state)
         state.update(program=deepcopy(value), close_to_tray=bool(close_to_tray),
+                     monitor_low_latency=value['low_latency_monitor'], monitor_delay_ms=value['monitor_delay_ms'],
                      language=language, wasapi_exclusive=bool(exclusive), converting=False)
         if sample_rate is not None:
             try:
@@ -129,7 +130,9 @@ class ProgramActions:
                 if item['id'] in model_shortcuts:
                     text = model_shortcuts[item['id']]
                     try:
-                        item['hotkey'] = parse_hotkey(text)[0]
+                        parsed = parse_hotkey(text)[0]
+                        if parsed != item.get('hotkey', ''):
+                            item['hotkey'] = parsed
                     except ValueError:
                         # Keep an untouched legacy value dormant until the owner edits it.
                         if (text != item.get('hotkey') or self._is_visible_preset(item['id'])
@@ -150,7 +153,9 @@ class ProgramActions:
             value['shortcuts'] = {key: normalized['app:' + key] for key in ACTIONS}
             state['program'] = deepcopy(value)
             for previous, item in zip(self.presets, updated_presets):
-                if model_shortcuts is not None and item['id'] in normalized:
+                # An unchanged empty editor must not rewrite a legacy preset.
+                if (model_shortcuts is not None and item['id'] in normalized
+                        and normalized[item['id']] != item.get('hotkey', '')):
                     item['hotkey'] = normalized[item['id']]
                 if item.get('hotkey', '') != previous.get('hotkey', ''):
                     item['updated_at'] = self._timestamp()
